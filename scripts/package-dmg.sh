@@ -2,6 +2,9 @@
 set -euo pipefail
 # Run the cleanup trap even if a nested command fails under errexit.
 setopt POSIX_TRAPS
+# Relative paths belong to the folder the script was started in.
+SOURCE="${1:+${1:a}}"
+OUTPUT_DIR="${BSTOEQ_OUTPUT_DIR:+${BSTOEQ_OUTPUT_DIR:a}}"
 cd "${0:A:h:h}"
 
 # Puts BStoeq.app in a disk image (.dmg) beside a link to the Applications folder, so
@@ -11,12 +14,11 @@ cd "${0:A:h:h}"
 fail() { print -ru2 -- "$*"; exit 1; }
 (( $# <= 1 )) || fail 'Kullanım: ./scripts/package-dmg.sh [BStoeq.app | BStoeq-macOS.zip]'
 
-OUTPUT_DIR="${BSTOEQ_OUTPUT_DIR:-$PWD/dist}"
+OUTPUT_DIR="${OUTPUT_DIR:-$PWD/dist}"
 mkdir -p "$OUTPUT_DIR"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/bstoeq-dmg.XXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-SOURCE="${1:-}"
 if [[ -z "$SOURCE" ]]; then
     BSTOEQ_OUTPUT_DIR="$WORK/package" ./scripts/build.sh
     SOURCE="$WORK/package/BStoeq-macOS.zip"

@@ -6,6 +6,7 @@ struct DuplicateTrashSummary: Equatable {
     let movedCount: Int
     let movedBytes: Int64
     let skippedCount: Int
+    let protectedCount: Int
     let failedCount: Int
     let wasStopped: Bool
 }
@@ -72,9 +73,9 @@ struct DuplicateTrashSummary: Equatable {
         cancellation = cancelled
         // A thread of its own: the scan sets a per-thread I/O policy and may wait on a
         // permission prompt, neither of which belongs on a shared queue.
-        let thread = Thread { [weak self, home, minimumBytes, mountPoints] in
+        let thread = Thread { [weak self, home, minimumBytes, mountPoints, ownBundle] in
             let result = DuplicateFinder.scan(path, home: home, minimumBytes: minimumBytes, mountPoints: mountPoints(),
-                                              isCancelled: { cancelled.withLock { $0 } }) { progress in
+                                              ownBundle: ownBundle, isCancelled: { cancelled.withLock { $0 } }) { progress in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self, self.generation == generation, self.phase == .scanning else { return }
@@ -128,9 +129,7 @@ struct DuplicateTrashSummary: Equatable {
     var reclaimable: Int64 { groups.reduce(0) { $0 + $1.reclaimable } }
     var selectedCount: Int { selection.count }
     var selectedBytes: Int64 {
-        groups.reduce(0) { total, group in
-            total + group.files.reduce(0) { $0 + (selection.contains($1.id) ? $1.bytes : 0) }
-        }
+        groups.reduce(0) { $0 + $1.freed { selection.contains($0.id) } }
     }
 
     /// The only copy of a group that is not selected cannot be selected as well.
@@ -194,15 +193,18 @@ struct DuplicateTrashSummary: Equatable {
     private func finishTrash(_ result: DuplicateTrashResult, total: Int, generation: Int) {
         guard self.generation == generation, phase == .trashing else { return }
         cancellation = nil
+        // Counted against the groups as they were, where a clone that stayed is still listed.
+        let moved = Set(result.moved.map(\.id))
+        let movedBytes = groups.reduce(0) { $0 + $1.freed { moved.contains($0.id) } }
         // A copy that changed is no longer known to be a copy; one that could not be
         // moved, or was not reached, stays for another try.
-        let gone = Set((result.moved + result.skipped).map(\.id))
+        let gone = Set((result.moved + result.skipped + result.protected).map(\.id))
         groups = groups.compactMap { $0.keeping { !gone.contains($0.id) } }
             .sorted { $0.reclaimable != $1.reclaimable ? $0.reclaimable > $1.reclaimable : $0.id < $1.id }
         selection = []
-        let attempted = result.moved.count + result.skipped.count + result.failed.count
-        report = DuplicateTrashSummary(movedCount: result.moved.count, movedBytes: result.moved.reduce(0) { $0 + $1.bytes },
-                                       skippedCount: result.skipped.count, failedCount: result.failed.count,
+        let attempted = result.moved.count + result.skipped.count + result.protected.count + result.failed.count
+        report = DuplicateTrashSummary(movedCount: result.moved.count, movedBytes: movedBytes,
+                                       skippedCount: result.skipped.count, protectedCount: result.protected.count, failedCount: result.failed.count,
                                        wasStopped: attempted < total)
         isStopping = false
         phase = .ready

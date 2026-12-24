@@ -10,14 +10,12 @@ struct DiskView: View {
 
     static let pageSize = 300
     private func L(_ key: String, _ arguments: CVarArg...) -> String { model.localizer.text(key, arguments: arguments) }
-    /// Digits always: the system formatter otherwise spells an empty size as a word
-    /// ("Zero KB") in the system's language, whatever language BStoeq is set to.
-    private static let byteFormatter: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file; formatter.allowsNonnumericFormatting = false
-        return formatter
-    }()
-    static func bytes(_ value: Int64) -> String { byteFormatter.string(fromByteCount: value) }
+    /// In the language BStoeq is set to, whatever the region of the Mac. Digits always:
+    /// the system otherwise spells an empty size as a word ("Zero KB").
+    static func bytes(_ value: Int64, language: AppLanguage) -> String {
+        value.formatted(.byteCount(style: .file, spellsOutZero: false).locale(Locale(identifier: language.resolved().rawValue)))
+    }
+    private func bytes(_ value: Int64) -> String { Self.bytes(value, language: model.localizer.language) }
     private func files(_ count: Int) -> String { count == 1 ? L("1 dosya") : L("%d dosya", count) }
 
     var body: some View {
@@ -46,6 +44,9 @@ struct DiskView: View {
                 if disk.trashed > 0 { trashedNote }
                 result
                 if disk.unreadable > 0 { accessNote }
+                if let skipped = Self.skippedNote(disk.skipped, of: disk.target, model.localizer) {
+                    note(skipped, icon: "icloud", color: Palette.accent).accessibilityIdentifier("disk-skipped")
+                }
                 if let summary = volumeSummary {
                     Text(summary).font(.system(size: 10)).foregroundStyle(.tertiary).lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -54,6 +55,14 @@ struct DiskView: View {
         }
         .onAppear { disk.refreshTargets() }
         .onChange(of: disk.currentPath) { _, _ in limit = Self.pageSize }
+    }
+
+    /// Not for a whole disk: macOS mounts volumes of its own on it, so something is always
+    /// left out there, and `volumeSummary` speaks of the difference.
+    static func skippedNote(_ count: Int, of target: DiskTarget?, _ localizer: Localizer) -> String? {
+        guard count > 0, let target, target.kind != .volume, target.path != "/" else { return nil }
+        let folders = count == 1 ? localizer.text("1 öğe") : localizer.text("%d öğe", count)
+        return localizer.text("Yalnızca bulutta ya da başka bir diskte olduğu için toplama katılmayan · %@", folders)
     }
 
     // MARK: Choosing what to scan
@@ -83,7 +92,7 @@ struct DiskView: View {
 
     private func capacity(_ target: DiskTarget) -> String? {
         guard let capacity = target.capacity, let available = target.available else { return nil }
-        return L("%@ boş · toplam %@", Self.bytes(available), Self.bytes(capacity))
+        return L("%@ boş · toplam %@", bytes(available), bytes(capacity))
     }
 
     private func targetRow(_ target: DiskTarget, title: String? = nil, subtitle: String?) -> some View {
@@ -126,7 +135,7 @@ struct DiskView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title(of: disk.target)).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     ProgressView().progressViewStyle(.linear).controlSize(.small)
-                    Text(files(disk.progress.files) + " · " + Self.bytes(disk.progress.bytes))
+                    Text(files(disk.progress.files) + " · " + bytes(disk.progress.bytes))
                         .font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
                         .accessibilityIdentifier("disk-progress")
                     // The path changes ten times a second; keep its line from resizing the card.
@@ -153,37 +162,64 @@ struct DiskView: View {
                 Text(L("YER KAPLAYANLAR")).font(.system(size: 9, weight: .semibold)).tracking(1.2).foregroundStyle(.secondary)
                 Spacer()
                 HStack(spacing: 14) {
+                    layoutPicker
                     if let target = disk.target { Button(L("Yeniden tara")) { disk.scan(target) } }
                     Button(L("Başka bir yer tara")) { disk.close() }.accessibilityIdentifier("disk-close")
                 }.buttonStyle(.link).font(.system(size: 10)).disabled(disk.trashing)
             }
-            // The header stays in view while a long folder scrolls under it.
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    if disk.rows.isEmpty {
-                        Text(disk.loading ? L("Klasör okunuyor…") : L("Bu klasör boş."))
-                            .font(.system(size: 11)).foregroundStyle(.tertiary)
-                            .frame(maxWidth: .infinity).padding(22)
-                    }
-                    ForEach(disk.rows.prefix(limit)) { row in
-                        rowView(row)
-                        Divider().padding(.leading, 78).opacity(0.5)
-                    }
-                    if disk.rows.count > limit {
-                        Button(L("Daha fazla göster (%d öğe daha)", disk.rows.count - limit)) { limit += Self.pageSize }
-                            .buttonStyle(.link).font(.system(size: 11)).padding(13)
-                    }
-                } header: {
-                    VStack(spacing: 0) {
-                        trailBar
-                        Divider().opacity(0.6)
-                        actionBar
-                        Divider().opacity(0.6)
-                    }.background(Palette.card)
-                }
-            }.background(Palette.card).clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.line))
+            if model.preferences.diskLayout == .columns { columns } else { list }
         }
+    }
+
+    private var layoutPicker: some View {
+        Picker(L("Klasör görünümü"), selection: Binding(get: { model.preferences.diskLayout },
+                                                        set: { layout in model.update { $0.diskLayout = layout } })) {
+            ForEach(DiskLayout.allCases, id: \.self) { layout in
+                Image(systemName: layout.symbol).accessibilityLabel(L(layout.title)).help(L(layout.title)).tag(layout)
+            }
+        }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+            .accessibilityIdentifier("disk-layout")
+    }
+
+    /// Every folder from the scanned place down to the open one, side by side.
+    private var columns: some View {
+        VStack(spacing: 0) {
+            trailBar
+            Divider().opacity(0.6)
+            actionBar
+            Divider().opacity(0.6)
+            DiskColumnsView(model: model, disk: disk, trash: confirmTrash)
+        }.background(Palette.card).clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.line))
+    }
+
+    private var list: some View {
+        // The header stays in view while a long folder scrolls under it.
+        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+            Section {
+                if disk.rows.isEmpty {
+                    Text(disk.loading ? L("Klasör okunuyor…") : L("Bu klasör boş."))
+                        .font(.system(size: 11)).foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity).padding(22)
+                }
+                ForEach(disk.rows.prefix(limit)) { row in
+                    rowView(row)
+                    Divider().padding(.leading, 78).opacity(0.5)
+                }
+                if disk.rows.count > limit {
+                    Button(L("Daha fazla göster (%d öğe daha)", disk.rows.count - limit)) { limit += Self.pageSize }
+                        .buttonStyle(.link).font(.system(size: 11)).padding(13)
+                }
+            } header: {
+                VStack(spacing: 0) {
+                    trailBar
+                    Divider().opacity(0.6)
+                    actionBar
+                    Divider().opacity(0.6)
+                }.background(Palette.card)
+            }
+        }.background(Palette.card).clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Palette.line))
     }
 
     private var trailBar: some View {
@@ -212,7 +248,7 @@ struct DiskView: View {
                 .onChange(of: disk.trail.count) { _, count in proxy.scrollTo(count - 1, anchor: .trailing) }
             }
             Spacer(minLength: 8)
-            Text(Self.bytes(disk.currentSize)).font(.system(size: 11, weight: .semibold)).monospacedDigit()
+            Text(bytes(disk.currentSize)).font(.system(size: 11, weight: .semibold)).monospacedDigit()
                 .accessibilityIdentifier("disk-current-size")
         }.padding(.horizontal, 14).frame(height: 40)
     }
@@ -227,7 +263,7 @@ struct DiskView: View {
                 Text(L("Yer açmak için öğeleri işaretle. Klasörlerin içine girmek için satıra tıkla."))
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             } else {
-                let size = Self.bytes(DiskScanManager.totalSize(of: selected))
+                let size = bytes(DiskScanManager.totalSize(of: selected))
                 Text(selected.count == 1 ? L("1 öğe seçildi · %@", size) : L("%d öğe seçildi · %@", selected.count, size))
                     .font(.system(size: 11, weight: .medium)).monospacedDigit()
                     .accessibilityIdentifier("disk-selection")
@@ -253,9 +289,7 @@ struct DiskView: View {
             Group {
                 if protected {
                     Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(.tertiary)
-                        .help(L(lock == .unmeasured
-                                ? "Ne kadar yer kapladığı bilinmediği için seçilemez. Yeni klasörler için yeniden tara; bulutta duran öğeleri kendi uygulamasından yönet."
-                                : "macOS veya hesabın için gerekli ya da içinde başka bir disk bağlı; bu yüzden taşınamaz. İçine girip öğe seçebilirsin."))
+                        .help(L(Self.reason(lock)))
                 } else {
                     Toggle(row.name, isOn: Binding(get: { selected }, set: { _ in disk.toggle(row) }))
                         .toggleStyle(.checkbox).labelsHidden()
@@ -283,8 +317,8 @@ struct DiskView: View {
                                     .frame(width: fraction > 0 ? max(3, area.size.width * min(1, fraction)) : 0)
                             }
                     }.frame(width: 90, height: 5).accessibilityHidden(true)
-                    Text(size.map(Self.bytes) ?? "—").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(size == nil ? .tertiary : .primary)
+                    Text(size.map(bytes) ?? "—").font(.system(size: 11, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(Self.color(of: size))
                         .frame(width: 78, alignment: .trailing)
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
                         .opacity(opens ? 1 : 0).accessibilityHidden(true)
@@ -306,6 +340,24 @@ struct DiskView: View {
             .accessibilityIdentifier("disk-row")
     }
 
+    /// Why a row has a lock in place of its checkbox, as a message key.
+    static func reason(_ lock: DiskScanManager.Lock?) -> String {
+        lock == .unmeasured
+            ? "Ne kadar yer kapladığı bilinmediği için seçilemez. Yeni klasörler için yeniden tara; bulutta duran öğeleri kendi uygulamasından yönet."
+            : "macOS veya hesabın için gerekli ya da içinde başka bir disk bağlı; bu yüzden taşınamaz. İçine girip öğe seçebilirsin."
+    }
+
+    /// The largest sizes stand out by colour; the number always says the same thing.
+    static func color(of size: Int64?) -> Color {
+        guard let size else { return Color(nsColor: .tertiaryLabelColor) }
+        switch DiskMagnitude(bytes: size) {
+        case .huge: return Color(nsColor: .systemRed)
+        case .large: return Color(nsColor: .systemOrange)
+        case .medium: return .primary
+        case .small: return .secondary
+        }
+    }
+
     private func detail(_ row: DiskRow) -> String? {
         guard row.isDirectory else {
             if row.cloudOnly { return L("Yalnızca bulutta; bu Mac’te yer kaplamıyor") }
@@ -319,7 +371,7 @@ struct DiskView: View {
 
     private func confirmTrash(_ rows: [DiskRow]) {
         guard !rows.isEmpty, !disk.trashing else { return }
-        let size = Self.bytes(DiskScanManager.totalSize(of: rows))
+        let size = bytes(DiskScanManager.totalSize(of: rows))
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = rows.count == 1 ? L("“%@” Çöp Sepeti’ne taşınsın mı?", rows[0].name)
@@ -333,7 +385,7 @@ struct DiskView: View {
 
     private var trashedNote: some View {
         HStack(spacing: 10) {
-            note(L("%@ Çöp Sepeti’ne taşındı. Disk alanını açmak için Çöp Sepeti’ni boşalt.", Self.bytes(disk.trashed)),
+            note(L("%@ Çöp Sepeti’ne taşındı. Disk alanını açmak için Çöp Sepeti’ni boşalt.", bytes(disk.trashed)),
                  icon: "checkmark.circle", color: .green)
                 .accessibilityIdentifier("disk-trashed")
             Button(L("Çöp Sepeti’ni aç")) {
@@ -361,7 +413,7 @@ struct DiskView: View {
         let hidden = used - disk.scannedSize - disk.trashed
         guard hidden > 1_000_000_000 else { return nil }
         return L("Diskte kullanılan alan %@. Taramada görünmeyen %@ sistem verileri, anlık görüntüler ve okunamayan klasörlerdir.",
-                 Self.bytes(used), Self.bytes(hidden))
+                 bytes(used), bytes(hidden))
     }
 
     // MARK: Pieces

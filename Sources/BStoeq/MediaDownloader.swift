@@ -1,5 +1,6 @@
 import AppKit
 import BStoeqCore
+import ConvertCore
 
 /// BStoeq does not ship a downloader. It drives the user's own yt-dlp (and ffmpeg
 /// when present) so those tools keep receiving updates from their package manager.
@@ -43,6 +44,8 @@ struct DownloadItem: Identifiable, Equatable {
     var file: URL?
     /// The folder already held this video from an earlier download; nothing was fetched.
     var alreadyPresent = false
+    /// Downloaded, and on its way to the user's folder.
+    fileprivate(set) var isDelivering = false
     fileprivate var cancelRequested = false
     /// Start order. The list shows the newest request first, a playlist in its own order.
     fileprivate var order = 0
@@ -86,9 +89,76 @@ enum FileOrigin {
         }
     }
 
-    static func existingFile(for key: String, in folder: URL) -> URL? {
+    /// Every marked file of a folder by its mark; of two files with the same mark, the first name.
+    /// Reads each file once, so a whole playlist is looked up here and not video by video.
+    static func files(in folder: URL) -> [String: URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.sorted().lazy.map { folder.appendingPathComponent($0) }.first { self.key(of: $0) == key }
+        let marked = names.sorted().map { folder.appendingPathComponent($0) }.compactMap { file in key(of: file).map { ($0, file) } }
+        return Dictionary(marked) { first, _ in first }
+    }
+}
+
+/// Takes finished files into the user's folder, one at a time and away from the main thread: when
+/// the folder is on another volume, every byte is copied. Existing files are never replaced,
+/// renamed or modified.
+final class DownloadMover: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "local.barlet.download.move", qos: .userInitiated)
+    private let isSameVolume: @Sendable (URL, URL) -> Bool
+    private let copy: @Sendable (URL, URL) throws -> Void
+    /// Held for the short steps only, never while a file is being copied: `stop` waits for it on the main thread.
+    private let lock = NSLock()
+    private var staging: URL?
+    private var stopped = false
+
+    init(isSameVolume: @escaping @Sendable (URL, URL) -> Bool = DownloadMover.shareVolume,
+         copy: @escaping @Sendable (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }) {
+        self.isSameVolume = isSameVolume; self.copy = copy
+    }
+
+    static func shareVolume(_ first: URL, _ second: URL) -> Bool {
+        var a = stat(), b = stat()
+        return stat(first.path, &a) == 0 && stat(second.path, &b) == 0 && a.st_dev == b.st_dev
+    }
+
+    func move(_ file: URL, to folder: URL, key: String, completion: @escaping @Sendable (Result<URL, Error>) -> Void) {
+        queue.async { completion(Result { try self.deliver(file, to: folder, key: key) }) }
+    }
+
+    /// Quit: the process ends in the middle of a copy, so the unfinished one must go now.
+    func stop() {
+        lock.withLock { stopped = true; discardStaging() }
+    }
+
+    private func discardStaging() {
+        if let staging { try? FileManager.default.removeItem(at: staging) }
+        staging = nil
+    }
+
+    private func deliver(_ file: URL, to folder: URL, key: String) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Marked first: the file never stands in the folder without its origin.
+        FileOrigin.mark(file, key: key)
+        var source = file
+        defer { lock.withLock { discardStaging() } }
+        if !isSameVolume(file, folder) {
+            // Copied out of sight, so the visible name appears with the complete file. A hidden folder
+            // and not a hidden file: once `stop` has removed it, a copy about to begin has nowhere to go.
+            let hidden = folder.appendingPathComponent(".bstoeq-download-\(UUID().uuidString)", isDirectory: true)
+            try lock.withLock {
+                guard !stopped else { throw CancellationError() }
+                try FileManager.default.createDirectory(at: hidden, withIntermediateDirectories: false)
+                staging = hidden
+            }
+            source = hidden.appendingPathComponent(file.lastPathComponent)
+            try copy(file, source)
+        }
+        return try lock.withLock {
+            guard !stopped else { throw CancellationError() }
+            let name = file.lastPathComponent as NSString
+            let final = try OutputNaming.publish(source, named: name.deletingPathExtension, extension: name.pathExtension, in: folder)
+            if FileOrigin.key(of: final) != key { FileOrigin.mark(final, key: key) }
+            return final
+        }
     }
 }
 
@@ -104,10 +174,17 @@ enum FileOrigin {
     private var trackers: [UUID: DownloadProgressTracker] = [:]
     private var lookupJobs: [UUID: DownloadJob] = [:]
     private var lookupPlans: [UUID: LookupPlan] = [:]
+    /// Marked files of the folders that playlists are being saved to, by folder path. Kept while
+    /// downloads are active, so that starting one does not read a large folder again.
+    private var knownFiles: [String: [String: URL]] = [:]
+    /// What arrived while a playlist's folder may be being read, which that reading can have missed.
+    private var arrivedDuringLookup: [String: [String: URL]] = [:]
     private var nextOrder = 0
     private let locateTools: () -> MediaTools
     private let maxConcurrent: Int
     private let workingRoot: URL
+    private let mover: DownloadMover
+    private let markedFiles: @Sendable (URL) -> [String: URL]
 
     private struct LookupPlan {
         let kind: MediaKind, quality: VideoQuality, audioFormat: AudioFormat, destination: URL
@@ -125,9 +202,11 @@ enum FileOrigin {
     }
 
     init(maxConcurrent: Int = 3, workingRoot: URL = MediaDownloadManager.defaultWorkingRoot,
+         mover: DownloadMover = DownloadMover(), markedFiles: @escaping @Sendable (URL) -> [String: URL] = FileOrigin.files,
          locateTools: @escaping () -> MediaTools = { MediaTools.locate() }) {
         self.maxConcurrent = max(1, maxConcurrent)
         self.workingRoot = workingRoot
+        self.mover = mover; self.markedFiles = markedFiles
         self.locateTools = locateTools
         tools = locateTools()
     }
@@ -192,11 +271,13 @@ enum FileOrigin {
 
     func cancel(_ id: UUID) {
         if let job = lookupJobs[id] { lookupPlans[id]?.cancelled = true; job.cancel(); return }
+        // The list is read and only its folder is still being looked at: nothing to wait for.
+        if lookupPlans.removeValue(forKey: id) != nil { lookups.removeAll { $0.id == id }; return }
         guard let index = items.firstIndex(where: { $0.id == id }), items[index].isActive else { return }
         if let job = jobs[id] {
             items[index].cancelRequested = true
             job.cancel()
-        } else {
+        } else if !items[index].isDelivering {
             items[index].state = .cancelled
         }
     }
@@ -249,17 +330,23 @@ enum FileOrigin {
     /// Folders left by a previous run (a quit during a download, a failed row that was
     /// never cleared) belong to items that no longer exist. Call once at launch.
     func discardStaleWorkingFiles() {
-        guard jobs.isEmpty else { return }
+        guard jobs.isEmpty, !items.contains(where: \.isDelivering) else { return }
         let known = Set(items.map(\.id.uuidString))
         for name in (try? FileManager.default.contentsOfDirectory(atPath: workingRoot.path)) ?? [] where !known.contains(name) {
             try? FileManager.default.removeItem(at: workingRoot.appendingPathComponent(name))
         }
     }
 
-    /// Quit must not leave a downloader running without a visible owner.
+    /// Quit must not leave a downloader running without a visible owner, nor half a file in the user's folder.
+    func stop() {
+        cancelAll()
+        mover.stop()
+    }
+
     func cancelAll() {
-        for id in Array(lookupJobs.keys) { cancel(id) }
-        for index in items.indices where items[index].isActive {
+        for id in Array(lookupPlans.keys) { cancel(id) }
+        // A finished download on its way to the folder still arrives.
+        for index in items.indices where items[index].isActive && !items[index].isDelivering {
             if let job = jobs[items[index].id] { items[index].cancelRequested = true; job.cancel() }
             else { items[index].state = .cancelled }
         }
@@ -322,20 +409,34 @@ enum FileOrigin {
     }
 
     private func finishLookup(_ id: UUID, status: Int32, message: String?) {
-        guard lookupJobs.removeValue(forKey: id) != nil, let plan = lookupPlans.removeValue(forKey: id),
+        guard lookupJobs.removeValue(forKey: id) != nil, let plan = lookupPlans[id],
               let index = lookups.firstIndex(where: { $0.id == id }) else { return }
-        if plan.cancelled { lookups.remove(at: index); return }
+        if plan.cancelled { lookupPlans[id] = nil; lookups.remove(at: index); return }
         guard !plan.entries.isEmpty else {
+            lookupPlans[id] = nil
             lookups[index].failure = status == 0
                 ? UserMessage("Bu oynatma listesinde indirilebilir video bulunamadı.")
                 : UserMessage("Oynatma listesi okunamadı: %@", detail: message ?? "yt-dlp (\(status))")
             return
         }
-        let playlist = lookups.remove(at: index).url
+        let playlist = lookups[index].url
         let listID = URLComponents(url: playlist, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "list" })?.value
         let title = plan.title ?? listID ?? "Playlist"
         let folder = plan.destination.appendingPathComponent(
             MediaLink.folderName(for: title, fallback: listID ?? "Playlist"), isDirectory: true)
+        // Reading every mark takes seconds in a large or remote folder. The row stays until that is done.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, markedFiles] in
+            let marked = markedFiles(folder)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.queueList(id, title: title, folder: folder, marked: marked) } }
+        }
+    }
+
+    private func queueList(_ id: UUID, title: String, folder: URL, marked: [String: URL]) {
+        guard let plan = lookupPlans.removeValue(forKey: id), let index = lookups.firstIndex(where: { $0.id == id }) else { return }
+        let playlist = lookups.remove(at: index).url
+        let path = Self.path(folder)
+        knownFiles[path, default: [:]].merge(marked) { _, new in new }
+        knownFiles[path, default: [:]].merge(arrivedDuringLookup[path] ?? [:]) { _, new in new }
         let site = playlist.host ?? "www.youtube.com"
         var batch: [DownloadItem] = []
         for (offset, entry) in plan.entries.enumerated() {
@@ -360,8 +461,21 @@ enum FileOrigin {
 
     // MARK: Downloads
 
+    private static func path(_ folder: URL) -> String { folder.standardizedFileURL.path }
+
+    /// The file an earlier download of the same request left in the folder.
+    private func existingFile(for key: String, in folder: URL) -> URL? {
+        guard let known = knownFiles[Self.path(folder)] else { return markedFiles(folder)[key] }
+        // The user may have moved or replaced it since the folder was read.
+        return known[key].flatMap { FileOrigin.key(of: $0) == key ? $0 : nil }
+    }
+
     private func pump() {
-        while jobs.count < maxConcurrent,
+        defer {
+            if !items.contains(where: \.isActive) { knownFiles.removeAll() }
+            if lookupPlans.isEmpty { arrivedDuringLookup.removeAll() }
+        }
+        while jobs.count + items.count(where: \.isDelivering) < maxConcurrent,
               let index = items.indices.filter({ items[$0].state == .queued }).min(by: { items[$0].order < items[$1].order }) {
             start(index)
         }
@@ -377,7 +491,7 @@ enum FileOrigin {
         items[index].originKey = key
         // Recognised by its mark, not by its name: a different video that happens to
         // share the title is not mistaken for this one.
-        if let existing = FileOrigin.existingFile(for: key, in: item.request.destination) {
+        if let existing = existingFile(for: key, in: item.request.destination) {
             items[index].state = .finished; items[index].fraction = 1
             items[index].file = existing; items[index].alreadyPresent = true
             discardWorkingFiles(of: id)
@@ -468,8 +582,8 @@ enum FileOrigin {
         pump()
     }
 
-    /// Move the finished file from the working folder into the user's folder under a
-    /// name that is free. Existing files are never replaced, renamed or modified.
+    /// Hand the finished file to the mover. Until it answers, the item is still
+    /// processing and keeps its slot.
     private func deliver(_ index: Int) {
         let item = items[index]
         let working = workingDirectory(for: item.id).resolvingSymlinksInPath()
@@ -490,23 +604,30 @@ enum FileOrigin {
             items[index].state = .failed(UserMessage("İndirilen dosya bulunamadı."))
             return
         }
-        let folder = item.request.destination
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let name = MediaLink.availableName(for: produced.lastPathComponent) {
-                FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
-            }
-            let final = folder.appendingPathComponent(name)
-            try FileManager.default.moveItem(at: produced, to: final)
-            FileOrigin.mark(final, key: item.originKey)
+        items[index].state = .processing; items[index].isDelivering = true
+        let id = item.id
+        mover.move(produced, to: item.request.destination, key: item.originKey) { [weak self] result in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.finishDelivery(id, result) } }
+        }
+    }
+
+    private func finishDelivery(_ id: UUID, _ result: Result<URL, Error>) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].isDelivering = false
+        switch result {
+        case .success(let final):
+            let folder = Self.path(items[index].request.destination)
+            knownFiles[folder]?[items[index].originKey] = final
+            if !lookupPlans.isEmpty { arrivedDuringLookup[folder, default: [:]][items[index].originKey] = final }
             items[index].file = final
             items[index].state = .finished; items[index].fraction = 1
-            discardWorkingFiles(of: item.id)
-        } catch {
+            discardWorkingFiles(of: id)
+        case .failure(let error):
             // The finished file stays in the working folder; a retry delivers it again.
             items[index].file = nil
             items[index].state = .failed(UserMessage("Dosya kayıt klasörüne taşınamadı: %@", detail: error.localizedDescription))
         }
+        pump()
     }
 }
 

@@ -347,15 +347,25 @@ import ConvertCore
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard archives.canTerminate() else { return .terminateCancel }
-        // A conversion stopped by quitting leaves nothing behind, but the user should know it is lost.
-        guard model.converter.activities.contains(where: { $0.phase != .finished }) else { return .terminateNow }
+        // Work stopped by quitting leaves nothing behind, but the user should know it is lost.
+        guard let warning = Self.quitWarning(conversions: model.converter.activities.contains { $0.phase != .finished },
+                                             downloads: model.downloads.activeCount > 0) else { return .terminateNow }
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = L("Dönüştürme sürüyor")
-        alert.informativeText = L("Şimdi çıkarsan süren dönüştürmeler iptal edilir.")
+        alert.messageText = L(warning.title)
+        alert.informativeText = L(warning.text)
         alert.addButton(withTitle: L("Yine de çık"))
         alert.addButton(withTitle: L("Vazgeç"))
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+    /// What quitting now would throw away, as localization keys; `nil` when nothing is running.
+    nonisolated static func quitWarning(conversions: Bool, downloads: Bool) -> (title: String, text: String)? {
+        switch (conversions, downloads) {
+        case (false, false): nil
+        case (true, false): ("Dönüştürme sürüyor", "Şimdi çıkarsan süren dönüştürmeler iptal edilir.")
+        case (false, true): ("İndirme sürüyor", "Şimdi çıkarsan süren ve sıradaki indirmeler iptal edilir.")
+        case (true, true): ("Dönüştürme ve indirme sürüyor", "Şimdi çıkarsan süren dönüştürmeler ile süren ve sıradaki indirmeler iptal edilir.")
+        }
     }
     func applicationWillTerminate(_ notification: Notification) {
         archives.shutDown()

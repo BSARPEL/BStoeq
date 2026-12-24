@@ -39,7 +39,7 @@ public enum WatchRules {
     public static let settleInterval: TimeInterval = 5
 
     /// Partial downloads and scratch files: the finished file arrives under another name and counts then.
-    public static let ignoredExtensions: Set<String> = ["tmp", "part", "crdownload", "download"]
+    public static let ignoredExtensions: Set<String> = ["tmp", "part", "crdownload", "download", "opdownload", "partial", "filepart"]
 
     /// Finder gives a file this creation date (1984-01-24 08:00 UTC) while it is still copying it in, and
     /// the real one once the copy is done. The window covers the day in every time zone.

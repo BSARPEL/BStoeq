@@ -11,12 +11,13 @@ struct UninstallView: View {
     static let pageSize = 40
     private func L(_ key: String, _ arguments: CVarArg...) -> String { model.localizer.text(key, arguments: arguments) }
     private func items(_ count: Int) -> String { count == 1 ? L("1 öğe") : L("%d öğe", count) }
+    private func bytes(_ value: Int64) -> String { DiskView.bytes(value, language: model.localizer.language) }
     private func short(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
 
     private var filtered: [InstalledApp] {
         guard !search.isEmpty else { return uninstaller.apps }
         return uninstaller.apps.filter {
-            $0.name.localizedCaseInsensitiveContains(search) || $0.bundleIdentifier.localizedCaseInsensitiveContains(search)
+            $0.name.matchesSearch(search) || $0.bundleIdentifier.matchesSearch(search)
         }
     }
 
@@ -35,8 +36,8 @@ struct UninstallView: View {
                      icon: "info.circle", color: Palette.accent)
             case .inspecting:
                 inspectingCard
-            case .review, .removing:
-                reviewCard
+            case .review, .removing, .leftovers:
+                if uninstaller.remaining.isEmpty { reviewCard } else { remainingCard }
             }
         }
         .onAppear { uninstaller.refresh() }
@@ -162,7 +163,7 @@ struct UninstallView: View {
                                 .lineLimit(1).truncationMode(.middle).help(plan.app.path)
                         }
                         Spacer(minLength: 8)
-                        Text(DiskView.bytes(plan.appBytes)).font(.system(size: 11, weight: .medium)).monospacedDigit()
+                        Text(bytes(plan.appBytes)).font(.system(size: 11, weight: .medium)).monospacedDigit()
                     }.padding(.horizontal, 14).padding(.vertical, 12)
                     ForEach(plan.leftovers) { leftover in
                         Divider().padding(.leading, 46).opacity(0.5)
@@ -186,16 +187,8 @@ struct UninstallView: View {
                         .accessibilityIdentifier("uninstall-running")
                 }
                 HStack(spacing: 12) {
-                    if removing {
-                        ProgressView(value: Double(uninstaller.removedCount), total: Double(max(1, uninstaller.removeTotal)))
-                            .progressViewStyle(.linear).frame(maxWidth: 180).accessibilityLabel(L("Temizlik ilerlemesi"))
-                        Text(uninstaller.isStopping ? L("Geçerli öğe tamamlanınca duracak…")
-                                                    : L("İşlenen · %d / %d", uninstaller.removedCount, uninstaller.removeTotal))
-                            .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
-                        Spacer(minLength: 8)
-                        Button(L("Durdur")) { uninstaller.stopRemoving() }.disabled(uninstaller.isStopping)
-                    } else {
-                        Text(L("Seçim · %@", items(1 + uninstaller.selection.count) + " · " + DiskView.bytes(uninstaller.selectedBytes)))
+                    if removing { removingBar } else {
+                        Text(L("Seçim · %@", items(1 + uninstaller.selection.count) + " · " + bytes(uninstaller.selectedBytes)))
                             .font(.system(size: 11, weight: .medium)).monospacedDigit()
                             .accessibilityIdentifier("uninstall-selection")
                         Spacer(minLength: 8)
@@ -208,6 +201,42 @@ struct UninstallView: View {
                 }
             }
         }
+    }
+
+    /// Data of an app that is already gone: the only place left to reach it from.
+    private var remainingCard: some View {
+        let removing = uninstaller.phase == .removing
+        return VStack(alignment: .leading, spacing: 14) {
+            card(L("YERİNDE KALAN VERİLER")) {
+                ForEach(uninstaller.remaining) { leftover in
+                    if leftover.id != uninstaller.remaining.first?.id { Divider().padding(.leading, 46).opacity(0.5) }
+                    leftoverRow(leftover)
+                }
+            }.disabled(removing)
+            HStack(spacing: 12) {
+                if removing { removingBar } else {
+                    Text(uninstaller.selection.isEmpty ? L("Seçim yapılmadı")
+                         : L("Seçim · %@", items(uninstaller.selection.count) + " · " + bytes(uninstaller.selectedBytes)))
+                        .font(.system(size: 11, weight: .medium)).monospacedDigit()
+                    Spacer(minLength: 8)
+                    Button(L("Yerinde bırak")) { uninstaller.back() }.accessibilityIdentifier("uninstall-leave")
+                    Button { uninstaller.retryLeftovers() } label: {
+                        Label(L("Yeniden dene"), systemImage: "trash").font(.system(size: 12, weight: .medium))
+                    }.buttonStyle(.borderedProminent).disabled(uninstaller.selection.isEmpty)
+                        .accessibilityIdentifier("uninstall-retry")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var removingBar: some View {
+        ProgressView(value: Double(uninstaller.removedCount), total: Double(max(1, uninstaller.removeTotal)))
+            .progressViewStyle(.linear).frame(maxWidth: 180).accessibilityLabel(L("Temizlik ilerlemesi"))
+        Text(uninstaller.isStopping ? L("Geçerli öğe tamamlanınca duracak…")
+                                    : L("İşlenen · %d / %d", uninstaller.removedCount, uninstaller.removeTotal))
+            .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+        Spacer(minLength: 8)
+        Button(L("Durdur")) { uninstaller.stopRemoving() }.disabled(uninstaller.isStopping)
     }
 
     private func leftoverRow(_ leftover: AppLeftover) -> some View {
@@ -225,7 +254,7 @@ struct UninstallView: View {
                         .lineLimit(1).truncationMode(.middle).help(leftover.path)
                 }
                 Spacer(minLength: 8)
-                Text(leftover.bytes.map(DiskView.bytes) ?? "—").font(.system(size: 11)).monospacedDigit()
+                Text(leftover.bytes.map(bytes) ?? "—").font(.system(size: 11)).monospacedDigit()
                     .foregroundStyle(leftover.bytes == nil ? .tertiary : .primary)
                     .help(leftover.bytes == nil ? L("Okunamadı: erişim izni yok") : "")
             }
@@ -242,7 +271,7 @@ struct UninstallView: View {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L("“%@” kaldırılsın mı?", plan.app.name)
-        alert.informativeText = items(1 + chosen.count) + " · " + DiskView.bytes(uninstaller.selectedBytes) + "\n\n"
+        alert.informativeText = items(1 + chosen.count) + " · " + bytes(uninstaller.selectedBytes) + "\n\n"
             + L("Uygulama ve seçtiğin verileri Çöp Sepeti’ne taşınır; oradan geri alabilirsin. macOS yönetici onayı isteyebilir.")
         let details = [plan.app.path] + chosen.map(\.path)
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: min(128, 22 * details.count + 8)))
@@ -266,18 +295,21 @@ struct UninstallView: View {
         var warning = true
         switch report.outcome {
         case .moved:
-            lines.append(L("“%@” kaldırıldı · %@ · %@", report.appName, items(report.movedCount), DiskView.bytes(report.movedBytes)))
+            lines.append(report.leftoversOnly
+                         ? L("Çöp Sepeti’ne taşınan · %@ · %@", items(report.movedCount), bytes(report.movedBytes))
+                         : L("“%@” kaldırıldı · %@ · %@", report.appName, items(report.movedCount), bytes(report.movedBytes)))
             if report.skippedCount > 0 { lines.append(L("İncelemeden sonra değiştiği için atlanan · %@", items(report.skippedCount))) }
             if !report.failedPaths.isEmpty {
                 lines.append(L("Taşınamayan · %@", items(report.failedPaths.count)))
-                lines.append(contentsOf: report.failedPaths.prefix(4).map(short))
-                lines.append(L("Korumalı konumlara erişimi macOS yönetir. Tam Disk Erişimi ayarını değiştirirsen yeniden tara."))
+                lines.append(L("Korumalı konumlara erişimi macOS yönetir. Tam Disk Erişimi verip yeniden dene ya da aşağıda kalan verileri Finder’dan Çöp Sepeti’ne taşı."))
             }
-            if report.wasStopped { lines.append(L("Temizlik durduruldu. Kalan öğeleri listeden inceleyebilirsin.")) }
-            lines.append(L("Disk alanı Çöp Sepeti boşaltıldığında açılır."))
+            if report.wasStopped { lines.append(L("Kaldırma durduruldu. Yerinde kalan veriler aşağıda; yeniden deneyebilir ya da yerinde bırakabilirsin.")) }
+            if report.movedCount > 0 { lines.append(L("Disk alanı Çöp Sepeti boşaltıldığında açılır.")) }
             warning = report.skippedCount > 0 || !report.failedPaths.isEmpty || report.wasStopped
         case .running:
             lines.append(L("“%@” açık olduğu için kaldırılmadı. Uygulamadan çıkıp yeniden dene.", report.appName))
+        case .changed where report.leftoversOnly:
+            lines.append(L("“%@” yeniden kurulmuş; verilerine dokunulmadı.", report.appName))
         case .changed:
             lines.append(L("“%@” incelemeden sonra değişti ya da taşındı; hiçbir şeye dokunulmadı.", report.appName))
         case .failed(let detail):
@@ -285,7 +317,7 @@ struct UninstallView: View {
             lines.append(detail)
             lines.append(L("Uygulamayı Finder’dan Çöp Sepeti’ne sürükleyebilir ya da Sistem Ayarları → Gizlilik ve Güvenlik → Uygulama Yönetimi bölümünde BStoeq’e izin verebilirsin."))
         }
-        let moved = report.outcome == .moved
+        let moved = report.outcome == .moved && report.movedCount > 0
         return HStack(spacing: 10) {
             note(lines.joined(separator: "\n"), icon: warning ? "exclamationmark.triangle" : "checkmark.circle",
                  color: warning ? .orange : .green)

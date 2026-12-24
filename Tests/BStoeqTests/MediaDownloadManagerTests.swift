@@ -302,9 +302,13 @@ final class MediaDownloadManagerTests: XCTestCase {
         XCTAssertNil(FileOrigin.key(of: file))
         FileOrigin.mark(file, key: "abc|audio|mp3")
         XCTAssertEqual(FileOrigin.key(of: file), "abc|audio|mp3")
-        XCTAssertEqual(FileOrigin.existingFile(for: "abc|audio|mp3", in: directory)?.lastPathComponent, "dosya.mp3")
-        XCTAssertNil(FileOrigin.existingFile(for: "abc|audio|m4a", in: directory))
-        XCTAssertNil(FileOrigin.existingFile(for: "abc|audio|mp3", in: directory.appendingPathComponent("yok")))
+        // Unmarked files are left out; of two files with one mark, the first name is taken.
+        try Data().write(to: directory.appendingPathComponent("başka.mp3"))
+        let twin = directory.appendingPathComponent("a.mp3")
+        try Data().write(to: twin)
+        FileOrigin.mark(twin, key: "abc|audio|mp3")
+        XCTAssertEqual(FileOrigin.files(in: directory).mapValues(\.lastPathComponent), ["abc|audio|mp3": "a.mp3"])
+        XCTAssertTrue(FileOrigin.files(in: directory.appendingPathComponent("yok")).isEmpty)
         XCTAssertNil(FileOrigin.key(of: directory.appendingPathComponent("yok.mp3")))
     }
 
@@ -339,6 +343,129 @@ final class MediaDownloadManagerTests: XCTestCase {
         try await settled(second) { manager in
             XCTAssertEqual(manager.items[0].state, .failed(UserMessage("İndirilen dosya bulunamadı.")))
         }
+    }
+
+    // MARK: Delivery
+
+    /// Holds a delivery in the middle of its copy, as a slow disk would.
+    private final class Gate: @unchecked Sendable {
+        let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        func pass() { entered.signal(); release.wait() }
+    }
+
+    @MainActor private func makeManager(_ ytDlp: URL, maxConcurrent: Int = 3, mover: DownloadMover) -> MediaDownloadManager {
+        MediaDownloadManager(maxConcurrent: maxConcurrent, workingRoot: workingRoot, mover: mover,
+                             locateTools: { MediaTools(ytDlp: ytDlp, ffmpeg: nil) })
+    }
+
+    func testACopyToAnotherVolumeLeavesTheMainThreadFreeAndKeepsItsSlot() async throws {
+        let fake = try playlistTool(), gate = Gate()
+        let mover = DownloadMover(isSameVolume: { _, _ in false }, copy: { from, to in
+            XCTAssertFalse(Thread.isMainThread)
+            gate.pass()
+            try FileManager.default.copyItem(at: from, to: to)
+        })
+        let manager = await MainActor.run { () -> MediaDownloadManager in
+            let manager = makeManager(fake, maxConcurrent: 1, mover: mover)
+            XCTAssertNil(add("https://youtu.be/aaaaaaaaaaa", to: manager))
+            XCTAssertNil(add("https://youtu.be/bbbbbbbbbbb", to: manager))
+            return manager
+        }
+        try await wait(manager) { $0.items[1].isDelivering }
+        await MainActor.run {
+            XCTAssertEqual(gate.entered.wait(timeout: .now() + 10), .success)
+            XCTAssertEqual(manager.items.map(\.state), [.queued, .processing])
+            XCTAssertEqual(manager.activeCount, 2)
+            // Nothing visible stands in the folder before it is complete.
+            XCTAssertEqual(self.names(in: self.destination).filter { !$0.hasPrefix(".") }, [])
+            XCTAssertEqual(add("https://youtu.be/aaaaaaaaaaa", to: manager)?.key, "Bu bağlantı zaten indiriliyor.")
+            // The file is already complete, so cancelling neither loses it nor frees its slot.
+            manager.cancel(manager.items[1].id)
+            manager.cancelAll()
+            XCTAssertEqual(manager.items.map(\.state), [.cancelled, .processing])
+            manager.discardStaleWorkingFiles()
+            manager.retry(manager.items[0].id)
+            XCTAssertEqual(manager.items.map(\.state), [.queued, .processing])
+        }
+        gate.release.signal(); gate.release.signal()
+        try await settled(manager) { manager in
+            XCTAssertEqual(manager.items.map(\.state), [.finished, .finished])
+            XCTAssertFalse(manager.items.contains { $0.isDelivering })
+            XCTAssertEqual(self.names(in: self.destination), ["T-aaaaaaaaaaa.mp3", "T-bbbbbbbbbbb.mp3"])
+            let file = try XCTUnwrap(manager.items[1].file)
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "aaaaaaaaaaa")
+            XCTAssertEqual(FileOrigin.key(of: file), "aaaaaaaaaaa|audio|mp3|plain")
+            XCTAssertEqual(self.names(in: self.workingRoot), [])
+        }
+    }
+
+    func testQuittingDuringACopyLeavesNothingInTheFolder() async throws {
+        let fake = try playlistTool(), gate = Gate()
+        let mover = DownloadMover(isSameVolume: { _, _ in false }, copy: { from, to in
+            try FileManager.default.copyItem(at: from, to: to)
+            gate.pass()
+        })
+        let manager = await MainActor.run { () -> MediaDownloadManager in
+            let manager = makeManager(fake, mover: mover)
+            XCTAssertNil(add("https://youtu.be/aaaaaaaaaaa", to: manager))
+            return manager
+        }
+        try await wait(manager) { $0.items[0].isDelivering }
+        await MainActor.run {
+            XCTAssertEqual(gate.entered.wait(timeout: .now() + 10), .success)
+            XCTAssertEqual(self.names(in: self.destination).count, 1)
+            manager.stop()
+            // The process may end right here.
+            XCTAssertEqual(self.names(in: self.destination), [])
+        }
+        gate.release.signal()
+        try await settled(manager) { manager in
+            XCTAssertTrue(manager.items[0].isFailed)
+            XCTAssertEqual(self.names(in: self.destination), [])
+        }
+    }
+
+    func testAFailedCopyIsReportedAndCleanedUpAndKeepsTheDownload() async throws {
+        let fake = try playlistTool()
+        let mover = DownloadMover(isSameVolume: { _, _ in false }, copy: { _, to in
+            try Data("half".utf8).write(to: to)
+            throw CocoaError(.fileWriteOutOfSpace)
+        })
+        let manager = await MainActor.run { () -> MediaDownloadManager in
+            let manager = makeManager(fake, mover: mover)
+            XCTAssertNil(add("https://youtu.be/aaaaaaaaaaa", to: manager))
+            return manager
+        }
+        try await settled(manager) { manager in
+            XCTAssertEqual(manager.items[0].state, .failed(UserMessage("Dosya kayıt klasörüne taşınamadı: %@",
+                                                                       detail: CocoaError(.fileWriteOutOfSpace).localizedDescription)))
+            XCTAssertNil(manager.items[0].file)
+            XCTAssertEqual(self.names(in: self.destination), [])
+            XCTAssertEqual(self.names(in: manager.workingDirectory(for: manager.items[0].id)), ["T-aaaaaaaaaaa.mp3"])
+        }
+    }
+
+    /// A name that is taken is never reused: the newcomer gets a number.
+    func testDeliveredFilesTakeAFreeName() async throws {
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        for name in ["Şarkı.mp3", "Şarkı 2.mp3", "Dosya", "a.b.mp4"] {
+            try Data("mine".utf8).write(to: destination.appendingPathComponent(name))
+        }
+        for (sameVolume, expected) in [(true, ["Yeni.mp3", "Şarkı 3.mp3", "Dosya 2", "a.b 2.mp4"]),
+                                       (false, ["Yeni 2.mp3", "Şarkı 4.mp3", "Dosya 3", "a.b 3.mp4"])] {
+            let mover = DownloadMover(isSameVolume: { _, _ in sameVolume })
+            for (name, wanted) in zip(["Yeni.mp3", "Şarkı.mp3", "Dosya", "a.b.mp4"], expected) {
+                let file = directory.appendingPathComponent(name)
+                try Data("new".utf8).write(to: file)
+                let final = try await withCheckedThrowingContinuation { continuation in
+                    mover.move(file, to: destination, key: "k") { continuation.resume(with: $0) }
+                }
+                XCTAssertEqual(final.lastPathComponent, wanted)
+                XCTAssertEqual(FileOrigin.key(of: final), "k")
+            }
+        }
+        XCTAssertEqual(names(in: destination).count, 12)
+        XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Şarkı.mp3"), encoding: .utf8), "mine")
     }
 
     // MARK: Queue behaviour
@@ -525,6 +652,106 @@ final class MediaDownloadManagerTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: self.directory.appendingPathComponent("order.txt").path))
             XCTAssertEqual(self.names(in: self.destination.appendingPathComponent("Yaz- Akşam-Sabah $HOME")).count, 12)
         }
+    }
+
+    private final class Listings: @unchecked Sendable {
+        private let lock = NSLock()
+        private var folders: [String] = []
+        private var onMain = false
+        var all: [String] { lock.withLock { folders } }
+        var ranOnMain: Bool { lock.withLock { onMain } }
+        func record(_ folder: URL) { lock.withLock { folders.append(folder.lastPathComponent); onMain = onMain || Thread.isMainThread } }
+    }
+
+    @MainActor private func makeManager(_ ytDlp: URL, markedFiles: @escaping @Sendable (URL) -> [String: URL]) -> MediaDownloadManager {
+        MediaDownloadManager(workingRoot: workingRoot, markedFiles: markedFiles,
+                             locateTools: { MediaTools(ytDlp: ytDlp, ffmpeg: nil) })
+    }
+
+    func testAPlaylistReadsItsFolderOnceAndAwayFromTheMainThread() async throws {
+        let folder = destination.appendingPathComponent("PLtestlist0001")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var lines = ""
+        for index in 1...100 {
+            let id = String(format: "vid%08d", index)
+            lines += "echo 'BARLET-ENTRY|\(id)|Şarkı \(index)'\n"
+            // Two are missing: one was never saved, one is replaced after the folder was read.
+            guard index != 40 else { continue }
+            let file = folder.appendingPathComponent("\(id).mp3")
+            try Data(id.utf8).write(to: file)
+            FileOrigin.mark(file, key: "\(id)|audio|mp3|plain")
+        }
+        let fake = try playlistTool(entries: lines), listings = Listings()
+        let manager = await MainActor.run { () -> MediaDownloadManager in
+            let manager = makeManager(fake, markedFiles: { folder in
+                listings.record(folder)
+                let files = FileOrigin.files(in: folder)
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent("vid00000070.mp3"))
+                return files
+            })
+            XCTAssertNil(add("https://www.youtube.com/playlist?list=PLtestlist0001", to: manager))
+            return manager
+        }
+        try await wait(manager, seconds: 30) { $0.lookups.isEmpty && $0.items.count == 100 && $0.activeCount == 0 }
+        try await MainActor.run {
+            XCTAssertEqual(listings.all, ["PLtestlist0001"])
+            XCTAssertFalse(listings.ranOnMain)
+            XCTAssertEqual(manager.finishedCount, 100)
+            XCTAssertEqual(manager.items.indices.filter { !manager.items[$0].alreadyPresent }, [39, 69])
+            XCTAssertEqual(manager.items[0].file?.lastPathComponent, "vid00000001.mp3")
+            let fetched = try String(contentsOf: self.directory.appendingPathComponent("order.txt"), encoding: .utf8)
+            XCTAssertEqual(Set(fetched.split(separator: "\n").map(String.init)), ["vid00000040", "vid00000070"])
+        }
+    }
+
+    func testAVideoThatArrivesWhileItsListIsReadAgainIsNotFetchedTwice() async throws {
+        let go = directory.appendingPathComponent("go")
+        let fake = try playlistTool(entries: "echo 'BARLET-ENTRY|vid00000001|a'", failing: "while [ ! -e '\(go.path)' ]; do sleep 0.05; done")
+        let gate = Gate(), listings = Listings()
+        let manager = await MainActor.run { () -> MediaDownloadManager in
+            let manager = makeManager(fake, markedFiles: { folder in
+                listings.record(folder)
+                let files = FileOrigin.files(in: folder)
+                if listings.all.count == 2 { gate.pass() }
+                return files
+            })
+            XCTAssertNil(add("https://www.youtube.com/playlist?list=PLtestlist0001", to: manager))
+            return manager
+        }
+        try await wait(manager) { $0.items.count == 1 && $0.items[0].state == .running }
+        await MainActor.run { XCTAssertNil(add("https://www.youtube.com/playlist?list=PLtestlist0001", to: manager)) }
+        _ = await withCheckedContinuation { c in DispatchQueue.global().async { c.resume(returning: gate.entered.wait(timeout: .now() + 20)) } }
+        try Data().write(to: go)
+        try await wait(manager) { $0.items[0].state == .finished }
+        gate.release.signal()
+        try await wait(manager) { $0.lookups.isEmpty && $0.activeCount == 0 }
+        await MainActor.run {
+            XCTAssertEqual(self.names(in: self.destination.appendingPathComponent("PLtestlist0001")), ["T-vid00000001.mp3"])
+            XCTAssertEqual(manager.items.filter(\.alreadyPresent).count, 1)
+        }
+    }
+
+    func testAListCanBeCancelledWhileItsFolderIsBeingRead() async throws {
+        let fake = try playlistTool(entries: "echo 'BARLET-ENTRY|vid00000001|a'"), gate = Gate()
+        let manager = await MainActor.run { () -> MediaDownloadManager in
+            let manager = makeManager(fake, markedFiles: { _ in gate.pass(); return [:] })
+            XCTAssertNil(add("https://www.youtube.com/playlist?list=PLtestlist0001", to: manager))
+            return manager
+        }
+        let entered = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: gate.entered.wait(timeout: .now() + 20)) }
+        }
+        XCTAssertEqual(entered, .success)
+        await MainActor.run {
+            // Still shown and still counted until its videos take its place.
+            XCTAssertEqual(manager.lookups.count, 1)
+            XCTAssertEqual(manager.activeCount, 1)
+            manager.cancelAll()
+            XCTAssertTrue(manager.lookups.isEmpty)
+        }
+        gate.release.signal()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        await MainActor.run { XCTAssertTrue(manager.items.isEmpty) }
     }
 
     func testVideosOfOneListThatShareATitleAreAllKept() async throws {

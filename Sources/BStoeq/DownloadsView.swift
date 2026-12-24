@@ -244,7 +244,8 @@ struct DownloadsView: View {
             }
             Spacer(minLength: 8)
             if item.isActive {
-                iconButton("xmark.circle", L("İptal et")) { downloads.cancel(item.id) }
+                // A finished download on its way to the folder is delivered, not cancelled.
+                if !item.isDelivering { iconButton("xmark.circle", L("İptal et")) { downloads.cancel(item.id) } }
             } else {
                 if item.state == .finished {
                     iconButton("magnifyingglass.circle", L("Finder’da göster")) { reveal(item) }
@@ -266,7 +267,7 @@ struct DownloadsView: View {
     private func status(_ item: DownloadItem) -> String {
         switch item.state {
         case .queued: return L("Sırada")
-        case .processing: return L("Dönüştürülüyor…")
+        case .processing: return L(item.isDelivering ? "Kayıt klasörüne taşınıyor…" : "Dönüştürülüyor…")
         case .finished: return L(item.alreadyPresent ? "Zaten indirilmişti" : "Tamamlandı")
         case .cancelled: return L("İptal edildi")
         case .failed(let message): return message.text(using: model.localizer)
@@ -274,7 +275,7 @@ struct DownloadsView: View {
             guard item.fraction > 0 else { return L("Hazırlanıyor…") }
             var parts = ["\(Int((item.fraction * 100).rounded(.down)))%"]
             if let speed = item.speed, speed > 0 {
-                parts.append(L("%@/sn", ByteCountFormatter.string(fromByteCount: Int64(speed), countStyle: .file)))
+                parts.append(L("%@/sn", DiskView.bytes(Int64(speed), language: model.localizer.language)))
             }
             if let eta = item.eta, eta > 0 { parts.append(L("Kalan süre %@", Self.clock(eta))) }
             return parts.joined(separator: " · ")

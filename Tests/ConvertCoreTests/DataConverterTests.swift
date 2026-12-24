@@ -198,6 +198,43 @@ final class DataConverterTests: XCTestCase {
             """)
     }
 
+    func testCommasInsideTextDoNotOutvoteTheDelimiterOfEveryRecord() async throws {
+        let rows = [["Ad", "Adres"], ["Ali", "Atatürk Cad., No: 5, Kadıköy, İstanbul"], ["Veli", "Cumhuriyet Mah., 12. Sok., Ankara"]]
+        let text = rows.map { $0.joined(separator: ";") }.joined(separator: "\n")
+        let json = try await convertText("adres.csv", text, to: "json")
+        XCTAssertTrue(json.contains("\"Adres\": \"Atatürk Cad., No: 5, Kadıköy, İstanbul\"") && !json.contains("column"), json)
+        func split(_ text: String) -> [[String]]? { Spreadsheet.delimited(Data(text.utf8), tab: false)?.sheets[0].rows }
+        XCTAssertEqual(split(text + "\r\n\r\n"), rows, "Blank lines are no records")
+        // Longer than the sample, which ends inside a record.
+        let long = Array(repeating: rows[1], count: 200)
+        XCTAssertEqual(split(([rows[0]] + long).map { $0.joined(separator: ";") }.joined(separator: "\r\n")), [rows[0]] + long)
+        XCTAssertEqual(split("a;b;c,d\n1;2;3,4\n"), [["a", "b", "c,d"], ["1", "2", "3,4"]], "Equally regular: the more frequent one")
+        XCTAssertEqual(split("a,b;c\n1,2;3\n"), [["a", "b;c"], ["1", "2;3"]], "A tie in everything stays a comma")
+        // "Last, First" has its comma in every record; a few records leave out their empty last field.
+        let people = [["Name, Vorname", "Telefon", "Notiz"], ["Müller, Hans", "030100", "ruft an"], ["Kaya, Ali", "030300", "yok"], ["Schmidt, Eva", "030200"]]
+        XCTAssertEqual(split(people.map { $0.joined(separator: ";") }.joined(separator: "\n")), people)
+        XCTAssertEqual(split("Rapor, 2024\nAd;Yaş;İl\nAli;30;Van\n"), [["Rapor, 2024"], ["Ad", "Yaş", "İl"], ["Ali", "30", "Van"]],
+                       "A title above the table has no say of its own")
+    }
+
+    func testExcelsSeparatorLineNamesTheDelimiterAndIsNoRow() async throws {
+        let json = try await convertText("sep.csv", "\u{FEFF}sep=;\r\nA;B\r\n1,5;2,5,3\r\n", to: "json")
+        XCTAssertEqual(json, """
+            [
+              {
+                "A": "1,5",
+                "B": "2,5,3"
+              }
+            ]
+
+            """)
+        func split(_ text: String, tab: Bool = false) -> [[String]]? { Spreadsheet.delimited(Data(text.utf8), tab: tab)?.sheets[0].rows }
+        XCTAssertEqual(split("SEP=|\nA|B,C\n"), [["A", "B,C"]])
+        XCTAssertEqual(split("sep=;x\n1;2\n"), [["sep=", "x"], ["1", "2"]], "Only the exact line counts")
+        XCTAssertEqual(split("sep=\n1\n"), [["sep="], ["1"]])
+        XCTAssertEqual(split("sep=;\nA\tB\n", tab: true), [["sep=;"], ["A", "B"]], "A TSV has its tab")
+    }
+
     func testAByteOrderMarkAndWindows1254TextAreReadAsTheirCharacters() async throws {
         let marked = try await convertText("işaretli.csv", "\u{FEFF}şehir,ilçe\r\nİstanbul,Kadıköy\r\n", to: "tsv")
         XCTAssertEqual(marked, "\u{FEFF}şehir\tilçe\r\nİstanbul\tKadıköy\r\n", "The mark is not part of the first cell")
@@ -297,6 +334,106 @@ final class DataConverterTests: XCTestCase {
             try FileManager.default.moveItem(at: book, to: moved)
             let back = try read(try await convert(moved, to: "csv")[0])
             XCTAssertEqual(back, original, "Sheet \(index) came back changed")
+        }
+    }
+
+    func testNumbersExcelWouldShowDifferentlyCarryAFormatAndComeBackAsWritten() async throws {
+        let rows = [["1.10", "12.50", "905321234567", "8690504123456"], ["42", "-12.5", "0.25", "12345678901"], ["-0.0", "0.00", "123456789.25", "-3.0"]]
+        let book = try await convert(try fixture.write("fiyat.csv", Spreadsheet.delimitedData(rows, tab: false)), to: "xlsx")[0]
+        let sheet = try await member("xl/worksheets/sheet1.xml", of: book)
+        // Style n + 1 shows n decimals; what Excel's General shows as written has no style.
+        for cell in ["<c r=\"A1\" s=\"3\"><v>1.10</v></c>", "<c r=\"B1\" s=\"3\"><v>12.50</v></c>", "<c r=\"C1\" s=\"1\"><v>905321234567</v></c>",
+                     "<c r=\"D1\" s=\"1\"><v>8690504123456</v></c>", "<c r=\"A2\"><v>42</v></c>", "<c r=\"B2\"><v>-12.5</v></c>",
+                     "<c r=\"C2\"><v>0.25</v></c>", "<c r=\"D2\"><v>12345678901</v></c>", "<c r=\"B3\" s=\"3\"><v>0.00</v></c>",
+                     "<c r=\"C3\" s=\"3\"><v>123456789.25</v></c>", "<c r=\"D3\" s=\"2\"><v>-3.0</v></c>"] {
+            XCTAssertTrue(sheet.contains(cell), "\(cell) in \(sheet)")
+        }
+        let styles = try await member("xl/styles.xml", of: book)
+        XCTAssertTrue(styles.contains("<numFmt numFmtId=\"164\" formatCode=\"0\"/><numFmt numFmtId=\"165\" formatCode=\"0.0\"/><numFmt numFmtId=\"166\" formatCode=\"0.00\"/>"), styles)
+        let types = try await member("\\[Content_Types\\].xml", of: book), rels = try await member("xl/_rels/workbook.xml.rels", of: book)
+        XCTAssertTrue(types.contains("/xl/styles.xml") && rels.contains("Target=\"styles.xml\""), "The workbook knows its styles")
+        let moved = fixture.url("geri/fiyat.xlsx")
+        try FileManager.default.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: book, to: moved)
+        let back = try await convert(moved, to: "csv")[0]
+        XCTAssertEqual(Spreadsheet.delimited(try Data(contentsOf: back), tab: false)?.sheets[0].rows, rows)
+        XCTAssertEqual(fixture.notes, [])
+    }
+
+    func testNumbersInExcelsBinaryNotationComeOutAsExcelShowsThem() async throws {
+        let shown = [("1.1000000000000001", "1.1"), ("4.3499999999999996", "4.35"), ("7.0000000000000007E-2", "0.07"), ("-0.30000000000000004", "-0.3"),
+                     ("99.999999999999986", "100"), ("1234.5678000000001", "1234.5678"), ("1E+20", "100000000000000000000"), ("1.5e3", "1500"),
+                     ("1.2345678901234501E+30", "1.2345678901234501E+30"), ("2.5E-20", "2.5E-20"), ("0E0", "0"),
+                     ("3.14", "3.14"), ("42", "42"), ("1.10", "1.10"), ("12345678901234567", "12345678901234567"), ("0.0000123456789012345", "0.0000123456789012345")]
+        let cells = shown.map { "<c><v>\($0.0)</v></c>" }.joined()
+        let source = try await workbook("excel.xlsx", sheets: [("Sayfa", "worksheets/sheet1.xml", sheetXML("<row r=\"1\">\(cells)</row>"))])
+        let csv = try read(try await convert(source, to: "csv")[0])
+        // Fifteen digits are kept outside the ordinary sizes too.
+        XCTAssertEqual(csv, "\u{FEFF}" + shown.map(\.1).joined(separator: ",").replacingOccurrences(of: "1.2345678901234501E+30", with: "1.23456789012345E+30") + "\r\n")
+    }
+
+    func testElapsedTimeKeepsItsWholeDays() async throws {
+        let codes = ["[h]:mm:ss", "[h]:mm", "[h]", "[hh]:mm;@", "[Red][mm]:ss", "[ss]", "[$-409]d.m.yyyy", "[Red]0.00", "h:mm:ss", "&quot;[h]&quot;0.0"]
+        let formats = codes.enumerated().map { "<numFmt numFmtId=\"\(164 + $0)\" formatCode=\"\($1)\"/>" }.joined()
+        let styles = "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><numFmts>\(formats)</numFmts><cellXfs><xf numFmtId=\"46\"/>"
+            + codes.indices.map { "<xf numFmtId=\"\(164 + $0)\"/>" }.joined() + "</cellXfs></styleSheet>"
+        let cells = (0...codes.count).map { "<c s=\"\($0)\"><v>1.5</v></c>" }.joined()
+        let source = try await workbook("mesai.xlsx", sheets: [("Sayfa", "worksheets/sheet1.xml",
+                                        sheetXML("<row r=\"1\">\(cells)<c s=\"0\"><v>5.2083333333333336E-2</v></c></row>"))], styles: styles)
+        let csv = try read(try await convert(source, to: "csv")[0])
+        XCTAssertEqual(csv, "\u{FEFF}" + Array(repeating: "36:00:00,", count: 7).joined() + "1900-01-01,1.5,12:00:00,1.5,1:15:00\r\n",
+                       "Colours, locales and quoted brackets are not elapsed time")
+    }
+
+    func testACellOverExcelsLimitIsCutBetweenCharactersAndSaysSo() async throws {
+        // The limit falls in the middle of the last emoji that begins before it.
+        let long = String(repeating: "😀", count: 20_000), fitting = String(repeating: "ş", count: 32_767)
+        let book = try await convert(try fixture.write("uzun.csv", Data("\(long),\(fitting)\n".utf8)), to: "xlsx")[0]
+        let sheet = try await member("xl/worksheets/sheet1.xml", of: book)
+        let texts = sheet.components(separatedBy: "preserve\">").dropFirst().map { $0.components(separatedBy: "</t>")[0] }
+        XCTAssertEqual(texts.map(\.utf16.count), [32_766, 32_767])
+        XCTAssertTrue(texts[0].allSatisfy { $0 == "😀" } && texts[1] == fitting)
+        let note = "Excel’in hücre sınırını aşan metinler 32.767 karakterde kesildi."
+        XCTAssertEqual(fixture.notes, [note])
+
+        // A shortened copy never replaces the original.
+        let source = try fixture.write("asıl/uzun.csv", Data(long.utf8))
+        var options = ConversionOptions()
+        options.trashOriginals = true
+        let result = await fixture.engine([converter]).run(try fixture.job([source], target: "xlsx", options: options), moveToTrash: fixture.moveToTrash)
+        XCTAssertEqual(result.converted, 1, "\(result.outcomes)")
+        XCTAssertTrue(result.notices.contains(note), "\(result.notices)")
+        XCTAssertTrue(fixture.trashed.isEmpty && FileManager.default.fileExists(atPath: source.path))
+    }
+
+    /// The package names its main part; everything in it is relative to that part's own folder.
+    func testAWorkbookWhoseMainPartHasAnotherNameIsRead() async throws {
+        func relationships(_ items: [(id: String, type: String, target: String)]) -> String {
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + items.map {
+                "<Relationship Id=\"\($0.id)\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/\($0.type)\" Target=\"\($0.target)\"/>"
+            }.joined() + "</Relationships>"
+        }
+        let main = """
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\
+            <sheets><sheet name="Asıl" sheetId="1" r:id="rId1"/></sheets></workbook>
+            """
+        let strings = "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><si><t>doğru</t></si></sst>"
+        for (index, target) in ["xl/workbook2.xml", "/belge/ana.xml"].enumerated() {
+            let folder = index == 0 ? "xl/" : "belge/", name = index == 0 ? "workbook2.xml" : "ana.xml"
+            let source = try await workbook("ad\(index).xlsx", sheets: [("Sahte", "worksheets/sheet9.xml", inlineSheet([["yanlış"]]))], extra: [
+                "_rels/.rels": relationships([("rId1", "extended-properties", "docProps/app.xml"), ("rId2", "officeDocument", target)]),
+                folder + name: main, "\(folder)_rels/\(name).rels": relationships([("rId1", "worksheet", "sayfalar/bir.xml")]),
+                folder + "sharedStrings.xml": strings,
+                folder + "sayfalar/bir.xml": sheetXML("<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row>")])
+            let csv = try read(try await convert(source, to: "csv")[0])
+            XCTAssertEqual(csv, "\u{FEFF}doğru\r\n", target)
+        }
+        // A name the package does not hold, or one outside it, leaves the usual one.
+        for (index, target) in ["xl/yok.xml", "../dışarı.xml"].enumerated() {
+            let source = try await workbook("yok\(index).xlsx", sheets: [("A", "worksheets/sheet1.xml", inlineSheet([["olağan"]]))],
+                                            extra: ["_rels/.rels": relationships([("rId1", "officeDocument", target)])])
+            let csv = try read(try await convert(source, to: "csv")[0])
+            XCTAssertEqual(csv, "\u{FEFF}olağan\r\n", target)
         }
     }
 
@@ -474,6 +611,21 @@ final class DataConverterTests: XCTestCase {
     func testANullCannotBecomeAPropertyList() async throws {
         let key = await failure(try fixture.write("boş.json", Data(#"{"a": [1, null]}"#.utf8)), to: "plist")
         XCTAssertEqual(key, noNull)
+    }
+
+    func testWholeNumbersUpToSixtyFourBitsStayExactInAPropertyListAndInfinityIsRefused() async throws {
+        let numbers = ["18446744073709551615", "9223372036854775808", "-9223372036854775808"]
+        let plist = try await convert(try fixture.write("sayılar.json", Data("[\(numbers.joined(separator: ","))]".utf8)), to: "plist")[0]
+        let xml = try read(plist)
+        XCTAssertFalse(xml.contains("<real>"), xml)
+        let moved = fixture.url("geri.plist")
+        try FileManager.default.moveItem(at: plist, to: moved)
+        let back = try read(try await convert(moved, to: "json")[0])
+        XCTAssertEqual(back, "[\n" + numbers.map { "  " + $0 }.joined(separator: ",\n") + "\n]\n")
+        for (index, text) in ["1e400", "-1e400"].enumerated() {
+            let key = await failure(try fixture.write("sonsuz\(index).json", Data("{\"x\": \(text)}".utf8)), to: "plist")
+            XCTAssertEqual(key, noNull)
+        }
     }
 
     func testPropertyListDatesAndDataBecomeTextInJSON() async throws {

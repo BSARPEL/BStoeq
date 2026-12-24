@@ -22,7 +22,9 @@ struct SecondaryClickCapture: NSViewRepresentable {
             setAccessibilityElement(false)
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .rightMouseUp, .leftMouseDown, .leftMouseUp]) { [weak self] event in
                 guard let self, let window = self.window, event.window === window else { return event }
-                let inside = self.bounds.contains(self.convert(event.locationInWindow, from: nil))
+                // A row scrolled partly out of a list still has its full bounds; only the part on screen counts.
+                // `visibleRect` alone will not do: without clipping it can reach past the bounds.
+                let inside = self.bounds.intersection(self.visibleRect).contains(self.convert(event.locationInWindow, from: nil))
                 if event.type == .rightMouseDown || (event.type == .leftMouseDown && event.modifierFlags.contains(.control)) {
                     self.secondaryDown = inside
                     return inside ? nil : event

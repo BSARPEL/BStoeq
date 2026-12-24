@@ -198,4 +198,60 @@ final class DuplicateFilesTests: XCTestCase {
         XCTAssertNil(groups[0].keeping { $0.path == a })
         XCTAssertEqual(groups[0].keeping { $0.path != c }?.files.count, 2)
     }
+
+    func testClonesFreeTheirSpaceOnceAndOnlyWhenNoneStays() throws {
+        let original = try write("a.bin", bytes(1, 400_000), age: 9)
+        let clone = root.appendingPathComponent("b.bin").path
+        guard clonefile(original, clone, 0) == 0 else { throw XCTSkip("This file system makes no clones") }
+        var group = try XCTUnwrap(try scan().groups.first)
+        XCTAssertEqual(group.files.count, 2)
+        XCTAssertEqual(group.reclaimable, 0, "Both files use the same blocks")
+        XCTAssertTrue(group.files.allSatisfy(group.sharesStorage))
+        XCTAssertGreaterThanOrEqual(group.freed { _ in true }, 400_000)
+
+        // An independent copy is older than both clones: moving them frees their blocks once.
+        let copy = try write("c.bin", bytes(1, 400_000), age: 20)
+        group = try XCTUnwrap(try scan().groups.first)
+        XCTAssertEqual(group.files.map(\.path).first, copy)
+        XCTAssertEqual(group.files.count, 3)
+        XCTAssertFalse(group.sharesStorage(group.files[0]))
+        XCTAssertEqual(group.reclaimable, group.files[1].bytes)
+        XCTAssertEqual(group.freed { $0.path == clone }, 0)
+        XCTAssertEqual(group.freed { $0.path == copy }, group.files[0].bytes, "A byte copy frees its full size")
+    }
+
+    func testACopyWithAnotherHardLinkFreesNothing() throws {
+        let kept = try write("scanned/a.bin", bytes(2, 300_000), age: 9)
+        let copy = try write("scanned/b.bin", bytes(2, 300_000), age: 5)
+        try fm.linkItem(atPath: copy, toPath: root.appendingPathComponent("other-name.bin").path)
+        let result = try XCTUnwrap(DuplicateFinder.scan(root.appendingPathComponent("scanned").path, home: root.path, minimumBytes: 1))
+        let group = try XCTUnwrap(result.groups.first)
+        XCTAssertEqual(group.files.map(\.path), [kept, copy])
+        XCTAssertEqual(group.files.map(\.linked), [false, true])
+        XCTAssertEqual(group.reclaimable, 0)
+        XCTAssertGreaterThanOrEqual(group.freed { $0.path == kept }, 300_000)
+    }
+
+    func testProtectedPlacesAreNotOfferedAndAreToldApartFromChanges() throws {
+        let data = bytes(3, 60_000)
+        let sealed = root.appendingPathComponent("Own").path
+        try write("Own/a.bin", data)
+        try write("Own/deep/b.bin", data)
+        XCTAssertEqual(try scan().groups.count, 1)
+        func own(_ path: String) throws -> DuplicateScanResult {
+            try XCTUnwrap(DuplicateFinder.scan(path, home: root.appendingPathComponent("no-home").path, minimumBytes: 1, ownBundle: sealed))
+        }
+        XCTAssertTrue(try own(root.path).groups.isEmpty)
+        XCTAssertTrue(try own(sealed).groups.isEmpty, "Nor when the scan starts inside")
+        let outside = try write("c.bin", data, age: 3), other = try write("d.bin", data, age: 1)
+        XCTAssertEqual(try own(root.path).groups.map { $0.files.map(\.path) }, [[outside, other]])
+
+        // A place that became protected after the scan, here by a volume mounted on it.
+        let groups = try own(root.path).groups
+        var result = DuplicateFinder.trash(groups, selection: [other], home: root.path, mountPoints: [other], moveToTrash: move)
+        XCTAssertEqual(result.protected.map(\.path), [other])
+        XCTAssertTrue(result.skipped.isEmpty && result.moved.isEmpty)
+        result = DuplicateFinder.trash(groups, selection: [other], home: root.path, mountPoints: [], moveToTrash: move)
+        XCTAssertEqual(result.moved.map(\.path), [other])
+    }
 }

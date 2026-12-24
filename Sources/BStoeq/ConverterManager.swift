@@ -208,17 +208,26 @@ struct ConversionActivity: Identifiable, Equatable {
         return id
     }
 
-    /// The page's button: `pending`, `targetID` and the draft fields.
     /// Some waiting file is already being converted by a page job.
     var isConvertingPending: Bool {
         let running = pageSources.values.reduce(into: Set<String>()) { $0.formUnion($1) }
         return pending.contains { running.contains($0.standardizedFileURL.path) }
     }
 
+    /// Whether the page's size choice does anything for this target: only a picture made from a picture is
+    /// resized, not a page of a PDF or a GIF of a video.
+    func offersResize(for target: ConversionTarget) -> Bool {
+        guard target.overrides.imageResize == nil, target.format == "*" || FormatRegistry.format(id: target.format)?.family == .image else { return false }
+        return pending.contains { FormatRegistry.format(of: $0)?.family == .image }
+    }
+
+    /// The page's button: `pending`, `targetID` and the draft fields.
     func startPending() {
         guard !pending.isEmpty, !isConvertingPending, let targetID, let target = TargetCatalog.target(id: targetID) else { return }
         var options = settings().options
-        options.imageResize = draftResize; options.videoMaxHeight = draftMaxHeight; options.removeAudio = draftRemoveAudio
+        // A size chosen for an earlier target is not carried along unseen.
+        options.imageResize = offersResize(for: target) ? draftResize : .original
+        options.videoMaxHeight = draftMaxHeight; options.removeAudio = draftRemoveAudio
         guard start(pending, target: target, origin: .page, options: options) != nil else { return }
         // The job has taken them; the next one starts from the stored settings again.
         draftResize = .original; draftMaxHeight = 0; draftRemoveAudio = false
@@ -445,7 +454,7 @@ struct ConversionActivity: Identifiable, Equatable {
         archiveControls[id] = control
         let relay = Relay { [weak self] state in self?.receive(state, for: id) }
         Task { [weak self] in
-            var outputs: [URL] = [], failures: [(URL, UserMessage)] = [], converted = 0, cancelled = false, locked = false
+            var outputs: [URL] = [], failures: [(URL, UserMessage)] = [], converted = 0, cancelled = false, locked: URL?
             for (number, step) in steps.enumerated() {
                 guard !cancelled else { break }
                 let output: @Sendable (String) -> Void = { text in
@@ -459,19 +468,20 @@ struct ConversionActivity: Identifiable, Equatable {
                     if (try? control.check()) == nil || error is CancellationError { cancelled = true; break }
                     switch error {
                     case ArchiveError.cancelled: cancelled = true
-                    // Nobody here can ask for a password; the archive manager can.
-                    case ArchiveError.password:
-                        locked = true
-                        if let archive = step.sources.first { self?.onOpenArchive?(archive) }
+                    // Nobody here can ask for a password; the archive manager can, for one archive at a time.
+                    case ArchiveError.password where locked == nil: locked = step.sources.first
+                    case ArchiveError.password: failures += step.sources.map { ($0, UserMessage("Arşiv parola korumalı.")) }
                     default:
                         let message = Self.message(for: error)
                         failures += step.sources.map { ($0, message) }
                     }
                 }
             }
+            if cancelled { locked = nil }
+            if let locked { self?.onOpenArchive?(locked) }
             self?.concludeArchive(id, action: action, origin: origin, sources: steps.flatMap(\.sources), outputs: outputs,
                                   converted: converted, failures: failures, cancelled: cancelled,
-                                  notices: locked ? [UserMessage("Arşiv parola korumalı; arşiv yöneticisinde açıldı.")] : [])
+                                  notices: locked == nil ? [] : [UserMessage("Arşiv parola korumalı; arşiv yöneticisinde açıldı.")])
         }
     }
 
@@ -484,7 +494,7 @@ struct ConversionActivity: Identifiable, Equatable {
             record = ConversionRecord(id: id, date: Date(), origin: Self.recordOrigin(origin), targetID: "action." + action.rawValue,
                                       targetTitle: action.title, titleIsKey: action.titleIsKey, sources: sources.map(\.path),
                                       outputs: outputs.compactMap { ConversionRecord.Output(recording: $0) },
-                                      problems: Array(problems.prefix(ConversionRecord.problemLimit)),
+                                      problems: problems,
                                       converted: converted, failures: failures.count, skipped: 0, wasCancelled: cancelled)
         }
         conclude(id, converted: converted, failed: failures.count, skipped: 0, cancelled: cancelled, outputs: outputs,
@@ -496,7 +506,7 @@ struct ConversionActivity: Identifiable, Equatable {
         let detail: String
         switch error {
         case ArchiveError.linksUnsupported(let name): return UserMessage("Kısayol içeren klasörler arşivlenemiyor: %@", detail: name)
-        case ArchiveError.unsafePath: detail = "UNSAFE_PATH"
+        case ArchiveError.unsafePath(let name): return UserMessage("Arşivde kullanılamayan ad veya yol: %@", detail: name)
         case ArchiveError.message(let code): detail = code
         case ArchiveError.engine(let status, let output):
             detail = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)) }
@@ -567,6 +577,8 @@ struct ConversionActivity: Identifiable, Equatable {
             perform(action, on: sources, origin: .page)
         } else if let target = TargetCatalog.target(id: record.targetID) {
             var options = settings().options
+            options.imageResize = record.imageResize ?? .original
+            options.videoMaxHeight = record.videoMaxHeight ?? 0; options.removeAudio = record.removeAudio ?? false
             if record.origin == .watch {
                 // A watched folder's file never goes to the Trash, and its result belongs in the rule's results folder.
                 options.trashOriginals = false
@@ -579,6 +591,7 @@ struct ConversionActivity: Identifiable, Equatable {
         let retried = Set(sources.map(\.path))
         if let index = history.firstIndex(where: { $0.id == record.id }) {
             history[index].problems.removeAll { $0.failed && retried.contains($0.source) }
+            history[index].failedSources.removeAll(where: retried.contains)
             saveHistory()
         }
     }

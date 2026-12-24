@@ -74,6 +74,7 @@ struct AppSheetView: View {
             }
             section("Archive destination") {
                 HStack { TextField(L("File path"), text: $model.createDestination); Button(L("Browse…")) { model.chooseCreateDestination() } }.textFieldStyle(.roundedBorder)
+                if let error = model.createError { Text(error.text(using: model.L)).font(.system(size: 11)).foregroundStyle(.red) }
                 note("Existing archives are never overwritten.")
             }
             section("Compression") {
@@ -130,13 +131,7 @@ struct AppSheetView: View {
                 }
                 note("Profiles save compression settings, never passwords.")
             }
-        }.onChange(of: model.createOptions.format) { old, new in
-            if model.createDestination.lowercased().hasSuffix("." + old.rawValue) {
-                model.createDestination = String(model.createDestination.dropLast(old.rawValue.count)) + new.rawValue
-            }
-            if !new.supportsPassword { model.createPassword = ""; model.confirmPassword = "" }
-            if !new.supportsVolumes { model.createOptions.volumeMB = 0 }
-        }
+        }.onChange(of: model.createOptions.format) { old, _ in model.createFormatChanged(from: old) }
     }
     private var extractContent: some View {
         Group {

@@ -524,7 +524,7 @@ public struct ConversionEngine: Sendable {
             do {
                 published = try Self.publish(item, named: name, extension: ext, to: place, made: made)
             } catch {
-                switch Self.refusal(error) {
+                switch Self.refusal(error, flags: Self.flags(at: place.folder)) {
                 case .readOnly where !place.fellBack:
                     // The work is done; it is kept rather than thrown away with the folder that refused it.
                     try? FileManager.default.createDirectory(at: fallbackFolder, withIntermediateDirectories: true)
@@ -604,10 +604,14 @@ public struct ConversionEngine: Sendable {
         }
         // Only what the file modes say is decided this early. A privacy refusal is left to the write itself:
         // that is what makes macOS ask the user, and its answer is the one that counts.
-        if refused == 0, access(folder.path, W_OK) != 0, errno == EACCES || errno == EROFS { refused = errno }
+        // A folder locked in Finder is as certain as its modes: no permission opens it.
+        if refused == 0, access(folder.path, W_OK) != 0 {
+            let code = errno
+            if code == EACCES || code == EROFS || (code == EPERM && Self.flags(at: folder) & Self.lockedFlags != 0) { refused = code }
+        }
         var fellBack = false
         if refused != 0 {
-            switch Self.refusal(NSError(domain: NSPOSIXErrorDomain, code: Int(refused))) {
+            switch Self.refusal(NSError(domain: NSPOSIXErrorDomain, code: Int(refused)), flags: Self.flags(at: folder)) {
             case .readOnly: fellBack = true
             case .privacy: return .failure(Self.privacyFailure)
             case .other: return .failure(ConversionFailure("Kayıt klasörü kullanılamıyor: %@", detail: String(cString: strerror(refused))))
@@ -625,7 +629,7 @@ public struct ConversionEngine: Sendable {
                 Self.ledger.withLock { $0.append(work) }
                 return .success(Place(folder: folder, work: work, fellBack: fellBack, isResultsFolder: isResultsFolder))
             } catch {
-                switch Self.refusal(error) {
+                switch Self.refusal(error, flags: Self.flags(at: folder)) {
                 case .readOnly where !fellBack: fellBack = true
                 case .privacy where !fellBack: return .failure(Self.privacyFailure)
                 default: return .failure(ConversionFailure("Kayıt klasörü kullanılamıyor: %@", detail: error.localizedDescription))
@@ -668,13 +672,30 @@ public struct ConversionEngine: Sendable {
     }
 
     /// Why a folder refused: read-only (the result goes to the fallback folder), a privacy refusal
-    /// (EPERM: the user has to allow the folder), or anything else.
-    static func refusal(_ error: Error) -> Refusal {
+    /// (EPERM: the user has to allow the folder), or anything else. A folder locked in Finder also answers
+    /// EPERM; its file flags tell the two apart.
+    static func refusal(_ error: Error, flags: UInt32 = 0) -> Refusal {
         switch code(of: error) {
         case EROFS, EACCES: .readOnly
-        case EPERM: .privacy
+        case EPERM: flags & (lockedFlags | appendOnlyFlags) != 0 ? .readOnly : .privacy
         default: .other
         }
+    }
+
+    private static let lockedFlags = UInt32(UF_IMMUTABLE | SF_IMMUTABLE)
+    /// Such a folder still takes new files, so it counts only once a write has been refused.
+    private static let appendOnlyFlags = UInt32(UF_APPEND | SF_APPEND)
+
+    /// The file flags of the folder a write was meant for: the folder itself, or, while it does not exist,
+    /// the nearest one above it, which is the one that refused to hold it.
+    private static func flags(at folder: URL) -> UInt32 {
+        var path = folder.standardizedFileURL.path
+        var status = stat()
+        while stat(path, &status) != 0 {
+            guard path.count > 1, errno == ENOENT else { return 0 }
+            path = (path as NSString).deletingLastPathComponent
+        }
+        return status.st_flags
     }
 
     /// The converter's files, each once, or nil unless every one is a non-empty regular file inside the work folder.

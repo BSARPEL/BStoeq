@@ -38,7 +38,7 @@ struct WatchFoldersView: View {
             }
             if let picked { pickedRow(picked); Divider().padding(.leading, 58) }
             footer
-        }
+        }.onAppear { watch.retryMissing() }
     }
 
     // MARK: Rows
@@ -120,6 +120,7 @@ struct WatchFoldersView: View {
         switch state {
         case .watching: nil
         case .folderMissing: L("Klasör bulunamadı.")
+        case .noAccess: L("BStoeq’in bu klasörü okuma izni yok. Ayarlar → İzinler bölümünden izin verebilirsin.")
         case .unavailable(let tool?): L("Bu dönüştürme için %@ gerekli.", tool)
         case .unavailable(nil): L("Bu dönüştürme bu Mac’te yapılamıyor.")
         }

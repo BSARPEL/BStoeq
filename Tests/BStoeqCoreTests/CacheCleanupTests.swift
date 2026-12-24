@@ -187,4 +187,29 @@ final class CacheCleanupTests: XCTestCase {
         XCTAssertTrue(manager.fileExists(atPath: denied.path))
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: trash.path), [allowed.lastPathComponent])
     }
+
+    func testCachesOfOpenAppsAreNeitherOfferedNorMoved() throws {
+        let daily = try write("com.example.daily/page.bin")
+        let idle = try write("com.example.idle/page.bin")
+        let container = try write("Library/Containers/com.example.daily/Data/Library/Caches/blob.bin", in: home)
+        let open = RunningAppSnapshot(identifiers: ["com.Example.Daily"])
+        func paths(_ result: CacheScanResult) -> Set<String> { Set(result.groups.flatMap(\.files).map(\.path)) }
+        let offered = try CacheCleanup.scan(home: home.path, now: now, mountPoints: [], running: { open })
+        XCTAssertEqual(paths(offered), [idle.path])
+        XCTAssertEqual(offered.unreadable, 0)
+
+        // Closed during the scan, opened again while the files are moving.
+        let reviewed = try CacheCleanup.scan(home: home.path, now: now, mountPoints: [], running: { RunningAppSnapshot() })
+        XCTAssertEqual(paths(reviewed), [daily.path, idle.path, container.path])
+        let files = reviewed.groups.flatMap(\.files).sorted { $0.path == idle.path && $1.path != idle.path }
+        var launched = false
+        let result = CacheCleanup.clean(files, home: home.path, now: now, mountPoints: [],
+                                        running: { launched ? open : RunningAppSnapshot() }) { url in
+            launched = true
+            try self.moveToTestTrash(url)
+        }
+        XCTAssertEqual(result.moved.map(\.path), [idle.path])
+        XCTAssertEqual(Set(result.skipped.map(\.path)), [daily.path, container.path])
+        XCTAssertTrue(manager.fileExists(atPath: daily.path))
+    }
 }

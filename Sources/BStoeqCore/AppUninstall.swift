@@ -268,9 +268,37 @@ public enum AppUninstaller {
         guard !isRunning(app, in: running()) else { return AppUninstallResult(outcome: .running) }
         do { try moveToTrash(URL(fileURLWithPath: app.path)) }
         catch { return AppUninstallResult(outcome: .failed(error.localizedDescription)) }
+        progress(1)
+        return moveLeftovers(of: plan, selection: selection, home: home, done: 1, mountPoints: mountPoints,
+                             isCancelled: isCancelled, progress: progress, moveToTrash: moveToTrash)
+    }
+
+    /// Another try for leftovers that stayed behind although their app went. The app is
+    /// not needed for this, but neither may it be back: data that an installed or open
+    /// app uses is not a leftover.
+    public static func removeLeftovers(of plan: AppUninstallPlan, selection: Set<String>,
+                                       home: String = NSHomeDirectory(), applicationsRoot: String = "/Applications",
+                                       mountPoints: () -> Set<String> = DiskScanner.mountPoints,
+                                       running: () -> RunningAppSnapshot = RunningAppSnapshot.current,
+                                       isCancelled: () -> Bool = { false }, progress: (Int) -> Void = { _ in },
+                                       moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> AppUninstallResult {
+        let identifier = plan.app.bundleIdentifier.lowercased()
+        let installed = installedApps(home: home, applicationsRoot: applicationsRoot, mountPoints: mountPoints())
+        guard UnusedApps.status(plan.app.path) == nil,
+              !installed.contains(where: { $0.bundleIdentifier.lowercased() == identifier }) else {
+            return AppUninstallResult(outcome: .changed)
+        }
+        guard !isRunning(plan.app, in: running()) else { return AppUninstallResult(outcome: .running) }
+        return moveLeftovers(of: plan, selection: selection, home: home, done: 0, mountPoints: mountPoints,
+                             isCancelled: isCancelled, progress: progress, moveToTrash: moveToTrash)
+    }
+
+    /// `done` items of the same run are already behind it when this starts.
+    private static func moveLeftovers(of plan: AppUninstallPlan, selection: Set<String>, home: String, done: Int,
+                                      mountPoints: () -> Set<String>, isCancelled: () -> Bool,
+                                      progress: (Int) -> Void, moveToTrash: (URL) throws -> Void) -> AppUninstallResult {
         var result = AppUninstallResult(outcome: .moved)
-        var done = 1
-        progress(done)
+        var done = done
         guard !plan.sharesData, let library = library(of: home) else { return result }
         for leftover in plan.leftovers where selection.contains(leftover.id) {
             if isCancelled() { break }

@@ -2,7 +2,7 @@
 
 **English** · [Türkçe](README.tr.md)
 
-BStoeq 2.2 is a menu bar app for macOS 27 on Apple Silicon. Use it to arrange menu bar icons, open or create archives, convert files where they are, see what takes up disk space, find duplicate files, uninstall apps together with their data, and manage YouTube downloads. The interface is available in Turkish, English and German.
+BStoeq 2.3 is a menu bar app for macOS 27 on Apple Silicon. Use it to arrange menu bar icons, open or create archives, convert files where they are, see what takes up disk space, find duplicate files, uninstall apps together with their data, and manage YouTube downloads. The interface is available in Turkish, English and German.
 
 [Download for Mac (DMG)](https://github.com/BSARPEL/BStoeq/releases/download/v2.2.1/BStoeq-macOS.dmg) · [Automatic setup with media tools](#automatic-setup) · [Installer package](#building-an-installer-package) · [File converter](#converting-files) · [Archive features](#archives) · [Disk space and cleanup](#disk-space-and-cleanup) · [Duplicate files and uninstalling apps](#duplicate-files-and-uninstalling-apps)
 
@@ -116,14 +116,14 @@ In the **Archives** window, open an archive or drag one onto the window. Search 
 
 - The bundled **7-Zip** engine creates ZIP, 7z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ. RAR4 and RAR5 files can be opened and extracted.
 - ZIP and 7z archives support AES-256 encryption and multi-part output. To read a multi-part archive, put the parts in one folder and open the `.001` file.
-- You can add files to unencrypted, single-part ZIP, 7z and TAR archives, and delete or rename files inside them. When the edit finishes, the original archive is kept as `.backup`.
-- To create or repair RAR files, get RARLAB’s separately licensed `rar` tool and select it in the archive settings. [RARLAB license terms](https://www.rarlab.com/license.htm)
+- You can add files to unencrypted, single-part ZIP, 7z and TAR archives, and delete or rename files inside them. When the edit finishes, the original archive is kept as `.backup`. An archive opened from inside another archive can be read and extracted, but not edited.
+- To create or repair RAR files, get RARLAB’s separately licensed `rar` tool and select it in the archive settings. To repair a damaged RAR that no longer opens, right-click it in the file list of the archive window and choose **Repair RAR archive…**. [RARLAB license terms](https://www.rarlab.com/license.htm)
 
-Extraction finishes in a new folder. Paths that could write outside it, clashing file names and archives containing links are reported as errors. In the archive window **⌘O** opens, **⌘N** creates a new archive, **⌘E** extracts and **⌘T** tests integrity. In Finder, right-click an archive to reach opening, extracting and testing from the **Services** menu.
+Extraction finishes in a new folder. Files from an archive you downloaded stay marked as downloaded, so macOS still checks an app inside before its first launch. Paths that could write outside it, clashing file names and archives containing links are reported as errors. In the archive window **⌘O** opens, **⌘N** creates a new archive, **⌘E** extracts and **⌘T** tests integrity. In Finder, right-click an archive to reach opening, extracting and testing from the **Services** menu.
 
 ## Disk space and cleanup
 
-Under **Settings → Disk space**, scan a disk, your home folder or a folder you choose. Results are ordered by the space they take on disk. Open folders to see which files use the space.
+Under **Settings → Disk space**, scan a disk, your home folder or a folder you choose. Results are ordered by the space they take on disk. Open folders to see which files use the space. The buttons above the results switch between a **list** and **columns**. In columns, every folder on the way stays on screen, so you can open a neighbour or tick a folder without going back. Sizes from 1 GB are shown in orange and from 10 GB in red.
 
 **Settings → Cleanup** runs the scan by file type and location.
 
@@ -132,7 +132,7 @@ Under **Settings → Disk space**, scan a disk, your home folder or a folder you
 - Old `.dmg`, `.pkg`, `.mpkg` and `.xip` files in the Downloads folder.
 - Apps in `/Applications` and `~/Applications` whose last-used date recorded by macOS is older than the chosen threshold. The default threshold is **180 days**; **30** and **90 days** can also be chosen.
 
-For files, at least 30 days must have passed since both the last access and the last change. If an app has no usage record, you can inspect the bundle in Finder. Running apps, Apple’s apps and recently updated bundles are left out of the candidates.
+Files are offered when they have not changed for at least 30 days and macOS has no newer access on record. macOS does not record every read, so a file that is still being read can be among them. Caches in folders named after the bundle identifier of an open app are left out. If an app has no usage record, you can inspect the bundle in Finder. Running apps, Apple’s apps and recently updated bundles are left out of the candidates.
 
 After the scan you choose what to move. BStoeq checks the selection again and moves what you approve to the **Trash**. App cleanup covers the selected `.app` bundle. You can put items back from the Trash. The space is freed when the Trash is emptied. If the disk scan reports unreadable folders, you can choose a folder you have access to. To scan protected locations as well, allow BStoeq under **System Settings → Privacy & Security → Full Disk Access** and repeat the scan.
 
@@ -140,14 +140,14 @@ After the scan you choose what to move. BStoeq checks the selection again and mo
 
 Under **Settings → Duplicate files**, scan your home folder, Downloads or a folder you choose. BStoeq first finds files of the same size, then compares their contents by SHA-256 digest. Only files with exactly the same content are shown in one group. Copies with a different name or date are found as well. You can choose the smallest file size to compare before scanning. The default is **1 MB**.
 
-- Hidden items, the `~/Library` folder and packages such as apps or photo libraries are not scanned. Files kept only in the cloud are neither downloaded nor compared.
-- Symbolic links are not followed. Hard links to the same file do not count as copies.
+- Hidden items, the `~/Library` folder and packages such as apps or photo libraries are not scanned. Files kept only in the cloud are neither downloaded nor compared; their number is shown with the result. Folders that belong to macOS are not scanned.
+- Symbolic links are not followed. Hard links to the same file do not count as copies. The space that can be freed leaves out copies that share their storage with a file that stays, such as those made with **Duplicate** in Finder.
 - At least one file in every group stays unticked. The **Keep the oldest in each group, select the rest** link ticks everything except the oldest file of each group.
 - Before moving, both the selected file and the copy that stays are checked again. Files that changed after the scan are skipped.
 
 **Settings → Uninstall apps** lists the third-party apps in `/Applications` and `~/Applications`. The **Inspect** button measures the app and looks under `~/Library` for data that matches the app’s bundle identifier exactly. This covers app data, caches, preferences, saved window state, web data, logs, the sandbox container and a launch agent. Matches by identifier come ticked. Folders that match only the app’s name are shown with a **By name** label and unticked.
 
-Apple’s apps and BStoeq are not listed. An open app is not removed. If another installed copy uses the same identifier, their shared data stays in place. After you confirm **Remove…**, the app and the data you selected are moved to the **Trash**. For apps installed from the App Store or by an installer, Finder takes over the move and macOS may ask for an administrator’s approval. If the app cannot be moved, its data is not touched.
+Apple’s apps and BStoeq are not listed. An open app is not removed. If another installed copy uses the same identifier, their shared data stays in place. After you confirm **Remove…**, the app and the data you selected are moved to the **Trash**. For apps installed from the App Store or by an installer, Finder takes over the move and macOS may ask for an administrator’s approval. If the app cannot be moved, its data is not touched. Data that could not be moved, or was not reached because you pressed **Stop**, stays listed so that you can try again.
 
 ## Permissions
 
@@ -165,13 +165,13 @@ The **Settings → Permissions** page shows the macOS permissions BStoeq uses an
   <img src="docs/images/converter-ring-light.png" alt="The conversion ring that opens at the pointer while three HEIC photos are dragged: JPG is highlighted, with PNG, PDF, Merge, Half size, Compress and More around it." width="520">
 </picture>
 
-Hold **Option** after you start dragging files in Finder: a ring of formats opens at the pointer. Drop the files on a slice and the converted copies are saved next to the originals. Scroll, or rest on **More**, to turn the ring to its other side with tools such as half size, compress, remove background and text recognition (OCR). Drop in the middle to cancel. You can switch the ring off, use Shift instead or allow drags from every app under **Settings → Converter**; the status-item menu also has **Convert while dragging**.
+Hold **Option** after you start dragging files in Finder: a ring of formats opens at the pointer. Drop the files on a slice and the converted copies are saved next to the originals. Scroll, or rest on **More**, to turn the ring to its other side with more formats and tools: for photos, remove background, text recognition (OCR), WebP, AVIF and TIFF. Drop in the middle to cancel. You can switch the ring off, use Shift instead or allow drags from every app under **Settings → Converter**; the status-item menu also has **Convert while dragging**.
 
-The **Converter** page takes files by drag and drop or **Choose file…**, lists every target that fits them, and shows running and recent conversions. A conversion can be undone: its results go to the Trash as long as you have not changed them. In Finder, right-click files and choose **Services → Convert with BStoeq…** to open them on this page. **Watched folders** convert every new file that lands in a folder; the results are saved in a "Converted" folder inside it.
+The **Converter** page takes files by drag and drop or **Choose files…**, lists every target that fits them, and shows running and recent conversions. A conversion can be undone: its results go to the Trash as long as you have not changed them. In Finder, right-click files and choose **Services → Convert with BStoeq…** to open them on this page. **Watched folders** convert every new file that lands in a folder; the results are saved in a "Converted" folder inside it.
 
 - **Images:** JPG, PNG, HEIC, AVIF, TIFF, GIF, BMP, JPEG 2000, ICO and ICNS, and PDF. WebP needs `cwebp` (`brew install webp`).
-- **PDF:** pages to images or text, split, merge (bookmarks and internal links are kept), compress, and OCR for scans.
-- **Documents:** Word, RTF, ODT, HTML, Markdown and text to PDF, DOCX, RTF, ODT, HTML or TXT. Word documents carry styled text only; pictures and tables are not taken over.
+- **PDF:** pages to images or text, split, merge (bookmarks and internal links are kept), compress, and OCR for scans. Pages without a text layer are also read with OCR when a PDF becomes text or Word.
+- **Documents:** Word, RTF, ODT, HTML, Markdown and text to PDF, DOCX, RTF, ODT, HTML or TXT. Word documents carry styled text only; pictures and tables are not taken over. Pictures in HTML pages and RTFD documents reach PDF results only.
 - **Spreadsheets and data:** CSV, TSV, XLSX, JSON and property lists. Dates in Excel files come out as dates.
 - **Video and audio:** MP4, MOV, GIF, M4A, ALAC, WAV, AIFF, FLAC and iPhone ringtones without extra software. MP3, Opus, WebM and MKV need `ffmpeg`. HDR video from an iPhone is converted to standard range for H.264 and kept as HDR for HEVC.
 - **Subtitles:** SRT and WebVTT.
@@ -181,7 +181,7 @@ The **Converter** page takes files by drag and drop or **Choose file…**, lists
   <img src="docs/images/converter-page-light.png" alt="The Converter page in BStoeq’s settings: a drop zone, two waiting files set to be merged into one PDF, and the recent conversions with buttons to show and undo them." width="100%">
 </picture>
 
-Nothing is uploaded and an existing file is never replaced: a result whose name is taken gets a number. Originals stay where they are unless you turn on **Move the original to the Trash after format conversions**.
+Nothing is uploaded and an existing file is never replaced: a result whose name is taken gets a number. Originals stay where they are unless you turn on **Move the original to the Trash after format conversions**. Even then, an original stays when its result is not complete, for example because pictures were left out.
 
 ## Downloading video and music
 

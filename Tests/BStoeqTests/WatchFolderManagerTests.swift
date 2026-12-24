@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 import BStoeqCore
 import ConvertCore
 @testable import BStoeq
@@ -24,10 +25,10 @@ import ConvertCore
     }
     override func tearDownWithError() throws { try fm.removeItem(at: root) }
 
-    private func manager() -> WatchFolderManager {
+    private func manager(retryInterval: TimeInterval = 15) -> WatchFolderManager {
         var stored = ConversionOptions()
         stored.location = .folder("/elsewhere"); stored.trashOriginals = true; stored.imageQuality = 0.5
-        return WatchFolderManager(settleInterval: Self.settle, tickInterval: 0.05, options: { stored },
+        return WatchFolderManager(settleInterval: Self.settle, tickInterval: 0.05, retryInterval: retryInterval, options: { stored },
                                   availability: { [unowned self] in fits($0, $1) },
                                   targetAvailability: { [unowned self] in targetFits($0) },
                                   isReady: { [unowned self] in ready },
@@ -80,7 +81,7 @@ import ConvertCore
     }
 
     func testTheConverterWiringRunsArrivalsAsWatchJobsIntoTheResultsFolderOnceToolsAreKnown() async throws {
-        let suite = "barlet-watch-\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "barlet-watch-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         var settings = ConverterSettings()
@@ -268,6 +269,141 @@ import ConvertCore
         try await wait { manager.states[rule().id] == .folderMissing }
         manager.apply([rule(in: root.appendingPathComponent("yok"))])
         XCTAssertEqual(manager.states[rule().id], .folderMissing)
+        manager.stop()
+    }
+
+    /// exFAT gives an empty file another number at every reading, and its real one once it has content.
+    func testAConvertedFileRenamedOnAnExFATDiskIsNotConvertedAgain() async throws {
+        let hdiutil = "/usr/bin/hdiutil"
+        try XCTSkipUnless(fm.isExecutableFile(atPath: hdiutil), "hdiutil is missing")
+        func run(_ arguments: [String]) throws -> Bool {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: hdiutil); process.arguments = arguments
+            process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+            try process.run(); process.waitUntilExit()
+            return process.terminationStatus == 0
+        }
+        let image = root.appendingPathComponent("exfat.dmg").path, mount = root.appendingPathComponent("disk")
+        guard try run(["create", "-quiet", "-size", "8m", "-fs", "ExFAT", "-volname", "BSTTEST", image]),
+              try run(["attach", "-quiet", "-nobrowse", "-mountpoint", mount.path, image]) else { throw XCTSkip("No exFAT disk can be made here") }
+        defer { _ = try? run(["detach", "-quiet", "-force", mount.path]) }
+        folder = mount
+        // With the results folder already there, nothing makes the folder be read again after a conversion.
+        try fm.createDirectory(at: folder.appendingPathComponent(rule().outputFolder), withIntermediateDirectories: true)
+        let manager = manager()
+        defer { manager.stop() }
+        try await watching(manager, rule())
+        fm.createFile(atPath: folder.appendingPathComponent("photo.png").path, contents: nil)
+        try await wait { !manager.isListing }
+        try await pause(Self.settle / 4)
+        try append("data", to: "photo.png")
+        try await wait { calls.count == 1 }
+        try await pause(Self.settle)
+        try fm.moveItem(at: folder.appendingPathComponent("photo.png"), to: folder.appendingPathComponent("foto.png"))
+        try await pause(Self.settle * 4)
+        XCTAssertEqual(calls.map(\.files), [["photo.png"]])
+    }
+
+    func testAFileRenamedBeforeItWasTakenArrivesOnceUnderItsFinalName() async throws {
+        try write("eski.png")
+        let manager = manager()
+        try await watching(manager, rule())
+        // An encoder's temporary name, changed before the file has settled.
+        try write("video.temp.png"); try write("a.png.indiriliyor")
+        try await pause(Self.settle / 4)
+        try fm.moveItem(at: folder.appendingPathComponent("video.temp.png"), to: folder.appendingPathComponent("video.png"))
+        try await wait { !calls.isEmpty }
+        // A temporary name that fitted nothing, changed long after it has settled.
+        try await pause(Self.settle * 2)
+        XCTAssertEqual(calls.map(\.files), [["video.png"]])
+        try fm.moveItem(at: folder.appendingPathComponent("a.png.indiriliyor"), to: folder.appendingPathComponent("a.png"))
+        try await wait { calls.count == 2 }
+
+        // Files that are done with stay done with: one already taken, one from before, and one saved over since.
+        try fm.moveItem(at: folder.appendingPathComponent("video.png"), to: folder.appendingPathComponent("tatil.png"))
+        try Data("yeni".utf8).write(to: folder.appendingPathComponent("eski.png"), options: .atomic)
+        try await wait { !manager.isListing }
+        try await pause(Self.settle)
+        try fm.moveItem(at: folder.appendingPathComponent("eski.png"), to: folder.appendingPathComponent("daha eski.png"))
+        try await pause(Self.settle * 3)
+        XCTAssertEqual(calls.map(\.files), [["video.png"], ["a.png"]])
+        manager.stop()
+    }
+
+    func testAResultRenamedAfterItsJobIsNotAnArrival() async throws {
+        let manager = manager()
+        try await watching(manager, rule())
+        try write("ilk.png")
+        try await wait { !calls.isEmpty }
+        // Read as a new file first; only then does the job say that it wrote it.
+        let output = try write("ilk 2.png")
+        try await pause(Self.settle / 4)
+        finished[started[0]] = [output]
+        try await pause(Self.settle / 4)
+        try fm.moveItem(at: output, to: folder.appendingPathComponent("sonuc.png"))
+        try await pause(Self.settle * 3)
+        XCTAssertEqual(calls.map(\.files), [["ilk.png"]])
+        manager.stop()
+    }
+
+    func testAFolderThatComesBackIsWatchedAgainByItself() async throws {
+        let manager = manager(retryInterval: 0.2)
+        try await watching(manager, rule())
+        let away = root.appendingPathComponent("Tasindi")
+        try fm.moveItem(at: folder, to: away)
+        try await wait { manager.states[rule().id] == .folderMissing }
+        try await pause(0.6)
+        XCTAssertEqual(manager.states[rule().id], .folderMissing, "Still away")
+        try fm.moveItem(at: away, to: folder)
+        try await wait { manager.states[rule().id] == .watching && !manager.isListing }
+        try write("geri.png")
+        try await wait { !calls.isEmpty }
+        XCTAssertEqual(calls.map(\.files), [["geri.png"]])
+
+        // After stop nothing is looked for any more.
+        try fm.moveItem(at: folder, to: away)
+        try await wait { manager.states[rule().id] == .folderMissing }
+        manager.stop()
+        try fm.moveItem(at: away, to: folder)
+        try await pause(0.6)
+        XCTAssertNotEqual(manager.states[rule().id], .watching)
+    }
+
+    func testAMissingFolderIsLookedForWhenTheMacWakes() async throws {
+        let suite = NSTemporaryDirectory() + "barlet-watch-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let converter = ConverterManager(defaults: defaults, detect: { ConversionEnvironment() }, converters: [PNGToJPG()],
+                                         fallbackFolder: root.appendingPathComponent("Yedek"), archiveTool: nil)
+        let manager = WatchFolderManager(converter: converter, settings: { ConverterSettings() }, retryInterval: 3600)
+        let late = root.appendingPathComponent("Gec")
+        manager.apply([rule(in: late)])
+        XCTAssertEqual(manager.states[rule().id], .folderMissing)
+        try fm.createDirectory(at: late, withIntermediateDirectories: false)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        try await wait { manager.states[rule().id] == .watching }
+        manager.stop()
+    }
+
+    func testAFolderThatMayNotBeReadSaysSoAndIsWatchedOnceItMay() async throws {
+        try XCTSkipIf(getuid() == 0, "Root may read every folder")
+        XCTAssertEqual(chmod(folder.path, 0), 0)
+        defer { chmod(folder.path, 0o755) }
+        let manager = manager(retryInterval: 0.2)
+        manager.apply([rule()])
+        try await wait { manager.states[rule().id] == .noAccess }
+        try await pause(0.6)
+        XCTAssertEqual(manager.states[rule().id], .noAccess)
+        XCTAssertEqual(chmod(folder.path, 0o755), 0)
+        try await wait { manager.states[rule().id] == .watching && !manager.isListing }
+
+        // Withdrawn while it is watched: the next reading finds out. Writing needs no right to read.
+        XCTAssertEqual(chmod(folder.path, 0o300), 0)
+        try write("yeni.png")
+        try await wait { manager.states[rule().id] == .noAccess }
+        manager.apply([rule(in: root.appendingPathComponent("yok"))])
+        XCTAssertEqual(manager.states[rule().id], .folderMissing)
+        XCTAssertTrue(calls.isEmpty)
         manager.stop()
     }
 }

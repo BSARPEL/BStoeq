@@ -18,7 +18,8 @@ struct CacheCleanupView: View {
     }
     private func files(_ count: Int) -> String { count == 1 ? L("1 dosya") : L("%d dosya", count) }
     private func apps(_ count: Int) -> String { count == 1 ? L("1 uygulama") : L("%d uygulama", count) }
-    private func total(_ count: String, _ bytes: Int64) -> String { count + " · " + DiskView.bytes(bytes) }
+    private func bytes(_ value: Int64) -> String { DiskView.bytes(value, language: model.localizer.language) }
+    private func total(_ count: String, _ bytes: Int64) -> String { count + " · " + self.bytes(bytes) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 23) {
@@ -162,7 +163,7 @@ struct CacheCleanupView: View {
                     Text(total(files(count), size)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            Text(L("Son erişimi ve değişikliği en az 30 gün önce olan dosyalar."))
+            Text(L("En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık uygulamaların önbellekleri listelenmez."))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             if cache.scanFailed {
                 notice(L("Dosya taraması tamamlanamadı. Yeniden deneyebilirsin."), warning: true)
@@ -255,7 +256,7 @@ struct CacheCleanupView: View {
                 Text(name).lineLimit(1).truncationMode(.middle).help(name)
                 Spacer(minLength: 8)
                 Text(files(group.fileCount)).foregroundStyle(.secondary).fixedSize()
-                Text(DiskView.bytes(group.bytes)).frame(minWidth: 70, alignment: .trailing)
+                Text(bytes(group.bytes)).frame(minWidth: 70, alignment: .trailing)
             }.font(.system(size: 11)).monospacedDigit()
         }.toggleStyle(.checkbox).padding(.leading, 36).padding(.trailing, 14).padding(.vertical, 8)
             .accessibilityIdentifier("cache-group-\(group.id)")
@@ -337,7 +338,7 @@ struct CacheCleanupView: View {
                 }
                 Spacer(minLength: 6)
                 Text(L("Son kullanım · %@", date)).font(.system(size: 10)).foregroundStyle(.secondary)
-                Text(DiskView.bytes(app.bytes)).font(.system(size: 11)).monospacedDigit()
+                Text(bytes(app.bytes)).font(.system(size: 11)).monospacedDigit()
                     .frame(minWidth: 68, alignment: .trailing)
             }
         }.toggleStyle(.checkbox).padding(.horizontal, 14).padding(.vertical, 10)
@@ -396,7 +397,7 @@ struct CacheCleanupView: View {
 
     private func outcome(_ report: CacheCleanupSummary) -> some View {
         let format = report.isApps ? apps : files
-        var lines = [L("Çöp Sepeti’ne taşınan · %@ · %@", format(report.movedCount), DiskView.bytes(report.movedBytes))]
+        var lines = [L("Çöp Sepeti’ne taşınan · %@ · %@", format(report.movedCount), bytes(report.movedBytes))]
         if report.skippedCount > 0 { lines.append(L("Artık uygun olmadığı için atlanan · %@", format(report.skippedCount))) }
         if report.failedCount > 0 { lines.append(L("Taşınamayan · %@", format(report.failedCount))) }
         if report.wasStopped { lines.append(L("Temizlik durduruldu. Kalan öğeleri listeden inceleyebilirsin.")) }

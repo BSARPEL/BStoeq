@@ -28,16 +28,60 @@ enum MarkdownRenderer {
         return NSAttributedString(string: uniformLineEndings(text), attributes: attributes)
     }
 
-    static func render(_ markdown: String) -> NSAttributedString {
+    static func render(_ markdown: String) -> NSAttributedString { read(markdown).text }
+
+    /// The styled text, and whether the Markdown had pictures: only their alt text is in it. HTML in Markdown
+    /// is markup too: its text stays, its tags and comments are not shown.
+    static func read(_ markdown: String) -> (text: NSAttributedString, hadPictures: Bool) {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-        guard let parsed = try? AttributedString(markdown: uniformLineEndings(markdown), options: options) else { return plainText(markdown) }
+        guard let parsed = try? AttributedString(markdown: uniformLineEndings(markdown), options: options) else { return (plainText(markdown), false) }
         let builder = Builder()
+        var hadPictures = false
         for run in parsed.runs {
-            let components = run.presentationIntent?.components ?? []
-            builder.add(String(parsed[run.range].characters), style: run.inlinePresentationIntent ?? [], link: run.link,
-                        block: components.first?.identity ?? -1, components: components)
+            let components = run.presentationIntent?.components ?? [], style = run.inlinePresentationIntent ?? []
+            let text = String(parsed[run.range].characters)
+            func add(_ text: String, _ style: InlinePresentationIntent) {
+                builder.add(text, style: style, link: run.link, block: components.first?.identity ?? -1, components: components)
+            }
+            let isHTML = style.contains(.inlineHTML) || style.contains(.blockHTML)
+            if run.imageURL != nil || (isHTML && text.range(of: #"<img\b"#, options: [.regularExpression, .caseInsensitive]) != nil) { hadPictures = true }
+            if style.contains(.blockHTML) {
+                for (number, line) in visibleLines(ofHTML: text).enumerated() {
+                    if number > 0 { add("", .lineBreak) }
+                    add(line, [])
+                }
+            } else if style.contains(.inlineHTML) {
+                // Neighbouring tags and comments arrive as one run.
+                let tags = text.replacingOccurrences(of: #"<!--[\s\S]*?-->"#, with: "", options: .regularExpression)
+                for _ in tags.matches(of: #/<br\b[^>]*>/#.ignoresCase()) { add("", .lineBreak) }
+            } else if run.imageURL == nil || text != "\u{FFFC}" {
+                // A picture without alt text leaves only its placeholder character.
+                add(text, style)
+            }
         }
-        return builder.finish()
+        return (builder.finish(), hadPictures)
+    }
+
+    /// What a reader sees of an HTML block: no comments, scripts, styles or tags, entities as their characters,
+    /// and a new line only where a tag starts one.
+    private static func visibleLines(ofHTML html: String) -> [String] {
+        func replace(_ text: String, _ pattern: String, _ replacement: String) -> String {
+            text.replacingOccurrences(of: pattern, with: replacement, options: [.regularExpression, .caseInsensitive])
+        }
+        // Quoted attribute values may hold a ">".
+        let rest = #"(?:"[^"]*"|'[^']*'|[^'">]++)*+>"#
+        var text = replace(html, #"<!--[\s\S]*?(?:-->|\z)"#, "")
+        text = replace(text, #"<(script|style)\b[\s\S]*?(?:</\1\s*>|\z)"#, "")
+        text = replace(text, #"\s+"#, " ")
+        text = replace(text, #"</?(?:br|hr|p|div|h[1-6]|ul|ol|li|dl|dt|dd|table|caption|tr|pre|blockquote|details|summary|section|article|header|footer|center)\b"# + rest, "\n")
+        text = replace(text, #"</?t[dh]\b"# + rest, " ")
+        text = replace(text, #"</?[a-z]"# + rest + #"|<[!?][^>]*>"#, "")
+        // From the end, so that the earlier places stay right. The Markdown parser knows every named entity.
+        let entities = text.matches(of: #/&#?[A-Za-z0-9]+;/#).map(\.range)
+        for range in entities.reversed() {
+            if let character = try? AttributedString(markdown: String(text[range])) { text.replaceSubrange(range, with: String(character.characters)) }
+        }
+        return text.split(separator: "\n").map { replace($0.trimmingCharacters(in: .whitespaces), " {2,}", " ") }.filter { !$0.isEmpty }
     }
 
     private static func uniformLineEndings(_ text: String) -> String {

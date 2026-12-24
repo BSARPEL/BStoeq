@@ -1178,5 +1178,15 @@
     "en": "Archive manager",
     "tr": "Arşiv yöneticisi",
     "de": "Archivverwaltung"
+  },
+  "This name cannot be used in an archive:": {
+    "en": "This name cannot be used in an archive:",
+    "tr": "Bu ad bir arşivde kullanılamaz:",
+    "de": "Dieser Name kann in einem Archiv nicht verwendet werden:"
+  },
+  "EDIT_NOT_APPLIED": {
+    "en": "The archive could not be updated. The original is unchanged.",
+    "tr": "Arşiv güncellenemedi. Özgün arşiv değiştirilmedi.",
+    "de": "Das Archiv konnte nicht aktualisiert werden. Das Original ist unverändert."
   }
 }

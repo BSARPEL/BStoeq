@@ -1724,11 +1724,6 @@
     "en": "Old files",
     "de": "Alte Dateien"
   },
-  "Son erişimi ve değişikliği en az 30 gün önce olan dosyalar.": {
-    "tr": "Son erişimi ve değişikliği en az 30 gün önce olan dosyalar.",
-    "en": "Files last accessed and modified at least 30 days ago.",
-    "de": "Dateien, die seit mindestens 30 Tagen weder gelesen noch geändert wurden."
-  },
   "Dosya taraması tamamlanamadı. Yeniden deneyebilirsin.": {
     "tr": "Dosya taraması tamamlanamadı. Yeniden deneyebilirsin.",
     "en": "The file scan could not finish. You can try again.",
@@ -2789,11 +2784,6 @@
     "en": "Keep metadata",
     "de": "Metadaten behalten"
   },
-  "Tarih, konum ve kamera bilgisi sonuca aktarılır.": {
-    "tr": "Tarih, konum ve kamera bilgisi sonuca aktarılır.",
-    "en": "Date, location and camera details are carried over.",
-    "de": "Datum, Ort und Kameradaten werden übernommen."
-  },
   "PDF çözünürlüğü": {
     "tr": "PDF çözünürlüğü",
     "en": "PDF resolution",
@@ -2818,11 +2808,6 @@
     "tr": "Kağıt boyutu",
     "en": "Paper size",
     "de": "Papierformat"
-  },
-  "Belgeden ve görüntüden PDF oluştururken.": {
-    "tr": "Belgeden ve görüntüden PDF oluştururken.",
-    "en": "When making PDFs from documents and images.",
-    "de": "Beim Erstellen von PDFs aus Dokumenten und Bildern."
   },
   "Video kalitesi": {
     "tr": "Video kalitesi",
@@ -3328,5 +3313,135 @@
     "tr": "Devre dışı bırak",
     "en": "Turn Off",
     "de": "Deaktivieren"
+  },
+  "Liste": {
+    "tr": "Liste",
+    "en": "List",
+    "de": "Liste"
+  },
+  "Sütunlar": {
+    "tr": "Sütunlar",
+    "en": "Columns",
+    "de": "Spalten"
+  },
+  "Klasör görünümü": {
+    "tr": "Klasör görünümü",
+    "en": "Folder view",
+    "de": "Ordneransicht"
+  },
+  "Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV, AIFF ve FLAC sonuçlarında etiketler kaybolabilir.": {
+    "tr": "Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV, AIFF ve FLAC sonuçlarında etiketler kaybolabilir.",
+    "en": "Date, location, camera details and audio tags are carried over. WAV, AIFF and FLAC results may lose their tags.",
+    "de": "Datum, Ort, Kameradaten und Audio-Tags werden übernommen. Bei WAV, AIFF und FLAC können Tags verloren gehen."
+  },
+  "Videonun sesi, kodeği okunamadığı için sonuca aktarılamadı.": {
+    "tr": "Videonun sesi, kodeği okunamadığı için sonuca aktarılamadı.",
+    "en": "The video’s sound could not be carried over because its codec cannot be read.",
+    "de": "Der Ton des Videos konnte nicht übernommen werden, weil sein Codec nicht lesbar ist."
+  },
+  "Excel’in hücre sınırını aşan metinler 32.767 karakterde kesildi.": {
+    "tr": "Excel’in hücre sınırını aşan metinler 32.767 karakterde kesildi.",
+    "en": "Text over Excel’s limit for a cell was cut at 32,767 characters.",
+    "de": "Text über dem Zellenlimit von Excel wurde nach 32.767 Zeichen abgeschnitten."
+  },
+  "Arşivde kullanılamayan ad veya yol: %@": {
+    "tr": "Arşivde kullanılamayan ad veya yol: %@",
+    "en": "Name or path that cannot be used in an archive: %@",
+    "de": "Im Archiv nicht verwendbarer Name oder Pfad: %@"
+  },
+  "En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık uygulamaların önbellekleri listelenmez.": {
+    "tr": "En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık uygulamaların önbellekleri listelenmez.",
+    "en": "Files unchanged for at least 30 days, with no newer access on record. macOS does not record every read; caches of open apps are not listed.",
+    "de": "Dateien, die seit mindestens 30 Tagen unverändert sind und für die kein neuerer Zugriff verzeichnet ist. macOS verzeichnet nicht jeden Lesezugriff; Caches geöffneter Apps werden nicht aufgeführt."
+  },
+  "Yalnızca bulutta ya da başka bir diskte olduğu için karşılaştırılmayan · %@": {
+    "tr": "Yalnızca bulutta ya da başka bir diskte olduğu için karşılaştırılmayan · %@",
+    "en": "Not compared, kept only in the cloud or on another disk · %@",
+    "de": "Nicht verglichen, da nur in der Cloud oder auf einem anderen Volume · %@"
+  },
+  "Yalnızca bulutta ya da başka bir diskte olduğu için toplama katılmayan · %@": {
+    "tr": "Yalnızca bulutta ya da başka bir diskte olduğu için toplama katılmayan · %@",
+    "en": "Not in the total, kept only in the cloud or on another disk · %@",
+    "de": "Nicht in der Summe, da nur in der Cloud oder auf einem anderen Volume · %@"
+  },
+  "Alanını başka bir kopyayla paylaşıyor; tek başına taşımak yer açmaz": {
+    "tr": "Alanını başka bir kopyayla paylaşıyor; tek başına taşımak yer açmaz",
+    "en": "Shares its storage with another copy; moving it alone frees no space",
+    "de": "Teilt seinen Speicherplatz mit einer anderen Kopie; allein bewegt gibt sie keinen Platz frei"
+  },
+  "Korunan bir konumda olduğu için atlanan · %@": {
+    "tr": "Korunan bir konumda olduğu için atlanan · %@",
+    "en": "Skipped because they are in a protected location · %@",
+    "de": "Übersprungen, da an einem geschützten Ort · %@"
+  },
+  "YERİNDE KALAN VERİLER": {
+    "tr": "YERİNDE KALAN VERİLER",
+    "en": "DATA LEFT IN PLACE",
+    "de": "VERBLIEBENE DATEN"
+  },
+  "Yerinde bırak": {
+    "tr": "Yerinde bırak",
+    "en": "Leave in Place",
+    "de": "Belassen"
+  },
+  "Korumalı konumlara erişimi macOS yönetir. Tam Disk Erişimi verip yeniden dene ya da aşağıda kalan verileri Finder’dan Çöp Sepeti’ne taşı.": {
+    "tr": "Korumalı konumlara erişimi macOS yönetir. Tam Disk Erişimi verip yeniden dene ya da aşağıda kalan verileri Finder’dan Çöp Sepeti’ne taşı.",
+    "en": "macOS controls access to protected locations. Allow Full Disk Access and try again, or move the remaining data below to the Trash from Finder.",
+    "de": "macOS regelt den Zugriff auf geschützte Ordner. Erlaube den Festplattenvollzugriff und versuche es erneut, oder bewege die unten verbliebenen Daten im Finder in den Papierkorb."
+  },
+  "Kaldırma durduruldu. Yerinde kalan veriler aşağıda; yeniden deneyebilir ya da yerinde bırakabilirsin.": {
+    "tr": "Kaldırma durduruldu. Yerinde kalan veriler aşağıda; yeniden deneyebilir ya da yerinde bırakabilirsin.",
+    "en": "Removal stopped. The data still in place is listed below; you can try again or leave it.",
+    "de": "Das Entfernen wurde angehalten. Die verbliebenen Daten stehen unten; du kannst es erneut versuchen oder sie belassen."
+  },
+  "“%@” yeniden kurulmuş; verilerine dokunulmadı.": {
+    "tr": "“%@” yeniden kurulmuş; verilerine dokunulmadı.",
+    "en": "“%@” is installed again; its data was not touched.",
+    "de": "„%@“ ist wieder installiert; die Daten wurden nicht angerührt."
+  },
+  "İndirme sürüyor": {
+    "tr": "İndirme sürüyor",
+    "en": "A download is running",
+    "de": "Ein Download läuft"
+  },
+  "Şimdi çıkarsan süren ve sıradaki indirmeler iptal edilir.": {
+    "tr": "Şimdi çıkarsan süren ve sıradaki indirmeler iptal edilir.",
+    "en": "If you quit now, running and queued downloads are cancelled.",
+    "de": "Wenn du jetzt beendest, werden laufende und wartende Downloads abgebrochen."
+  },
+  "Dönüştürme ve indirme sürüyor": {
+    "tr": "Dönüştürme ve indirme sürüyor",
+    "en": "Conversions and downloads are running",
+    "de": "Konvertierungen und Downloads laufen"
+  },
+  "Şimdi çıkarsan süren dönüştürmeler ile süren ve sıradaki indirmeler iptal edilir.": {
+    "tr": "Şimdi çıkarsan süren dönüştürmeler ile süren ve sıradaki indirmeler iptal edilir.",
+    "en": "If you quit now, running conversions and running and queued downloads are cancelled.",
+    "de": "Wenn du jetzt beendest, werden laufende Konvertierungen sowie laufende und wartende Downloads abgebrochen."
+  },
+  "Kayıt klasörüne taşınıyor…": {
+    "tr": "Kayıt klasörüne taşınıyor…",
+    "en": "Moving to the save folder…",
+    "de": "Wird in den Zielordner verschoben…"
+  },
+  "Belgeden PDF oluştururken.": {
+    "tr": "Belgeden PDF oluştururken.",
+    "en": "When making PDFs from documents.",
+    "de": "Beim Erstellen von PDFs aus Dokumenten."
+  },
+  "BStoeq’in bu klasörü okuma izni yok. Ayarlar → İzinler bölümünden izin verebilirsin.": {
+    "tr": "BStoeq’in bu klasörü okuma izni yok. Ayarlar → İzinler bölümünden izin verebilirsin.",
+    "en": "BStoeq is not allowed to read this folder. You can allow it under Settings → Permissions.",
+    "de": "BStoeq darf diesen Ordner nicht lesen. Unter Einstellungen → Berechtigungen kannst du es erlauben."
+  },
+  "Arşiv parola korumalı.": {
+    "tr": "Arşiv parola korumalı.",
+    "en": "The archive is password-protected.",
+    "de": "Das Archiv ist passwortgeschützt."
+  },
+  "Bazı taranmış sayfalar okunamadı; metinleri sonuçta yok.": {
+    "tr": "Bazı taranmış sayfalar okunamadı; metinleri sonuçta yok.",
+    "en": "Some scanned pages could not be read; their text is missing from the result.",
+    "de": "Einige gescannte Seiten konnten nicht gelesen werden; ihr Text fehlt im Ergebnis."
   }
 }

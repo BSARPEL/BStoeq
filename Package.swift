@@ -17,7 +17,7 @@ let package = Package(
         .testTarget(name: "ConvertCoreTests", dependencies: ["ConvertCore"]),
         .testTarget(name: "BStoeqCoreTests", dependencies: ["BStoeqCore", "ConvertCore"]),
         .testTarget(name: "BStoeqRuntimeTests", dependencies: ["BStoeqRuntime"]),
-        .testTarget(name: "ArchiveCoreTests", dependencies: ["ArchiveCore"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "ArchiveCoreTests", dependencies: ["ArchiveCore", "ArchiveWorkspace"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BStoeqTests", dependencies: ["BStoeq"])
     ],
     swiftLanguageModes: [.v5]

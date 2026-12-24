@@ -86,13 +86,34 @@ struct ProcessOutputFilter {
 }
 
 public enum ProcessRunner {
-    public static func run(tool: URL, arguments: [String], directory: URL? = nil,
+    /// Has the shell put the bytes together from an ASCII script and then become the tool. Only arguments that
+    /// Process would change are in the script, as numbers, so nothing in a name is ever read as shell text.
+    /// `nil` when there is nothing to keep.
+    static func shellArguments(tool: URL, arguments: [String]) -> [String]? {
+        var script = "exec \"$0\"", plain: [String] = []
+        for argument in arguments {
+            if argument.utf8.elementsEqual(argument.decomposedStringWithCanonicalMapping.utf8) {
+                plain.append(argument)
+                script += " \"${\(plain.count)}\""
+            } else {
+                script += " \"$(printf '%b' '" + argument.utf8.map { "\\0" + String($0, radix: 8) }.joined() + "')\""
+            }
+        }
+        return plain.count == arguments.count ? nil : ["-c", script, tool.path] + plain
+    }
+
+    /// Process hands over every argument with its accents decomposed. `exactArguments` keeps the bytes as they are,
+    /// for names that must match what an archive made on another system holds.
+    public static func run(tool: URL, arguments: [String], exactArguments: Bool = false, directory: URL? = nil,
                            password: String = "", control: JobControl,
                            output: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = tool; process.arguments = arguments; process.currentDirectoryURL = directory
+                if exactArguments, let shell = shellArguments(tool: tool, arguments: arguments) {
+                    process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = shell
+                }
                 var environment = ProcessInfo.processInfo.environment
                 environment["LC_ALL"] = "en_US.UTF-8"; environment["LANG"] = "en_US.UTF-8"
                 environment.removeValue(forKey: "RAR")
@@ -133,8 +154,10 @@ public enum ProcessRunner {
                     var text = raw
                     if !password.isEmpty { text = text.replacingOccurrences(of: password, with: "••••") }
                     guard process.terminationStatus == 0 else {
-                        let lower = text.lowercased()
-                        if lower.contains("wrong password") || lower.contains("enter password") || lower.contains("encrypted archive") {
+                        // The raw text: hiding a password such as "wrong" would also hide the engine's verdict.
+                        // The prompt means a missing password only if none was sent; otherwise it is always printed.
+                        let lower = raw.lowercased()
+                        if lower.contains("wrong password") || lower.contains("encrypted archive") || (password.isEmpty && lower.contains("enter password")) {
                             throw ArchiveError.password
                         }
                         throw ArchiveError.engine(process.terminationStatus, String(text.suffix(6000)))

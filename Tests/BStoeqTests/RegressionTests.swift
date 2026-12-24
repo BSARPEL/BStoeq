@@ -9,7 +9,7 @@ private final class AlwaysVisibleWindow: NSWindow {
 
 final class RegressionTests: XCTestCase {
     @MainActor private func makeModel() throws -> (AppModel, () -> Void) {
-        let suite = "local.barlet.regression-tests.\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "local.barlet.regression-tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let model = AppModel(defaults: defaults)
         return (model, { model.stop(); defaults.removePersistentDomain(forName: suite) })

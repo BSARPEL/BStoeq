@@ -76,6 +76,34 @@ final class SubtitleConverterTests: XCTestCase {
             + "00:00:12.000 --> 00:00:13.000\n1999\n\n")
     }
 
+    func testANumberThatEndsACueStaysWhenTheFileHasNoCounters() async throws {
+        let srt = "00:00:01,000 --> 00:00:02,000\nYıl\n1984\n\n00:00:03,000 --> 00:00:04,000\nSon\n\n"
+            + "00:00:05,000 --> 00:00:06,000\n1999\n\n00:00:07,000 --> 00:00:08,000\nbitti\n"
+        let vtt = try await converted(try fixture.write("sayaçsız.srt", Data(srt.utf8)), to: "vtt")
+        XCTAssertEqual(vtt, "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nYıl\n1984\n\n00:00:03.000 --> 00:00:04.000\nSon\n\n"
+            + "00:00:05.000 --> 00:00:06.000\n1999\n\n00:00:07.000 --> 00:00:08.000\nbitti\n\n")
+        // Counters with a blank line on both sides are still counters.
+        let spaced = "1\n\n00:00:01,000 --> 00:00:02,000\n\nbir\n\n2\n\n00:00:03,000 --> 00:00:04,000\n\niki\n"
+        let second = try await converted(try fixture.write("aralıklı.srt", Data(spaced.utf8)), to: "vtt")
+        XCTAssertEqual(second, "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nbir\n\n00:00:03.000 --> 00:00:04.000\niki\n\n")
+    }
+
+    func testAWebVTTCueWithoutABlankLineBeforeItIsACueOfItsOwn() async throws {
+        let vtt = "WEBVTT\n\nNOTE\n00:00.000 --> 00:00.500\nnot\n\ngiriş\n00:01.000 --> 00:02.000\nbir\n00:03.000 --> 00:04.000 align:start\niki\n3\n00:05.000 --> 00:06.000\nüç\n"
+        let srt = try await converted(try fixture.write("bitişik.vtt", Data(vtt.utf8)), to: "srt")
+        XCTAssertEqual(srt, "1\r\n00:00:01,000 --> 00:00:02,000\r\nbir\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\niki\r\n\r\n"
+            + "3\r\n00:00:05,000 --> 00:00:06,000\r\nüç\r\n\r\n")
+    }
+
+    func testAHeartBeforeATagIsTextAndTheTagStays() async throws {
+        let srt = "1\n00:00:01,000 --> 00:00:02,000\nI <3 <i>Paris</i>\na <b <u>c</u> <00:00:01.500>\n"
+        let vtt = try await converted(try fixture.write("kalp.srt", Data(srt.utf8)), to: "vtt")
+        XCTAssertEqual(vtt, "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nI &lt;3 <i>Paris</i>\na &lt;b <u>c</u> &lt;00:00:01.500&gt;\n\n")
+        let web = "WEBVTT\n\n00:01.000 --> 00:02.000\nI <3 <i>Paris</i> <00:01.500><c>geldi</c>\n"
+        let back = try await converted(try fixture.write("kalp2.vtt", Data(web.utf8)), to: "srt")
+        XCTAssertEqual(back, "1\r\n00:00:01,000 --> 00:00:02,000\r\nI <3 <i>Paris</i> geldi\r\n\r\n")
+    }
+
     func testWebVTTSettingsNotesStylesVoicesAndEntitiesDoNotReachTheSRT() async throws {
         let vtt = """
         WEBVTT - Türkçe altyazı

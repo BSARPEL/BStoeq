@@ -21,8 +21,8 @@ public struct DocumentConverter: Converter {
     public func note(for target: ConversionTarget, source: FileFormat) -> String? {
         guard Self.claims(target, source) else { return nil }
         if Self.simplified.contains(source.id) { return "Görseller aktarılmaz; yazı biçimleri sadeleşebilir." }
-        // Markdown pictures keep only their alt text.
-        return source.id == "md" ? "Görseller aktarılmaz." : nil
+        // Markdown pictures keep only their alt text; those of an RTFD reach a PDF but no other format.
+        return source.id == "md" || (source.id == "rtfd" && target.id != "pdf") ? "Görseller aktarılmaz." : nil
     }
 
     public func convert(_ request: ConversionRequest, context: ConversionContext) async throws -> [URL] {
@@ -30,17 +30,23 @@ public struct DocumentConverter: Converter {
         let output = request.outputURL(), target = request.outputFormat.id, paper = request.options.paper.size
         try await ConversionWork.run {
             try context.checkCancelled()
-            let text = try Self.read(source, format: format.id)
+            let document = try Self.read(source, format: format.id)
+            let text = document.text
             try context.checkCancelled()
             let visible = text.string.unicodeScalars.contains { $0 != "\u{FFFC}" && !CharacterSet.whitespacesAndNewlines.contains($0) }
             guard visible else { throw ConversionFailure("Belge boş.") }
             Self.replacePrivateFonts(in: text)
             context.progress(0.1)
+            var lostPictures = document.lostPictures
             if target == "pdf" {
-                try Self.layOut(text, paper: paper, to: output, context: context)
+                try Self.layOut(text, background: document.background, paper: paper, to: output, context: context)
             } else {
-                try Self.write(text, as: target, to: output)
+                // Every writer here either drops pictures or links them as "file:///name" that leads nowhere.
+                if Self.removeAttachments(from: text) { lostPictures = true }
+                try Self.write(text, background: document.background, as: target, to: output)
             }
+            // Said only when it happened: the engine then keeps the original, the only copy of the pictures.
+            if lostPictures { context.note("Görseller aktarılmaz.") }
         }
         return [output]
     }
@@ -51,37 +57,80 @@ public struct DocumentConverter: Converter {
 
     // MARK: Reading
 
-    private static func read(_ url: URL, format: String) throws -> NSMutableAttributedString {
+    private struct Document {
+        let text: NSMutableAttributedString
+        /// The page colour the document asks for; nil for plain paper.
+        var background: NSColor?
+        /// The document had pictures that its reader left out.
+        var lostPictures = false
+    }
+
+    private static func read(_ url: URL, format: String) throws -> Document {
         let unreadable = ConversionFailure("Bu belge okunamadı.")
         typealias Option = NSAttributedString.DocumentReadingOptionKey
         // Lists come with their markers in the text, the form TextKit 1 draws and every writer keeps.
         var options: [Option: Any] = [.textKit1ListMarkerFormatDocumentOption: true]
+        var attributes: NSDictionary?
+        var background: NSColor? { attributes?[NSAttributedString.DocumentAttributeKey.backgroundColor.rawValue] as? NSColor }
         switch format {
         case "txt", "md":
             guard let data = try? Data(contentsOf: url), let text = TextEncoding.decode(data) else { throw unreadable }
-            return NSMutableAttributedString(attributedString: format == "md" ? MarkdownRenderer.render(text) : MarkdownRenderer.plainText(text))
+            let styled = format == "md" ? MarkdownRenderer.read(text) : (text: MarkdownRenderer.plainText(text), hadPictures: false)
+            return Document(text: NSMutableAttributedString(attributedString: styled.text), lostPictures: styled.hadPictures)
         case "html":
             guard let data = try? Data(contentsOf: url) else { throw unreadable }
             options[.documentType] = NSAttributedString.DocumentType.html
             // Relative pictures and style sheets resolve next to the file; WebKit's importer fetches nothing remote.
             options[.baseURL] = url.deletingLastPathComponent()
             if let encoding = htmlEncoding(of: data) { options[.textEncodingName] = encoding }
-            guard let text = try? NSMutableAttributedString(data: data, options: options, documentAttributes: nil) else { throw unreadable }
-            return text
-        case "webarchive": options[.documentType] = NSAttributedString.DocumentType.webArchive
+            guard let text = try? NSMutableAttributedString(data: data, options: options, documentAttributes: &attributes) else { throw unreadable }
+            return Document(text: text, background: background)
+        case "webarchive":
+            options[.documentType] = NSAttributedString.DocumentType.webArchive
+            // Unlike a page read from data, an archive is loaded like a web page: what it does not hold
+            // itself would be fetched from its server.
+            let offline = OfflineLoading()
+            options[.webResourceLoadDelegate] = offline
+            guard let text = withExtendedLifetime(offline, { try? NSMutableAttributedString(url: url, options: options, documentAttributes: &attributes) }) else { throw unreadable }
+            return Document(text: text, background: background)
         case "rtf": options[.documentType] = NSAttributedString.DocumentType.rtf
         case "rtfd": options[.documentType] = NSAttributedString.DocumentType.rtfd
         case "doc": options[.documentType] = NSAttributedString.DocumentType.docFormat
         case "docx": options[.documentType] = NSAttributedString.DocumentType.officeOpenXML
         default: options[.documentType] = NSAttributedString.DocumentType.openDocument
         }
-        if let text = try? NSMutableAttributedString(url: url, options: options, documentAttributes: nil) { return text }
+        let lostPictures = holdsUnreadPictures(url, format: format)
+        if let text = try? NSMutableAttributedString(url: url, options: options, documentAttributes: &attributes) {
+            return Document(text: text, background: background, lostPictures: lostPictures)
+        }
         // Many ".doc" files are RTF that Word saved under its own extension.
         if format == "doc" {
             options[.documentType] = NSAttributedString.DocumentType.rtf
-            if let text = try? NSMutableAttributedString(url: url, options: options, documentAttributes: nil) { return text }
+            if let text = try? NSMutableAttributedString(url: url, options: options, documentAttributes: &attributes) {
+                return Document(text: text, background: background, lostPictures: lostPictures)
+            }
         }
         throw unreadable
+    }
+
+    /// Whether the file holds pictures that AppKit's reader for its format leaves out without a word: media in a
+    /// Word or OpenDocument package, `\pict` groups in RTF. An old Word file cannot be asked, so it counts as one that does.
+    private static func holdsUnreadPictures(_ url: URL, format: String) -> Bool {
+        if format == "doc" { return true }
+        guard ["docx", "odt", "rtf"].contains(format), let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+        if format == "rtf" { return data.range(of: Data(#"\pict"#.utf8)) != nil }
+        // The entries of the ZIP directory: a signature, 42 more bytes with the name's length at 28, the name.
+        let signature = Data([0x50, 0x4B, 0x01, 0x02])
+        var from = data.startIndex
+        while let entry = data.range(of: signature, in: from..<data.endIndex) {
+            from = entry.upperBound
+            guard data.endIndex - entry.lowerBound > 46 else { break }
+            let length = Int(data[entry.lowerBound + 28]) | Int(data[entry.lowerBound + 29]) << 8
+            let name = String(decoding: data[entry.lowerBound + 46 ..< min(data.endIndex, entry.lowerBound + 46 + length)], as: UTF8.self)
+            // A name that ends in a slash is only the folder.
+            if name.hasPrefix(format == "odt" ? "Pictures/" : "word/media/"), !name.hasSuffix("/") { return true }
+        }
+        return false
     }
 
     /// The encoding for a page that does not name its own: WebKit would guess Latin-1. A byte order mark
@@ -110,32 +159,38 @@ public struct DocumentConverter: Converter {
 
     // MARK: Writing
 
-    private static func write(_ text: NSMutableAttributedString, as target: String, to url: URL) throws {
-        // Every writer here either drops pictures or links them as "file:///name" that leads nowhere.
-        removeAttachments(from: text)
+    private static func write(_ text: NSMutableAttributedString, background: NSColor?, as target: String, to url: URL) throws {
         let range = NSRange(location: 0, length: text.length)
+        // The page colour goes along where AppKit writes one: light text would be lost on white paper.
+        var page: [NSAttributedString.DocumentAttributeKey: Any] = [:]
+        page[.backgroundColor] = background
         let data: Data
         switch target {
         case "txt":
             data = Data(text.string.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n").utf8)
         case "html":
-            data = try text.data(from: range, documentAttributes: [.documentType: NSAttributedString.DocumentType.html,
-                                                                   .characterEncoding: String.Encoding.utf8.rawValue])
-        case "rtf": data = try text.data(from: range, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            page[.documentType] = NSAttributedString.DocumentType.html
+            page[.characterEncoding] = String.Encoding.utf8.rawValue
+            data = try text.data(from: range, documentAttributes: page)
+        case "rtf":
+            page[.documentType] = NSAttributedString.DocumentType.rtf
+            data = try text.data(from: range, documentAttributes: page)
         case "docx": data = try text.data(from: range, documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
         default: data = try text.data(from: range, documentAttributes: [.documentType: NSAttributedString.DocumentType.openDocument])
         }
         try data.write(to: url, options: .withoutOverwriting)
     }
 
-    private static func removeAttachments(from text: NSMutableAttributedString) {
-        let string = text.string as NSString
+    /// Whether there were any.
+    private static func removeAttachments(from text: NSMutableAttributedString) -> Bool {
+        let string = text.string as NSString, length = text.length
         text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length), options: .reverse) { value, range, _ in
             guard value != nil else { return }
             for location in (range.location..<NSMaxRange(range)).reversed() where string.character(at: location) == 0xFFFC {
                 text.deleteCharacters(in: NSRange(location: location, length: 1))
             }
         }
+        return text.length < length
     }
 
     // MARK: PDF
@@ -143,7 +198,7 @@ public struct DocumentConverter: Converter {
     /// TextKit 1 off screen: one text container per page, each drawn into its own page of a PDF context.
     /// It runs on any thread (also several at once), keeps tables, pictures and links, and the PDF's text
     /// stays searchable. A form feed in the text (a page break from Word) starts a new page by itself.
-    private static func layOut(_ text: NSMutableAttributedString, paper: CGSize, to url: URL, context: ConversionContext) throws {
+    private static func layOut(_ text: NSMutableAttributedString, background: NSColor?, paper: CGSize, to url: URL, context: ConversionContext) throws {
         let area = CGSize(width: paper.width - 2 * margin, height: paper.height - 2 * margin)
         fitAttachments(in: text, to: area)
         // TextKit 1 keeps a table row on one page; a row taller than a page would be cut at its edge and its
@@ -169,6 +224,7 @@ public struct DocumentConverter: Converter {
             let range = layout.glyphRange(for: container)
             if range.length == 0, pages > 0 { break }
             pdf.beginPDFPage(nil)
+            if let background { pdf.setFillColor(background.cgColor); pdf.fill(box) }
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: pdf, flipped: true)
             pdf.saveGState()
@@ -233,5 +289,17 @@ public struct DocumentConverter: Converter {
             image.size = NSSize(width: (size.width * scale).rounded(.down), height: (size.height * scale).rounded(.down))
             attachment.attachmentCell = NSTextAttachmentCell(imageCell: image)
         }
+    }
+}
+
+/// The resource load delegate of a web archive's reader: it answers every load from the archive and the
+/// cache, never from the network. The protocol belongs to the old WebKit view and is deprecated as a whole,
+/// while the reading option is not; the reader asks for the method by its selector.
+private final class OfflineLoading: NSObject {
+    @objc(webView:resource:willSendRequest:redirectResponse:fromDataSource:)
+    func load(_ sender: AnyObject?, resource: AnyObject?, request: NSURLRequest?, redirect: URLResponse?, dataSource: AnyObject?) -> NSURLRequest? {
+        guard let request = request?.mutableCopy() as? NSMutableURLRequest else { return nil }
+        request.cachePolicy = .returnCacheDataDontLoad
+        return request
     }
 }

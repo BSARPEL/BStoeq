@@ -121,7 +121,7 @@ public struct ImageConverter: Converter {
         }
         let source = try open(url)
         let frames = frameCount(source, format: format)
-        if refuseFrames, frames > 1 { throw ConversionSkip("Hareketli görüntüler bu araçla küçültülemez.") }
+        if refuseFrames, frames > 1, !holdsStills(source, format: format) { throw ConversionSkip("Hareketli görüntüler bu araçla küçültülemez.") }
         return try picture(source, at: mainIndex(source, format: format), frames: frames)
     }
 
@@ -137,6 +137,19 @@ public struct ImageConverter: Converter {
 
     private static func frameCount(_ source: CGImageSource, format: String) -> Int {
         framed.contains(format) ? CGImageSourceGetCount(source) : 1
+    }
+
+    /// A HEIC or AVIF file with several pictures is an animation only as an image sequence. Otherwise they are
+    /// stills (the two views of a spatial photo), and the main one can stand for the file.
+    private static func holdsStills(_ source: CGImageSource, format: String) -> Bool {
+        guard format == "heic" || format == "avif" else { return false }
+        if ["public.heics", "public.avis"].contains(CGImageSourceGetType(source) as String? ?? "") { return false }
+        // Both kinds of sequence state their frame delays under the same names.
+        let first = properties(source, 0)
+        return ![kCGImagePropertyHEICSDictionary, kCGImagePropertyAVISDictionary].contains { group in
+            guard let sequence = first[group as String] as? [String: Any] else { return false }
+            return sequence[kCGImagePropertyHEICSDelayTime as String] != nil || sequence[kCGImagePropertyHEICSUnclampedDelayTime as String] != nil
+        }
     }
 
     private static func mainIndex(_ source: CGImageSource, format: String) -> Int {
@@ -251,12 +264,41 @@ public struct ImageConverter: Converter {
         return result
     }
 
+    /// A picture as its encoder reads it right. ImageIO hands some pixels to an encoder as they are: BMP refuses
+    /// a palette, JP2 misreads packed 10-bit rows, both label any RGB as sRGB, and HEIC and AVIF take the
+    /// linear values of a floating-point picture for encoded ones. Such a picture is drawn into an ordinary
+    /// bitmap first, not `canvas(like:)`, which would keep its colour space.
+    private static func normalized(_ image: CGImage, for format: String) throws -> CGImage {
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let isFloat = image.bitmapInfo.contains(.floatComponents), model = image.colorSpace?.model
+        let space: CGColorSpace
+        switch format {
+        case "bmp", "jp2":
+            guard isFloat || model == .indexed || ![1, 8, 16].contains(image.bitsPerComponent)
+                    || (model == .rgb && image.colorSpace != srgb) else { return image }
+            space = srgb
+        case "heic", "avif":
+            guard isFloat else { return image }
+            space = CGColorSpace(name: CGColorSpace.displayP3) ?? srgb
+        default:
+            return image
+        }
+        let info: CGImageAlphaInfo = hasAlpha(image) ? .premultipliedLast : .noneSkipLast
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent > 8 && format != "bmp" ? 16 : 8,
+                                      bytesPerRow: 0, space: space, bitmapInfo: info.rawValue) else { throw failed(format) }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let result = context.makeImage() else { throw failed(format) }
+        return result
+    }
+
     // MARK: Writing
 
     /// The source's metadata without what no longer holds for upright, re-encoded pixels: the orientation
     /// at the top level and inside {TIFF} (a leftover one made JPG and PNG read back rotated and JP2 fail to
-    /// finalize), the EXIF pixel dimensions, and the encoding of the old file. The embedded thumbnail and
-    /// XMP are not carried over at all. The colour profile travels with the pixels, whatever this says.
+    /// finalize), the EXIF pixel dimensions, and the encoding of the old file. The resolution is carried
+    /// by the DPI values alone: {TIFF} may state it per centimetre, a unit ImageIO would then apply to them.
+    /// The embedded thumbnail and XMP are not carried over at all. The colour profile travels with the
+    /// pixels, whatever this says.
     private static func metadata(of picture: Picture) -> [String: Any] {
         var kept: [String: Any] = [:]
         for key in [kCGImagePropertyExifAuxDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary] {
@@ -270,7 +312,8 @@ public struct ImageConverter: Converter {
         if var tiff = picture.properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
             for key in [kCGImagePropertyTIFFOrientation, kCGImagePropertyTIFFCompression, kCGImagePropertyTIFFPhotometricInterpretation,
                         kCGImagePropertyTIFFTileWidth, kCGImagePropertyTIFFTileLength, kCGImagePropertyTIFFTransferFunction,
-                        kCGImagePropertyTIFFWhitePoint, kCGImagePropertyTIFFPrimaryChromaticities] {
+                        kCGImagePropertyTIFFWhitePoint, kCGImagePropertyTIFFPrimaryChromaticities, kCGImagePropertyTIFFXResolution,
+                        kCGImagePropertyTIFFYResolution, kCGImagePropertyTIFFResolutionUnit] {
                 tiff[key as String] = nil
             }
             kept[kCGImagePropertyTIFFDictionary as String] = tiff
@@ -349,6 +392,7 @@ public struct ImageConverter: Converter {
         context.progress(0.4)
         var image = try resized(picture.image, request.options.imageResize)
         if format == "jpg" { image = try flattened(image) }
+        image = try normalized(image, for: format)
         try context.checkCancelled()
         context.progress(0.6)
         if format == "ico" || format == "icns" {
@@ -390,12 +434,17 @@ public struct ImageConverter: Converter {
     /// One page per picture, every page of a TIFF. A JPEG that keeps its size goes in untouched and the page
     /// turns it; other lossy pictures without alpha, a resized JPEG among them, go in as one JPEG; the rest
     /// (PNG, TIFF, BMP, GIF, icons, PSD, SVG and anything with alpha) losslessly.
-    /// Page size = pixels × 72 / the picture's DPI.
+    /// Page size = pixels × 72 / the picture's DPI, at most `PDFConverter.longestPage` on the long side.
     private static func pdf(_ request: ConversionRequest, _ context: ConversionContext) throws -> URL {
         let url = request.outputURL(), format = request.formats[0].id, options = request.options
         guard let document = CGContext(url as CFURL, mediaBox: nil, nil) else { throw failed("pdf") }
         var unfinished = true
         defer { if unfinished { document.closePDF(); try? FileManager.default.removeItem(at: url) } }
+        func points(_ image: CGImage, _ dpi: (x: Double, y: Double)) -> CGSize {
+            let width = Double(image.width) * 72 / dpi.x, height = Double(image.height) * 72 / dpi.y
+            let shrink = min(1, PDFConverter.longestPage / max(width, height))
+            return CGSize(width: width * shrink, height: height * shrink)
+        }
         func page(_ size: CGSize, _ draw: () -> Void) {
             var box = CGRect(origin: .zero, size: size)
             let info = [kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary
@@ -406,7 +455,7 @@ public struct ImageConverter: Converter {
         func place(_ picture: Picture, lossy: Bool) throws {
             let image = try resized(picture.image, options.imageResize)
             let embedded = lossy && !hasAlpha(image) ? try jpeg(image, quality: options.imageQuality ?? 0.9) : image
-            let size = CGSize(width: Double(image.width) * 72 / picture.dpi.x, height: Double(image.height) * 72 / picture.dpi.y)
+            let size = points(image, picture.dpi)
             page(size) { document.draw(embedded, in: CGRect(origin: .zero, size: size)) }
         }
 
@@ -434,9 +483,7 @@ public struct ImageConverter: Converter {
                     try context.checkCancelled()
                     let orientation = self.orientation(properties), dpi = self.dpi(properties, orientation: orientation)
                     // The stored picture in points, before it is turned.
-                    let stored = orientation >= 5
-                        ? CGSize(width: Double(image.width) * 72 / dpi.y, height: Double(image.height) * 72 / dpi.x)
-                        : CGSize(width: Double(image.width) * 72 / dpi.x, height: Double(image.height) * 72 / dpi.y)
+                    let stored = points(image, orientation >= 5 ? (dpi.y, dpi.x) : dpi)
                     let size = orientation >= 5 ? CGSize(width: stored.height, height: stored.width) : stored
                     page(size) {
                         document.concatenate(upright(orientation, stored))
@@ -483,34 +530,43 @@ public struct ImageConverter: Converter {
     }
 
     /// The JPEG stream without its APP1 (Exif, XMP) and APP13 (IPTC) segments; the profile (APP2) and
-    /// Adobe's colour transform (APP14) stay. Nil for a stream it cannot follow.
-    private static func withoutMetadata(_ data: Data) -> Data? {
+    /// Adobe's colour transform (APP14) stay. It ends where the picture ends: a file can carry further
+    /// pictures behind the first one, each with metadata of its own, and their index (APP2, "MPF") goes too.
+    /// Nil for a stream it cannot follow; one that breaks off inside the picture is kept as far as it goes.
+    static func withoutMetadata(_ data: Data) -> Data? {
         let bytes = [UInt8](data)
         guard bytes.count > 4, bytes[0] == 0xFF, bytes[1] == 0xD8 else { return nil }
         var kept: [UInt8] = [0xFF, 0xD8]
-        var offset = 2
+        var offset = 2, inPicture = false
         while offset + 1 < bytes.count {
-            guard bytes[offset] == 0xFF else { return nil }
+            guard bytes[offset] == 0xFF else { break }
             let marker = bytes[offset + 1]
             switch marker {
             case 0xFF:
                 offset += 1
-            case 0xDA:
-                // Start of scan: the picture itself, copied as it is.
-                kept += bytes[offset...]
-                return Data(kept)
+            case 0xD9:
+                return Data(kept + [0xFF, 0xD9])
             case 0x01, 0xD0...0xD7:
                 kept += [0xFF, marker]
                 offset += 2
             default:
-                guard offset + 3 < bytes.count else { return nil }
-                let length = Int(bytes[offset + 2]) << 8 | Int(bytes[offset + 3])
-                guard length >= 2, offset + 2 + length <= bytes.count else { return nil }
-                if marker != 0xE1, marker != 0xED { kept += bytes[offset ..< offset + 2 + length] }
+                let length = offset + 3 < bytes.count ? Int(bytes[offset + 2]) << 8 | Int(bytes[offset + 3]) : 0
+                guard length >= 2, offset + 2 + length <= bytes.count else { return inPicture ? Data(kept) : nil }
+                let segment = bytes[offset ..< offset + 2 + length]
+                if marker != 0xE1, marker != 0xED, !(marker == 0xE2 && segment.dropFirst(4).starts(with: Array("MPF\0".utf8))) { kept += segment }
                 offset += 2 + length
+                guard marker == 0xDA else { continue }
+                // The scan's own data follows its header, up to the next real marker; a progressive picture has several scans.
+                inPicture = true
+                let start = offset
+                while offset < bytes.count {
+                    if bytes[offset] == 0xFF, offset + 1 < bytes.count, ![0x00, 0xFF].contains(bytes[offset + 1]), !(0xD0...0xD7).contains(bytes[offset + 1]) { break }
+                    offset += 1
+                }
+                kept += bytes[start..<offset]
             }
         }
-        return nil
+        return inPicture ? Data(kept) : nil
     }
 
     // MARK: Vision

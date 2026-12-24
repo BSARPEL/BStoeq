@@ -17,11 +17,18 @@ enum FFmpegArguments {
         var primaries: String?
         var transfer: String?
         var matrix: String?
+        /// Two fields per frame (camcorders, television), taken at different moments.
+        var interlaced = false
+        var channels: Int?
+        /// The sound is stored without loss and with more than 16 bits per sample.
+        var hasDeepSound = false
 
         init(duration: Double? = nil, hasVideo: Bool? = nil, hasAudio: Bool? = nil, width: Int? = nil, height: Int? = nil,
-             pixelFormat: String? = nil, primaries: String? = nil, transfer: String? = nil, matrix: String? = nil) {
+             pixelFormat: String? = nil, primaries: String? = nil, transfer: String? = nil, matrix: String? = nil, interlaced: Bool = false,
+             channels: Int? = nil, hasDeepSound: Bool = false) {
             self.duration = duration; self.hasVideo = hasVideo; self.hasAudio = hasAudio; self.width = width; self.height = height
             self.pixelFormat = pixelFormat; self.primaries = primaries; self.transfer = transfer; self.matrix = matrix
+            self.interlaced = interlaced; self.channels = channels; self.hasDeepSound = hasDeepSound
         }
 
         /// HLG or PQ: such a picture is never squeezed through an 8-bit encoder untouched.
@@ -42,7 +49,8 @@ enum FFmpegArguments {
     /// ffprobe's JSON with the duration and, per stream, what the converter decides on.
     static func probe(_ url: URL) -> [String] {
         ["-v", "error", "-print_format", "json",
-         "-show_entries", "format=duration:stream=codec_type,width,height,pix_fmt,color_primaries,color_transfer,color_space:stream_disposition=attached_pic",
+         "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,pix_fmt,color_primaries,color_transfer,color_space,field_order,"
+             + "channels,sample_fmt,bits_per_raw_sample:stream_disposition=attached_pic",
          path(url)]
     }
 
@@ -72,16 +80,19 @@ enum FFmpegArguments {
 
     /// The whole command line for one product, or nil when the installed encoders cannot make it
     /// (an HDR picture without libx265, a container ffmpeg is not asked to write).
-    static func command(_ product: MediaConverter.Product, input: URL, output: URL, source: Source, encoders: Set<String>) -> Command? {
+    static func command(_ product: MediaConverter.Product, input: URL, output: URL, source: Source, encoders: Set<String>,
+                        keepMetadata: Bool = true) -> Command? {
         var body: [String]
         var limit: Double?
         var keptHDR = false
         let muxer: String
         switch product {
         case .audio(let sound):
-            body = ["-map", "0:a:0", "-c:a", audioCodec(sound)]
+            body = ["-map", "0:a:0", "-c:a", audioCodec(sound, deep: source.hasDeepSound)]
             switch sound {
-            case .aac(let kbps), .mp3(let kbps), .vorbis(let kbps), .opus(let kbps): body += ["-b:a", "\(kbps)k"]
+            case .aac(let kbps), .mp3(let kbps), .vorbis(let kbps): body += ["-b:a", "\(kbps)k"]
+            // libopus refuses more than 256 kbit/s per channel.
+            case .opus(let kbps): body += opusLayout + ["-b:a", "\(min(kbps, 256 * max(source.channels ?? 2, 1)))k"]
             case .ringtone(let kbps): body += ["-b:a", "\(kbps)k", "-t", "30"]; limit = 30
             case .alac, .wav, .aiff, .flac: break
             }
@@ -92,12 +103,12 @@ enum FFmpegArguments {
             muxer = named
             let mp4Family = ["mp4", "mov", "m4v"].contains(container)
             let level = quality == .high ? 0 : quality == .balanced ? 1 : 2
-            body = ["-map", "0:v:0"] + (removeAudio ? [] : ["-map", "0:a:0?"]) + ["-vf", scale(maxShortSide: maxHeight)]
+            body = ["-map", "0:v:0"] + (removeAudio ? [] : ["-map", "0:a:0?"]) + ["-vf", deinterlace(source) + scale(maxShortSide: maxHeight)]
             if container == "webm" {
                 body += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", ["31", "35", "40"][level], "-deadline", "good", "-cpu-used", "4",
                          "-row-mt", "1"]
                 body += source.isHDR ? ["-pix_fmt", "yuv420p10le", "-profile:v", "2"] + colourTags(source) : ["-pix_fmt", "yuv420p"]
-                body += removeAudio ? ["-an"] : ["-c:a", "libopus", "-b:a", ["192k", "128k", "96k"][level]]
+                body += removeAudio ? ["-an"] : ["-c:a", "libopus"] + opusLayout + ["-b:a", ["192k", "128k", "96k"][level]]
             } else {
                 guard mp4Family || container == "mkv" else { return nil }
                 let wantsHEVC = mp4Family && codec == .hevc
@@ -125,12 +136,14 @@ enum FFmpegArguments {
             let fps = quality == .high ? 15 : quality == .balanced ? 12 : 10
             let side = MediaConverter.gifLongSide(quality)
             body = ["-map", "0:v:0", "-t", "60", "-vf",
-                    "fps=\(fps),scale='if(gte(iw,ih),min(\(side),iw),-1)':'if(gte(iw,ih),-1,min(\(side),ih))':flags=lanczos,"
+                    // A GIF has no pixel aspect, so the picture is first brought to the width it is shown with.
+                    deinterlace(source) + "fps=\(fps),scale='trunc(iw*sar)':ih,setsar=1,scale='if(gte(iw,ih),min(\(side),iw),-1)':'if(gte(iw,ih),-1,min(\(side),ih))':flags=lanczos,"
                         + "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
                     "-loop", "0"]
             limit = 60
             muxer = "gif"
         }
+        if !keepMetadata { body += ["-map_metadata", "-1"] }
         // `-stats_period` also paces `-progress`, so even a short encode reports before it ends.
         let head = ["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "0.25", "-n",
                     "-i", path(input)]
@@ -146,9 +159,15 @@ enum FFmpegArguments {
         return micro / 1_000_000
     }
 
-    /// The detail for a failed run: ffmpeg's last word on stderr.
+    /// What ffmpeg's threads and options say after the line that names the cause.
+    private static let aftermath = ["Error while opening encoder", "Error sending frames to consumers", "Could not open encoder before EOF",
+                                    "Task finished with error code", "Terminating thread", "Nothing was written into output file",
+                                    "Error selecting an encoder", "Error opening output file", "Error opening input file", "Conversion failed!"]
+
+    /// The detail for a failed run: ffmpeg's last word on stderr that is not merely a consequence.
     static func complaint(_ stderr: String) -> String {
-        stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? "ffmpeg"
+        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return lines.last { line in !aftermath.contains(where: line.contains) } ?? lines.last ?? "ffmpeg"
     }
 
     /// Nil when the output is not ffprobe's JSON.
@@ -159,8 +178,11 @@ enum FFmpegArguments {
            seconds.isFinite, seconds > 0 { source.duration = seconds }
         for stream in root["streams"] as? [[String: Any]] ?? [] {
             switch stream["codec_type"] as? String {
-            case "audio":
+            case "audio" where source.hasAudio != true:
                 source.hasAudio = true
+                source.channels = stream["channels"] as? Int
+                source.hasDeepSound = isDeep(codec: stream["codec_name"] as? String, format: stream["sample_fmt"] as? String,
+                                             bits: (stream["bits_per_raw_sample"] as? String).flatMap { Int($0) })
             case "video" where source.hasVideo != true:
                 // Cover art is a video stream too, one frame long.
                 if let disposition = stream["disposition"] as? [String: Any], disposition["attached_pic"] as? Int == 1 { continue }
@@ -170,6 +192,7 @@ enum FFmpegArguments {
                 source.primaries = known(stream["color_primaries"] as? String)
                 source.transfer = known(stream["color_transfer"] as? String)
                 source.matrix = known(stream["color_space"] as? String)
+                source.interlaced = ["tt", "bb", "tb", "bt"].contains(stream["field_order"] as? String)
             default: break
             }
         }
@@ -187,7 +210,20 @@ enum FFmpegArguments {
                 if clock.count == 3 { source.duration = clock[0] * 3600 + clock[1] * 60 + clock[2] }
             } else if line.hasPrefix("Stream #") {
                 if source.hasVideo == nil { source.hasVideo = false; source.hasAudio = false }
-                if line.contains(": Audio: ") { source.hasAudio = true }
+                if let audio = line.range(of: ": Audio: "), source.hasAudio != true {
+                    source.hasAudio = true
+                    // "flac, 48000 Hz, 5.1(side), s32 (24 bit)"
+                    let parts = topLevelParts(String(line[audio.upperBound...]))
+                    if parts.count > 2 {
+                        let counts = parts[2].prefix { $0.isNumber || $0 == "." }.split(separator: ".").compactMap { Int($0) }
+                        source.channels = parts[2] == "mono" ? 1 : counts.isEmpty ? 2 : counts.reduce(0, +)
+                    }
+                    if parts.count > 3 {
+                        let words = parts[3].split { " ()".contains($0) }.map(String.init)
+                        source.hasDeepSound = isDeep(codec: parts[0].split(separator: " ").first.map(String.init), format: words.first,
+                                                     bits: words.count > 1 ? Int(words[1]) : nil)
+                    }
+                }
                 guard let video = line.range(of: ": Video: "), source.hasVideo != true, !line.contains("(attached pic)") else { continue }
                 source.hasVideo = true
                 let parts = topLevelParts(String(line[video.upperBound...]))
@@ -199,6 +235,8 @@ enum FFmpegArguments {
                             let names = detail.split(separator: "/").map(String.init)
                             if names.count == 3 {
                                 source.matrix = known(names[0]); source.primaries = known(names[1]); source.transfer = known(names[2])
+                            } else if detail.hasPrefix("top ") || detail.hasPrefix("bottom ") {
+                                source.interlaced = true
                             } else if names.count == 1, ["bt", "smpte", "arib"].contains(where: detail.hasPrefix) {
                                 source.matrix = detail; source.primaries = detail; source.transfer = detail
                             }
@@ -230,12 +268,12 @@ enum FFmpegArguments {
 
     private static func path(_ url: URL) -> String { "file:" + url.path }
 
-    private static func audioCodec(_ sound: MediaConverter.Sound) -> String {
+    private static func audioCodec(_ sound: MediaConverter.Sound, deep: Bool = false) -> String {
         switch sound {
         case .aac, .ringtone: "aac"
         case .alac: "alac"
-        case .wav: "pcm_s16le"
-        case .aiff: "pcm_s16be"
+        case .wav: deep ? "pcm_s24le" : "pcm_s16le"
+        case .aiff: deep ? "pcm_s24be" : "pcm_s16be"
         case .flac: "flac"
         case .mp3: "libmp3lame"
         case .vorbis: "libvorbis"
@@ -254,6 +292,19 @@ enum FFmpegArguments {
         case .opus: "opus"
         }
     }
+
+    /// libopus refuses some layouts, among them the 5.1 of every AC-3 track; ffmpeg picks the nearest of these.
+    private static let opusLayout = ["-af", "aformat=channel_layouts=7.1|5.1|stereo|mono"]
+
+    private static func isDeep(codec: String?, format: String?, bits: Int?) -> Bool {
+        guard let codec, codec.hasPrefix("pcm_") || ["flac", "alac", "truehd", "mlp", "wavpack", "ape", "tta", "tak", "wmalossless"].contains(codec) else { return false }
+        if let bits, bits > 0 { return bits > 16 }
+        return ["s32", "s64", "flt", "dbl"].contains { format?.hasPrefix($0) == true }
+    }
+
+    /// Scaling mixes the two fields into comb lines that no player can take out again. Only frames marked as
+    /// interlaced are changed.
+    private static func deinterlace(_ source: Source) -> String { source.interlaced ? "bwdif=mode=send_frame:deint=interlaced," : "" }
 
     /// Never larger, even dimensions for 4:2:0; a cap applies to the shorter side, so a portrait "720p" is
     /// 720 wide. The quotes keep the commas inside the expressions from splitting the filter chain.

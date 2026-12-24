@@ -123,7 +123,7 @@ struct MainView: View {
             HStack {
                 Text(L("FAVORITES")).font(.system(size: 9, weight: .semibold)).tracking(1.6)
                 Spacer()
-                Button { model.addFavorite() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help(L("Add current location"))
+                Button { model.addFavorite() } label: { Image(systemName: "plus") }.buttonStyle(.plain).help(L("Add current location")).disabled(model.nested)
             }.foregroundStyle(.secondary).padding(.horizontal, 19).padding(.top, 27).padding(.bottom, 10)
             if model.favorites.isEmpty { Text(L("Pin a folder or archive")).font(.system(size: 11)).foregroundStyle(.tertiary).padding(.horizontal, 19).padding(.bottom, 8) }
             ForEach(model.favorites, id: \.self) { path in
@@ -225,6 +225,7 @@ struct MainView: View {
                 Button(L("Extract to a new folder here")) { model.archiveAction("quickExtract", url: selectedArchive) }
                 Button(L("Test archive")) { model.archiveAction("test", url: selectedArchive) }
                 Button(L("Convert…")) { model.archiveAction("convert", url: selectedArchive) }
+                if selectedArchive.pathExtension.lowercased() == "rar" { Button(L("Repair RAR archive…")) { model.repair(selectedArchive) } }
             }
             if !model.isArchive { Button(L("Create archive…")) { context(ids) { model.prepareCreate() } } }
             Divider()

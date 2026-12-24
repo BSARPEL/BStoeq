@@ -188,4 +188,20 @@ final class CacheCleanupManagerTests: XCTestCase {
         XCTAssertEqual(manager.groups.first?.fileCount, 2)
         XCTAssertTrue(manager.selection.isEmpty)
     }
+
+    @MainActor func testTheManagerLeavesCachesOfOpenAppsAlone() async throws {
+        let used = try oldFile("com.example.daily/page")
+        try oldFile("com.example.idle/page")
+        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps,
+                                          running: { RunningAppSnapshot(identifiers: ["com.example.daily"]) },
+                                          moveToTrash: { try FileManager.default.removeItem(at: $0) })
+        manager.scan()
+        try await settle(manager)
+        XCTAssertEqual(manager.groups.map(\.id), ["com.example.idle"])
+        manager.toggleAll()
+        manager.cleanSelection()
+        try await settle(manager)
+        XCTAssertEqual(manager.report?.movedCount, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: used.path))
+    }
 }

@@ -54,7 +54,7 @@ import ConvertCore
         let tool = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Resources/Tools/7zz")
         try XCTSkipUnless(fm.isExecutableFile(atPath: tool.path))
-        let suite = "local.barlet.regression2.\(UUID().uuidString)"
+        let suite = NSTemporaryDirectory() + "local.barlet.regression2.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let manager = ConverterManager(defaults: defaults, detect: { ConversionEnvironment() }, converters: [], archiveTool: tool)

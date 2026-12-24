@@ -241,7 +241,8 @@ struct ConversionCardPolicy {
         let view = StackView(content: next) { [weak self] in self?.perform($0) }
         let host = self.host ?? CardHost(rootView: view)
         host.rootView = view
-        let size = NSSize(width: Self.width, height: ceil(host.fittingSize.height))
+        // Measured on a view of its own: the panel's has no sizing options and reports no size.
+        let size = NSSize(width: Self.width, height: ceil(NSHostingView(rootView: view).fittingSize.height))
         // The screen under the pointer when the stack opens; it stays there while it is open.
         guard let screen = panel?.screen ?? NSScreen.containing(NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let rect = PanelPlacement.frame(size: size, visibleFrame: screen.visibleFrame, anchorX: screen.visibleFrame.maxX,

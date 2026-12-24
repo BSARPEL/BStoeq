@@ -168,6 +168,63 @@ final class DiskScanTests: XCTestCase {
         }
     }
 
+    func testMeasuringAFolderAgainDoesNotCountHardLinksTwice() throws {
+        try write("a/ic/ortak.bin", bytes: 300_000)
+        try write("b/ic/tek.bin", bytes: 10_000)
+        try FileManager.default.linkItem(at: root.appendingPathComponent("a/ic/ortak.bin"),
+                                         to: root.appendingPathComponent("b/ic/ortak.bin"))
+        let scanned = try XCTUnwrap(DiskScanner.scan(root.path)).root
+        func assertCurrent(_ message: String) throws {
+            let now = try XCTUnwrap(DiskScanner.scan(root.path)).root
+            XCTAssertEqual([scanned.size, Int64(scanned.fileCount)], [now.size, Int64(now.fileCount)], message)
+        }
+        func row(_ name: String, of node: DiskNode, at path: String) throws -> DiskRow {
+            try XCTUnwrap(DiskListing.rows(try DiskListing.items(at: path), of: node, at: path).first { $0.name == name })
+        }
+        // The folder that the shared file was not charged to is the one that changes.
+        let name = try child(scanned, "a").size < 300_000 ? "a" : "b"
+        let path = root.path + "/" + name
+        for round in 1...2 {
+            try write("\(name)/yeni\(round).bin", bytes: 5_000)
+            let stale = try row(name, of: scanned, at: root.path)
+            guard case .changed(let fresh?) = DiskTree.check(stale) else { return XCTFail("The growth went unnoticed") }
+            XCTAssertGreaterThanOrEqual(fresh.size, 300_000, "Moving the folder takes the shared file along")
+            DiskTree.replace(stale, with: fresh, in: [scanned])
+            try assertCurrent("Measured again, round \(round)")
+        }
+        // What leaves from inside it is taken off only as far as the folders above hold it.
+        let measured = try child(scanned, name)
+        let inner = try row("ic", of: measured, at: path)
+        try FileManager.default.removeItem(atPath: inner.path)
+        DiskTree.remove(inner, from: [scanned, measured])
+        try assertCurrent("A folder inside it left")
+        XCTAssertEqual(measured.size, try XCTUnwrap(DiskScanner.scan(path)).root.size)
+        let folder = try row(name, of: scanned, at: root.path)
+        try FileManager.default.removeItem(atPath: path)
+        DiskTree.remove(folder, from: [scanned])
+        try assertCurrent("The folder itself left")
+    }
+
+    func testRemovingAFolderMeasuredAgainTakesOffWhatWasCountedForIt() throws {
+        try write("a/ortak.bin", bytes: 300_000)
+        try write("b/tek.bin", bytes: 10_000)
+        try FileManager.default.linkItem(at: root.appendingPathComponent("a/ortak.bin"), to: root.appendingPathComponent("b/ortak.bin"))
+        let scanned = try XCTUnwrap(DiskScanner.scan(root.path)).root
+        let name = try child(scanned, "a").size < 300_000 ? "a" : "b"
+        func row() throws -> DiskRow {
+            try XCTUnwrap(DiskListing.rows(try DiskListing.items(at: root.path), of: scanned, at: root.path).first { $0.name == name })
+        }
+        try write("\(name)/yeni.bin", bytes: 5_000)
+        let stale = try row()
+        guard case .changed(let fresh?) = DiskTree.check(stale) else { return XCTFail("The growth went unnoticed") }
+        DiskTree.replace(stale, with: fresh, in: [scanned])
+        let current = try row()
+        try FileManager.default.removeItem(atPath: current.path)
+        DiskTree.remove(current, from: [scanned])
+        let now = try XCTUnwrap(DiskScanner.scan(root.path)).root
+        XCTAssertEqual([scanned.size, Int64(scanned.fileCount)], [now.size, Int64(now.fileCount)])
+    }
+
     func testAFileThatArrivedAfterTheScanLeavesTheTotalsAlone() throws {
         try write("eski.bin", bytes: 300_000)
         try write("alt/ic.bin", bytes: 40_000)
@@ -267,6 +324,11 @@ final class DiskScanTests: XCTestCase {
         XCTAssertNil(DiskScanner.scan(root.appendingPathComponent("kisayol").path))
     }
 
+    func testSizesAreGroupedByMagnitude() {
+        let sizes: [Int64] = [0, 99_999_999, 100_000_000, 999_999_999, 1_000_000_000, 9_999_999_999, 10_000_000_000]
+        XCTAssertEqual(sizes.map(DiskMagnitude.init(bytes:)), [.small, .small, .medium, .medium, .large, .large, .huge])
+    }
+
     func testRemovingAnItemLowersEveryFolderAboveIt() {
         let deep = DiskNode(name: "deep", size: 300, fileCount: 3)
         let open = DiskNode(name: "open", size: 1_000, fileCount: 10, children: [deep])
@@ -318,6 +380,18 @@ final class DiskScanTests: XCTestCase {
                      home + "/Library/Mobile Documents/com~apple~CloudDocs/eski.zip",
                      "/private/var/folders/xx/yyyy/T/onbellek", "/private/var/folders/xx/yyyy/C/com.example/veri"] {
             XCTAssertFalse(protected(path), path)
+        }
+    }
+
+    func testOnlyFoldersThatBelongToTheSystemAsAWholeAreSealed() {
+        let own = "/Applications/BStoeq.app"
+        for path in ["/System", "/System/Library/AssetsV2", "/usr/bin", "/usr/lib/swift", "/bin", "/private/etc/ssh", "/private/var/db/receipts",
+                     "/Library/Apple/usr", own, own + "/Contents", "/System/Volumes/Data/System/Library"] {
+            XCTAssertTrue(DiskSafety.isSealed(path, ownBundle: own), path)
+        }
+        for path in ["/", "/usr", "/usr/local", "/usr/local/share", "/Users/deneme", "/Users/deneme/Documents", "/Library", "/Applications",
+                     "/System/Volumes/Data", "/System/Volumes/Data/Users/deneme", "/Systematik", own + ".zip"] {
+            XCTAssertFalse(DiskSafety.isSealed(path, ownBundle: own), path)
         }
     }
 

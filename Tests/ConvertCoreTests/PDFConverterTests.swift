@@ -136,6 +136,36 @@ final class PDFConverterTests: XCTestCase {
         }
     }
 
+    func testABlankPageBetweenTypedOnesIsLeftOutWithoutRecognition() async throws {
+        let pdf = try handWritten("Boşluklu.pdf", [Sketch(text: "Birinci"), Sketch(), Sketch(text: "Ikinci")])
+        let text = try String(contentsOf: try await run([pdf], "txt")[0], encoding: .utf8)
+        XCTAssertEqual(text, "Birinci\n\nIkinci\n")
+        XCTAssertTrue(fixture.notes.isEmpty, "Nothing was read from a picture")
+        XCTAssertEqual(fixture.progress.last, 1)
+        let blank = try handWritten("Boş.pdf", [Sketch(), Sketch()])
+        let error = await failure([blank], "txt")
+        XCTAssertEqual(error as? ConversionFailure, ConversionFailure("PDF’te metin bulunamadı."))
+    }
+
+    /// `recognize` stands in for Vision, which cannot be made to fail on demand.
+    func testAPageThatCannotBeRecognisedDoesNotCostTheOthers() throws {
+        struct Broken: Error {}
+        func pages(_ sketches: [Sketch]) throws -> (PDFDocument, ConversionRequest) {
+            let pdf = try handWritten("Karma-\(sketches.count).pdf", sketches)
+            return (try XCTUnwrap(PDFDocument(url: pdf)), try fixture.request([pdf], target: "txt"))
+        }
+        let drawn = Sketch(drawing: "0 0 1 rg 20 20 100 100 re f")
+        let (mixed, request) = try pages([Sketch(text: "Birinci"), drawn, Sketch(text: "Ikinci")])
+        let url = try PDFConverter.writeText(mixed, request, fixture.context()) { _, _ in throw Broken() }
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "Birinci\n\nIkinci\n")
+        XCTAssertEqual(fixture.notes, ["Bazı taranmış sayfalar okunamadı; metinleri sonuçta yok."])
+        XCTAssertThrowsError(try PDFConverter.writeText(mixed, request, fixture.context()) { _, _ in throw CancellationError() }) {
+            XCTAssertTrue($0 is CancellationError)
+        }
+        let (scan, other) = try pages([drawn])
+        XCTAssertThrowsError(try PDFConverter.writeText(scan, other, fixture.context()) { _, _ in throw Broken() }) { XCTAssertTrue($0 is Broken) }
+    }
+
     // MARK: Split
 
     func testSplittingGivesOneDocumentPerPageInOrder() async throws {
@@ -249,6 +279,26 @@ final class PDFConverterTests: XCTestCase {
         XCTAssertTrue(near(bytes[at..<at + 3].map(Int.init), [0xEE, 0x33, 0x33]), "The drawing is there")
     }
 
+    func testAMergedPhotoLeavesItsMetadataBehindUnlessItIsToBeKept() async throws {
+        let metadata: [CFString: Any] = [kCGImagePropertyOrientation: 6, kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "BStoeqMake"],
+                                         kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 41.0, kCGImagePropertyGPSLatitudeRef: "N",
+                                                                         kCGImagePropertyGPSDateStamp: "2019:03:04"]]
+        let photo = try save([picture(300, 200, marker: true)], "Foto.jpg", type: .jpeg, properties: metadata)
+        let png = try save([picture(120, 80)], "Ara.png", type: .png)
+        for keep in [true, false] {
+            let url = try await run([photo, png], "pdf.merge", options: ConversionOptions(keepMetadata: keep))[0]
+            let data = try Data(contentsOf: url)
+            XCTAssertEqual(occurrences(of: "BStoeqMake", in: data) > 0, keep, "keep \(keep)")
+            XCTAssertEqual(occurrences(of: "2019:03:04", in: data) > 0, keep, "keep \(keep)")
+            XCTAssertEqual(occurrences(of: "/DCTDecode", in: data), 1, "The photo is still its own stream")
+            let page = try XCTUnwrap(PDFDocument(url: url)?.page(at: 0))
+            XCTAssertEqual(page.bounds(for: .mediaBox).size, CGSize(width: 200, height: 300))
+            let (width, _, bytes) = rgba(try draw(page))
+            let at = (10 * width + (width - 10)) * 4
+            XCTAssertTrue(bytes[at] > 200 && bytes[at + 1] < 80, "The marker is top right, keep \(keep)")
+        }
+    }
+
     func testAnAnimatedImageInAMergeGivesItsFirstFrameWithANote() async throws {
         let gif = try save([picture(40, 30), picture(40, 30, marker: true)], "Hareket.gif", type: .gif)
         let pdf = try textPDF("Kapak.pdf", ["Kapak"])
@@ -299,6 +349,30 @@ final class PDFConverterTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(sizes[.strong]), try XCTUnwrap(sizes[.balanced]))
         XCTAssertLessThan(try XCTUnwrap(sizes[.balanced]), try XCTUnwrap(sizes[.light]))
     }
+
+    /// RC4-128 with an owner password and no user password, as other software writes it: PDFs encrypted by
+    /// CoreGraphics itself do not show the defect. The compressed copy used to open with no password at all.
+    func testACompressedPDFWithOnlyAnOwnerPasswordStillOpens() async throws {
+        let source = try fixture.write("Kısıtlı.pdf", try XCTUnwrap(Data(base64Encoded: Self.ownerOnlyPDF, options: .ignoreUnknownCharacters)))
+        let original = try XCTUnwrap(PDFDocument(url: source))
+        XCTAssertTrue(original.isEncrypted && !original.isLocked, "The fixture opens without a password")
+        let output = try await run([source], "compress")[0], document = try XCTUnwrap(PDFDocument(url: output))
+        XCTAssertFalse(document.isLocked)
+        XCTAssertEqual(document.string?.trimmingCharacters(in: .whitespacesAndNewlines), "Acik ama kisitli")
+    }
+
+    private static let ownerOnlyPDF = """
+        JVBERi0xLjMKJeLjz9MKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDEKL0tpZHMgWyA0IDAgUiBdCj4+CmVuZG9iagozIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUg
+        o+PgplbmRvYmoKNCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA1IDAgUgo+Pgo+PgovTWVkaWFCb3ggWyAwLjAgMC4wIDMwMCAyMDAgXQovUGFyZW50IDIg
+        MCBSCi9Db250ZW50cyA2IDAgUgo+PgplbmRvYmoKNSAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKPj4KZW5kb2JqCjYgMCBvYmoKPDwKL0
+        xlbmd0aCA0Nwo+PgpzdHJlYW0KXTjAqefxRtlfXRSgbn8WNGo5l4W30iOJD1bQYsy99KkaiW6r6n/xF9OvhWwmWr0KZW5kc3RyZWFtCmVuZG9iago3IDAgb2JqCjw8Ci9WIDIKL1IgMwovTGVuZ3Ro
+        IDEyOAovUCA0Mjk0OTY3MjkyCi9GaWx0ZXIgL1N0YW5kYXJkCi9PIDw5NTNkNjhmOTQ4ZTY1ZjRmZDE1ZjQ0ZGQ2YjU5NTA2OTE1ZDU1YmEwMzRlNzY2NzhhMTg2N2Y4Nzg5M2Q3ZTU3PgovVSA8ZG
+        E5ZjY5NTk5MGRiNGRjZjI2YTY0YjJiNjAyNDJhNTUyOGJmNGU1ZTRlNzU4YTQxNjQwMDRlNTZmZmZhMDEwOD4KPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDEgNjU1MzUgZiAKMDAwMDAwMDAw
+        MCAwMDAwMSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNzQgMDAwMDAgbiAKMDAwMDAwMDEyMyAwMDAwMCBuIAowMDAwMDAwMjU1IDAwMDAwIG4gCjAwMDAwMDAzMjUgMDAwMDAgbiAKMD
+        AwMDAwMDQyMiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDgKL1Jvb3QgMyAwIFIKL0lEIFsgPDYxMzA2NjM0MzEzOTM4MzE2NDMyMzgzNzMzMzQzNjM0MzYzOTYzNjU2MzMxMzEzMzM5NjQ2MTM4
+        MzA2MjM0NjQ+IDw2MTMwNjYzNDMxMzkzODMxNjQzMjM4MzczMzM0MzYzNDM2Mzk2MzY1NjMzMTMxMzMzOTY0NjEzODMwNjIzNDY0PiBdCi9FbmNyeXB0IDcgMCBSCj4+CnN0YXJ0eHJlZgo2MzcKJS
+        VFT0YK
+        """
 
     // MARK: Refusals and cancellation
 
@@ -363,6 +437,22 @@ final class PDFConverterTests: XCTestCase {
         let text = try String(contentsOf: try await run([scan], "txt")[0], encoding: .utf8)
         XCTAssertTrue(text.contains("Merhaba"), text)
         XCTAssertEqual(fixture.notes, ["Metin sayfa görüntülerinden tanındı (OCR); hatalar olabilir."])
+    }
+
+    func testAScannedPageBetweenTypedOnesIsReadInItsPlace() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["BSTOEQ_VISION_TESTS"] == "1")
+        let typed = try textPDF("Sözleşme.pdf", ["Birinci sayfa", "Son sayfa"]), scan = try scanned("Tarama.pdf", ["Merhaba Orta"])
+        let document = try XCTUnwrap(PDFDocument(url: typed)), middle = try XCTUnwrap(PDFDocument(url: scan))
+        document.insert(try XCTUnwrap(middle.page(at: 0)), at: 1)
+        let mixed = fixture.url("Karışık.pdf")
+        XCTAssertTrue(document.write(to: mixed))
+        for id in ["txt", "docx"] {
+            let url = try await run([mixed], id)[0]
+            let text = id == "txt" ? try String(contentsOf: url, encoding: .utf8) : try NSAttributedString(url: url, options: [:], documentAttributes: nil).string
+            let places = try ["Birinci sayfa", "Merhaba", "Son sayfa"].map { try XCTUnwrap(text.range(of: $0)?.lowerBound, "\(id) \($0): \(text)") }
+            XCTAssertEqual(places, places.sorted(), id)
+        }
+        XCTAssertEqual(Set(fixture.notes), ["Metin sayfa görüntülerinden tanındı (OCR); hatalar olabilir."])
     }
 
     func testOCRReadsEveryPageApartByABlankLine() async throws {

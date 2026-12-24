@@ -295,4 +295,25 @@ final class DonutTests: XCTestCase {
         let centre = DonutGeometry.centre(near: CGPoint(x: 0, y: 0), extent: extent, in: small)
         XCTAssertEqual(centre, CGPoint(x: 200, y: 268), "A screen narrower than the ring gets it centred")
     }
+
+    // MARK: Resting on the flip slice
+
+    func testRestingOnTheFlipSliceTurnsTheRingOnceUntilThePointerHasLeftIt() {
+        var dwell = DonutDwell()
+        XCTAssertFalse(dwell.moved(onFlip: false, entered: true))
+        XCTAssertTrue(dwell.moved(onFlip: true, entered: true))
+        XCTAssertFalse(dwell.moved(onFlip: true, entered: false), "Resting does not start the wait over")
+
+        // Scrolled or turned by a key while on the slice: the other side's flip slice is under the pointer.
+        dwell.flipped()
+        XCTAssertFalse(dwell.moved(onFlip: true, entered: true), "The ring does not turn straight back")
+        XCTAssertFalse(dwell.moved(onFlip: true, entered: false))
+        XCTAssertFalse(dwell.moved(onFlip: false, entered: true))
+        XCTAssertTrue(dwell.moved(onFlip: true, entered: true), "Left and entered again")
+
+        // Turned with an ordinary slice under the pointer: the flip slice works at the first visit.
+        dwell.flipped()
+        XCTAssertFalse(dwell.moved(onFlip: false, entered: true))
+        XCTAssertTrue(dwell.moved(onFlip: true, entered: true))
+    }
 }

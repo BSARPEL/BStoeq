@@ -49,20 +49,29 @@ public enum TextRecognition {
         }
     }
 
-    /// The preferred languages Vision knows, in the user's order, by exact name or by language alone
-    /// ("tr" finds "tr-TR"), with en-US last as the common fallback.
+    /// The preferred languages Vision knows, in the user's order, by exact name, by language and script
+    /// ("zh-Hant-TW" and "zh-TW" find "zh-Hant") or by language alone ("tr" finds "tr-TR"), with en-US last
+    /// as the common fallback.
     static func languages(supported: [String], preferred: [String] = Locale.preferredLanguages) -> [String] {
         var chosen: [String] = []
         for identifier in preferred {
             let wanted = identifier.replacingOccurrences(of: "_", with: "-")
             let language = wanted.split(separator: "-").first.map(String.init) ?? wanted
-            guard let match = supported.first(where: { $0 == wanted })
+            // The full form names the script a region implies: "zh-TW" is "zh-Hant-TW".
+            let names = shortened(wanted) + shortened(Locale.Language(identifier: wanted).maximalIdentifier)
+            guard let match = names.first(where: supported.contains)
                     ?? supported.first(where: { $0.split(separator: "-").first.map(String.init) == language }),
                   !chosen.contains(match) else { continue }
             chosen.append(match)
         }
         if !chosen.contains("en-US") { chosen.append("en-US") }
         return chosen
+    }
+
+    /// "zh-Hant-TW" gives "zh-Hant-TW", "zh-Hant" and "zh".
+    private static func shortened(_ identifier: String) -> [String] {
+        let parts = identifier.split(separator: "-")
+        return parts.indices.reversed().map { parts[...$0].joined(separator: "-") }
     }
 
     /// Vision's boxes have their origin at the bottom left. A box whose centre is level with the

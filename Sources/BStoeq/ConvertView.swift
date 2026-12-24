@@ -174,7 +174,7 @@ struct ConvertView<WatchFolders: View>: View {
         var parts: [String] = []
         if let format = FormatRegistry.format(of: url) { parts.append(format.family == .folder ? L("Klasör") : format.label) }
         var status = stat()
-        if lstat(url.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG { parts.append(DiskView.bytes(Int64(status.st_size))) }
+        if lstat(url.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG { parts.append(DiskView.bytes(Int64(status.st_size), language: model.localizer.language)) }
         return parts.joined(separator: " · ")
     }
 
@@ -244,7 +244,7 @@ struct ConvertView<WatchFolders: View>: View {
         let families: Set<FileFamily> = target.format == "*"
             ? Set(converter.pending.compactMap { FormatRegistry.format(of: $0)?.family })
             : Set([FormatRegistry.format(id: target.format)?.family].compactMap { $0 })
-        if families.contains(.image) && target.overrides.imageResize == nil {
+        if converter.offersResize(for: target) {
             Divider().padding(.leading, 52)
             row(L("Boyut"), L("Görüntü hiçbir zaman büyütülmez."), symbol: "arrow.up.left.and.arrow.down.right") {
                 Picker(L("Boyut"), selection: $converter.draftResize) {
@@ -575,7 +575,7 @@ struct ConvertView<WatchFolders: View>: View {
             }.labelsHidden().frame(width: 140).accessibilityIdentifier("convert-image-quality")
         }
         Divider().padding(.leading, 52)
-        row(L("Meta verileri koru"), L("Tarih, konum ve kamera bilgisi sonuca aktarılır."), symbol: "info.circle") {
+        row(L("Meta verileri koru"), L("Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV, AIFF ve FLAC sonuçlarında etiketler kaybolabilir."), symbol: "info.circle") {
             Toggle(L("Meta verileri koru"), isOn: binding(\.converter.options.keepMetadata)).toggleStyle(.switch)
                 .controlSize(.small).labelsHidden().accessibilityIdentifier("convert-keep-metadata")
         }
@@ -592,7 +592,7 @@ struct ConvertView<WatchFolders: View>: View {
             }.labelsHidden().pickerStyle(.segmented).fixedSize().accessibilityIdentifier("convert-pdf-compression")
         }
         Divider().padding(.leading, 52)
-        row(L("Kağıt boyutu"), L("Belgeden ve görüntüden PDF oluştururken."), symbol: "doc") {
+        row(L("Kağıt boyutu"), L("Belgeden PDF oluştururken."), symbol: "doc") {
             Picker(L("Kağıt boyutu"), selection: binding(\.converter.options.paper)) {
                 ForEach(PaperSize.allCases, id: \.self) { Text(L($0.titleKey)).tag($0) }
             }.labelsHidden().pickerStyle(.segmented).fixedSize().accessibilityIdentifier("convert-paper")

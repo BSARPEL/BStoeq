@@ -40,6 +40,7 @@ struct CacheCleanupSummary {
     private let applicationsRoot: String
     private let now: @Sendable () -> Date
     private let lastUsed: @Sendable (URL) -> Date?
+    private let running: @Sendable () -> RunningAppSnapshot
     private let moveToTrash: @Sendable (URL) throws -> Void
     private var worker: Task<Void, Never>?
     private var operationID: UUID?
@@ -47,6 +48,7 @@ struct CacheCleanupSummary {
 
     init(home: String = NSHomeDirectory(),
          applicationsRoot: String = "/Applications",
+         running: @escaping @Sendable () -> RunningAppSnapshot = { RunningAppSnapshot.current() },
          now: @escaping @Sendable () -> Date = { Date() },
          lastUsed: @escaping @Sendable (URL) -> Date? = { UnusedApps.lastUsedDate($0) },
          moveToTrash: @escaping @Sendable (URL) throws -> Void = {
@@ -56,6 +58,7 @@ struct CacheCleanupSummary {
         self.applicationsRoot = applicationsRoot
         self.now = now
         self.lastUsed = lastUsed
+        self.running = running
         self.moveToTrash = moveToTrash
     }
 
@@ -96,11 +99,11 @@ struct CacheCleanupSummary {
         scanStep = appsOnly ? "Uygulamalar taranıyor…" : "Dosyalar taranıyor…"
         let id = UUID()
         operationID = id
-        worker = Task.detached(priority: .utility) { [weak self, home, applicationsRoot, now, lastUsed, appAgeDays] in
+        worker = Task.detached(priority: .utility) { [weak self, home, applicationsRoot, now, lastUsed, running, appAgeDays] in
             let date = now()
             var files: CacheScanResult?
             if !appsOnly {
-                files = try? CacheCleanup.scan(home: home, now: date, progress: { [weak self] source in
+                files = try? CacheCleanup.scan(home: home, now: date, running: running, progress: { [weak self] source in
                     Task { @MainActor in self?.updateStep(source.titleKey, id: id) }
                 }, isCancelled: { Task.isCancelled })
             }
@@ -221,9 +224,9 @@ struct CacheCleanupSummary {
     func cleanSelection() {
         guard phase == .ready, !selection.isEmpty else { return }
         let progress = beginCleaning(total: selectedCount)
-        worker = Task.detached(priority: .utility) { [weak self, home, now, groups, selection, moveToTrash] in
+        worker = Task.detached(priority: .utility) { [weak self, home, now, running, groups, selection, moveToTrash] in
             let files = groups.filter { selection.contains($0.id) }.flatMap(\.files)
-            let result = CacheCleanup.clean(files, home: home, now: now(), isCancelled: { Task.isCancelled },
+            let result = CacheCleanup.clean(files, home: home, now: now(), running: running, isCancelled: { Task.isCancelled },
                                             progress: progress, moveToTrash: moveToTrash)
             let attempted = result.moved.count + result.skipped.count + result.failed.count
             let summary = CacheCleanupSummary(isApps: false, wasStopped: attempted < files.count, movedCount: result.moved.count,
