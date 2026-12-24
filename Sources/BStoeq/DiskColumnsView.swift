@@ -106,14 +106,14 @@ private struct DiskColumn: View {
                         .foregroundStyle(DiskView.color(of: size)).lineLimit(1).fixedSize()
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary)
                         .opacity(opens ? 1 : 0).accessibilityHidden(true)
-                }.contentShape(Rectangle())
+                }.padding(.vertical, 5).padding(.trailing, 9).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(disk.trashing || (!opens && lock != nil))
                 .help(row.name)
                 .accessibilityHint(opens ? L("Klasörü aç") : "")
                 .accessibilityAddTraits(leads ? .isSelected : [])
                 .accessibilityIdentifier("disk-column-open-\(row.name)")
         }
-        .padding(.horizontal, 9).padding(.vertical, 5)
+        .padding(.leading, 9)
         .background(leads ? Palette.accent.opacity(0.14) : selected ? Palette.accent.opacity(0.07) : .clear)
         .contextMenu {
             if opens { Button(L("Klasörü aç")) { disk.open(row, at: depth) } }

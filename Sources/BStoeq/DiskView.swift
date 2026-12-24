@@ -322,11 +322,11 @@ struct DiskView: View {
                         .frame(width: 78, alignment: .trailing)
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
                         .opacity(opens ? 1 : 0).accessibilityHidden(true)
-                }.contentShape(Rectangle())
+                }.padding(.vertical, 9).padding(.trailing, 14).contentShape(Rectangle())
             }.buttonStyle(.plain).disabled(disk.trashing || (!opens && protected))
                 .accessibilityHint(opens ? L("Klasörü aç") : "")
                 .accessibilityIdentifier("disk-open-\(row.name)")
-        }.padding(.horizontal, 14).padding(.vertical, 9)
+        }.padding(.leading, 14)
             .background(selected ? Palette.accent.opacity(0.07) : .clear)
             .contextMenu {
                 if opens { Button(L("Klasörü aç")) { disk.open(row) } }

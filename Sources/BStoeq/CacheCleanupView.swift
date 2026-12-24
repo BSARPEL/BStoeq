@@ -227,7 +227,7 @@ struct CacheCleanupView: View {
                     }
                     Spacer(minLength: 8)
                     Text(total(files(count), size)).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
-                }.contentShape(Rectangle()).padding(.horizontal, 14).padding(.vertical, 11)
+                }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityValue(expanded ? L("Genişletilmiş") : L("Daraltılmış"))
             if expanded {
