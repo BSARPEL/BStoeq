@@ -309,12 +309,14 @@ struct ConversionCardPolicy {
                 if let glyph = content.introGlyph { intro(glyph) }
                 ForEach(content.cards) { card($0) }
                 if content.more > 0 {
-                    Button(L("%d tane daha", content.more)) { act(.more) }
-                        .buttonStyle(.plain).foregroundStyle(Palette.accent).font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Palette.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Palette.line))
-                        .accessibilityIdentifier("cards-more")
+                    Button { act(.more) } label: {
+                        Text(L("%d tane daha", content.more))
+                            .foregroundStyle(Palette.accent).font(.system(size: 11, weight: .medium))
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Palette.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Palette.line))
+                            .contentShape(Capsule())
+                    }.buttonStyle(.plain).accessibilityIdentifier("cards-more")
                 }
             }
             .frame(width: ConversionCardsController.width)

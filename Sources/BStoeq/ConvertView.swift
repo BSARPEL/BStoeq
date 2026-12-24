@@ -333,7 +333,10 @@ struct ConvertView<WatchFolders: View>: View {
                     if activity.id != running.first?.id { Divider().padding(.leading, 58).opacity(0.5) }
                     activityRow(activity)
                 }
-                ForEach(records.prefix(historyLimit)) { record in
+                // A record carries the id of the job it came from; the same id twice in one lazy stack leaves the
+                // finished job's row on screen.
+                ForEach(records.prefix(historyLimit).map { (id: "record-\($0.id)", record: $0) }, id: \.id) { entry in
+                    let record = entry.record
                     if !running.isEmpty || record.id != records.first?.id { Divider().padding(.leading, 58).opacity(0.5) }
                     recordRow(record)
                 }
@@ -556,7 +559,7 @@ struct ConvertView<WatchFolders: View>: View {
                     Spacer()
                     Image(systemName: showsOutput ? "chevron.down" : "chevron.right").frame(width: 12)
                         .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
-                }.contentShape(Rectangle()).padding(17)
+                }.padding(17).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityValue(showsOutput ? L("Genişletilmiş") : L("Daraltılmış"))
                 .accessibilityIdentifier("convert-output-settings")

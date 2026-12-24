@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import BStoeqCore
+import ConvertCore
 @testable import BStoeq
 
 private final class AlwaysVisibleWindow: NSWindow {
@@ -126,5 +127,73 @@ final class RegressionTests: XCTestCase {
             XCTAssertTrue(model.preferences.assignments.isEmpty)
             XCTAssertTrue(model.preferences.names.isEmpty)
         }
+    }
+
+    /// A sidebar row reacts over its whole width, not only on its icon and its title.
+    @MainActor func testSidebarRowsReactOnTheirEmptyPart() async throws {
+        let (model, done) = try makeModel()
+        defer { done() }
+        model.selection = "general"
+        let page = ClickableWindow(SettingsView(model: model), width: 1060, height: 780)
+        defer { page.close() }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        // Down the right end of the column, from below the first row; the test stops well before Archives.
+        var reached: [String] = []
+        for y in stride(from: 152.0, through: 324, by: 9) {
+            try await page.click(170, y)
+            if model.selection != "general", reached.last != model.selection { reached.append(model.selection) }
+        }
+        XCTAssertEqual(reached, ["behavior", "shortcuts", "downloads", "converter", "disk"])
+    }
+
+    /// The three dots are a few points high; the tile around them is what one clicks.
+    @MainActor func testAMenuBarIconIsChosenFromAnywhereOnItsTile() async throws {
+        let (model, done) = try makeModel()
+        defer { done() }
+        model.selection = "general"
+        model.update { $0.language = .turkish }
+        let page = ClickableWindow(SettingsView(model: model), width: 1060, height: 780)
+        defer { page.close() }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertNotEqual(model.preferences.icon, "ellipsis")
+        try await page.click(877, 446)
+        XCTAssertEqual(model.preferences.icon, "ellipsis")
+    }
+
+    /// The row of a finished conversion gives way to its history entry while the page is open.
+    @MainActor func testAFinishedConversionLeavesNoWaitingRow() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bstoeq-row-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent("Tablo.csv")
+        try Data("Ad;Tutar\nÇay;12,50\n".utf8).write(to: source)
+        let suite = NSTemporaryDirectory() + "local.barlet.regression-tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let converter = ConverterManager(defaults: defaults, moveToTrash: { _ in })
+        let model = AppModel(defaults: defaults, converter: converter)
+        defer { model.stop() }
+        model.selection = "converter"
+        let page = ClickableWindow(SettingsView(model: model), width: 1060, height: 780)
+        defer { page.close() }
+        /// The icon of the first row under "recent conversions": arrows for a job, the file's own for a history entry.
+        func icon(in page: ClickableWindow) throws -> Data { try XCTUnwrap(page.pixels(245, 396, 48, 50)) }
+        func wait(_ done: () throws -> Bool) async throws -> Bool {
+            for _ in 0..<100 { if try done() { return true }; try await Task.sleep(nanoseconds: 20_000_000) }
+            return try done()
+        }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let empty = try icon(in: page)
+        converter.start([source], target: try XCTUnwrap(TargetCatalog.target(id: "xlsx")), origin: .page)
+        XCTAssertNotEqual(try icon(in: page), empty)
+        let finished = try await wait { converter.activities.allSatisfy { $0.phase == .finished } }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(converter.history.count, 1)
+        // The page opened anew shows the history entry; the page that was open all along has to look the same.
+        let reopened = ClickableWindow(SettingsView(model: model), width: 1060, height: 780)
+        defer { reopened.close() }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let same = try await wait { try icon(in: page) == icon(in: reopened) }
+        XCTAssertTrue(same, "The finished job still shows its waiting row")
     }
 }

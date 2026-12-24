@@ -120,6 +120,7 @@ struct SettingsView: View {
             }.foregroundStyle(model.selection == id ? Palette.accent : Color.primary.opacity(0.65))
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(model.selection == id ? Palette.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                .contentShape(RoundedRectangle(cornerRadius: 9))
         }.buttonStyle(.plain).padding(.horizontal, 12).padding(.bottom, 3)
     }
 
@@ -447,6 +448,7 @@ struct SettingsView: View {
                             Image(systemName: icon).font(.system(size: 16)).frame(width: 32, height: 30)
                                 .foregroundStyle(model.preferences.icon == icon ? Palette.accent : .secondary)
                                 .background(model.preferences.icon == icon ? Palette.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                                .contentShape(RoundedRectangle(cornerRadius: 7))
                         }.buttonStyle(.plain).accessibilityLabel(L(Preferences.iconNames[icon] ?? icon))
                     }
                 }.padding(17)

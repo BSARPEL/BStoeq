@@ -320,6 +320,18 @@ final class ConversionCardsTests: XCTestCase {
         XCTAssertEqual(second.frame.height, ceil(fitting), accuracy: 1)
     }
 
+    /// The capsule is the button, not only the words in it.
+    @MainActor func testTheMoreCapsuleReactsAtItsEdge() async throws {
+        let content = ConversionCardsController.Content(cards: [], more: 2, language: .english)
+        var commands = 0
+        let panel = ClickableWindow(ConversionCardsController.StackView(content: content) { _ in commands += 1 }, width: 320, height: 26)
+        defer { panel.close() }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        // It sits in the middle of the panel and is 61 points wide.
+        try await panel.click(135, 13)
+        XCTAssertEqual(commands, 1)
+    }
+
     // MARK: The ring's status line
 
     /// The reason ends with where to set the tool up: cut off, it says nothing useful.

@@ -324,6 +324,36 @@ final class DiskScanManagerTests: XCTestCase {
         XCTAssertTrue(manager.trail.isEmpty)
     }
 
+    /// Rows touch each other: a strip at the edge that ignores clicks would lie between every two of them.
+    @MainActor func testADiskRowOpensFromItsEdges() async throws {
+        let suite = NSTemporaryDirectory() + "local.barlet.disk.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = makeManager()
+        let model = AppModel(defaults: defaults, disk: manager)
+        defer { model.stop() }
+        manager.scan(target)
+        try await settled(manager)
+        XCTAssertEqual(manager.rows.first?.name, "projeler")
+        model.selection = "disk"
+        // The top edge, the middle and the bottom edge of the first row; in the list also its right end.
+        let points: [(DiskLayout, [(CGFloat, CGFloat)])] = [(.columns, [(400, 287), (400, 298), (400, 309)]),
+                                                            (.list, [(600, 283), (600, 303), (600, 325), (1024, 303)])]
+        for (layout, places) in points {
+            model.update { $0.language = .turkish; $0.diskLayout = layout }
+            let page = ClickableWindow(SettingsView(model: model), width: 1060, height: 780)
+            defer { page.close() }
+            try await Task.sleep(nanoseconds: 500_000_000)
+            for (x, y) in places {
+                try await page.click(x, y)
+                try await settled(manager)
+                XCTAssertEqual(manager.trail.last?.name, "projeler", "\(layout) at \(x), \(y)")
+                if manager.trail.count > 1 { manager.goUp(to: 0); try await settled(manager) }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+    }
+
     /// The previous folder's rows must not stay clickable while the next folder is read:
     /// a double-click would otherwise open the same folder inside itself.
     @MainActor func testRowsOfTheFolderJustLeftCannotBeUsed() async throws {

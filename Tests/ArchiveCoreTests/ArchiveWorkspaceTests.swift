@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import ArchiveCore
 @testable import ArchiveWorkspace
 
@@ -196,5 +197,33 @@ import ArchiveCore
             for language in AppLanguage.allCases { XCTAssertFalse((values[language.rawValue] ?? "").isEmpty, "\(language): \(key)") }
         }
         for key in ["EDIT_NOT_APPLIED", "This name cannot be used in an archive:"] { XCTAssertNotNil(Localizer.catalog[key], key) }
+    }
+
+    /// A sidebar place opens from the empty end of its row too, not only from its icon and its name.
+    func testSidebarPlacesReactOnTheirEmptyPart() async throws {
+        _ = NSApplication.shared
+        let pinned = folder.appendingPathComponent("x")
+        try FileManager.default.createDirectory(at: pinned, withIntermediateDirectories: true)
+        model.favorites = [pinned.path]
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 780), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MainView(model: model))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        for _ in 0..<100 where model.busy { try await Task.sleep(nanoseconds: 20_000_000) }
+        // Up the right end of the column to the favorite, the lowest row there is; what lies above is not touched.
+        for y in stride(from: 430.0, through: 374, by: -8) where model.folder.path != pinned.path {
+            let point = NSPoint(x: 180, y: 780 - y)
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+            }
+            NSApp.postEvent(try event(.leftMouseUp), atStart: false)
+            window.sendEvent(try event(.leftMouseDown))
+            while let next = NSApp.nextEvent(matching: .any, until: nil, inMode: .default, dequeue: true) { NSApp.sendEvent(next) }
+            try await Task.sleep(nanoseconds: 60_000_000)
+        }
+        XCTAssertEqual(model.folder.path, pinned.path)
     }
 }

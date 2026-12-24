@@ -152,6 +152,7 @@ struct MainView: View {
                 Spacer(minLength: 0)
             }.padding(.horizontal, 12).padding(.vertical, 8)
                 .background((model.archive ?? model.folder) == url ? Theme.teal.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(RoundedRectangle(cornerRadius: 7))
         }.buttonStyle(.plain).padding(.horizontal, 7).help(url.path)
     }
     private var navigation: some View {
