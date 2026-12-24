@@ -60,6 +60,23 @@ public struct Shortcut: Codable, Equatable, Sendable {
     }
 }
 
+/// How the disk browser shows a scan: one folder at a time, or a column for each folder on the way.
+public enum DiskLayout: String, Codable, CaseIterable, Sendable {
+    case list, columns
+    public var title: String {
+        switch self {
+        case .list: "Liste"
+        case .columns: "Sütunlar"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .list: "list.bullet"
+        case .columns: "rectangle.split.3x1"
+        }
+    }
+}
+
 public struct Preferences: Codable, Equatable, Sendable {
     public var assignments: [String: ItemVisibility] = [:]
     public var names: [String: String] = [:]
@@ -81,6 +98,7 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var downloadFolder = ""
     /// For a video link that also names a playlist: take the whole list.
     public var downloadWholePlaylist = true
+    public var diskLayout: DiskLayout = .list
     /// The file converter: the ring, its output options and the watched folders.
     public var converter = ConverterSettings()
     public static let iconNames = ["circle.lefthalf.filled": "Yarım daire", "ellipsis": "Noktalar", "chevron.left": "Ok", "square.grid.2x2": "Izgara", "leaf": "Yaprak"]
@@ -112,6 +130,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         audioFormat = AudioFormat(rawValue: try c.decodeIfPresent(String.self, forKey: .audioFormat) ?? "") ?? .mp3
         downloadFolder = try c.decodeIfPresent(String.self, forKey: .downloadFolder) ?? ""
         downloadWholePlaylist = try c.decodeIfPresent(Bool.self, forKey: .downloadWholePlaylist) ?? true
+        diskLayout = DiskLayout(rawValue: try c.decodeIfPresent(String.self, forKey: .diskLayout) ?? "") ?? .list
         // The converter's settings repair themselves field by field; nothing in them can fail the import.
         converter = (try? c.decodeIfPresent(ConverterSettings.self, forKey: .converter)) ?? ConverterSettings()
         normalize()

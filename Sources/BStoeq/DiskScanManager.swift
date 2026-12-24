@@ -30,6 +30,13 @@ struct DiskTarget: Identifiable, Equatable {
     /// From the scanned root down to the folder on screen.
     @Published private(set) var trail: [DiskNode] = []
     @Published private(set) var rows: [DiskRow] = []
+    /// The rows of every folder above the open one, for the column view: `parents[n]`
+    /// belongs to `trail[n]`. They are for looking and for finding a way; only `rows`
+    /// can be ticked or moved.
+    @Published private(set) var parents: [[DiskRow]] = []
+    /// What the open folder held when it was last on screen, while it is read again.
+    /// Shown so that going back does not blink; nothing acts on it.
+    @Published private(set) var recalled: [DiskRow] = []
     @Published private(set) var loading = false
     @Published private(set) var trashing = false
     @Published private(set) var unreadable = 0
@@ -46,6 +53,8 @@ struct DiskTarget: Identifiable, Equatable {
     private var volumes = Set<String>()
     private var scanGeneration = 0
     private var listGeneration = 0
+    /// Ticked in a folder above the open one; takes effect once that folder is read again.
+    private var pendingTick: DiskRow?
     private var cancellation: OSAllocatedUnfairLock<Bool>?
 
     init(home: String = NSHomeDirectory(), ownBundle: String? = Bundle.main.bundleURL.path,
@@ -83,6 +92,7 @@ struct DiskTarget: Identifiable, Equatable {
         scanGeneration += 1
         let generation = scanGeneration
         trail = []; rows = []; selection = []; unreadable = 0; skipped = 0; trashed = 0
+        parents = []; recalled = []; pendingTick = nil
         // A folder listing still on its way belongs to the result being replaced.
         listGeneration += 1; loading = false
         // Every row's path is built from this one, and the path decides what is protected.
@@ -151,6 +161,7 @@ struct DiskTarget: Identifiable, Equatable {
         listGeneration += 1
         phase = .idle; target = nil
         trail = []; rows = []; selection = []; loading = false; problem = nil
+        parents = []; recalled = []; pendingTick = nil
         unreadable = 0; skipped = 0; trashed = 0
     }
 
@@ -166,20 +177,46 @@ struct DiskTarget: Identifiable, Equatable {
     func open(_ row: DiskRow) {
         guard phase == .finished, !trashing, !loading, let node = row.node, !node.unreadable,
               rows.contains(where: { $0.node === node }) else { return }
+        parents.append(rows)
         trail.append(node); showFolder()
+    }
+
+    /// Opens a folder listed at `depth` of the trail, in place of whatever was open below it.
+    func open(_ row: DiskRow, at depth: Int) {
+        guard depth != trail.count - 1 else { return open(row) }
+        guard phase == .finished, !trashing, parents.indices.contains(depth), let node = row.node, !node.unreadable,
+              trail[depth + 1] !== node || depth + 2 < trail.count,
+              parents[depth].contains(where: { $0.node === node }) else { return }
+        parents.removeSubrange((depth + 1)...)
+        trail.removeSubrange((depth + 1)...)
+        trail.append(node); showFolder()
+    }
+
+    /// Ticks an item listed at `depth` of the trail. Only the open folder's items can be
+    /// ticked, so that folder is opened again first, and the tick is dropped if the item
+    /// is no longer the one that was clicked.
+    func toggle(_ row: DiskRow, at depth: Int) {
+        guard depth != trail.count - 1 else { return toggle(row) }
+        guard phase == .finished, !trashing, parents.indices.contains(depth), !isProtected(row),
+              let listed = parents[depth].first(where: { $0.id == row.id }) else { return }
+        goUp(to: depth)
+        pendingTick = listed
     }
 
     /// Returns to the folder at `depth` in the trail; zero is the scanned root.
     func goUp(to depth: Int) {
         guard phase == .finished, !trashing, depth >= 0, depth < trail.count - 1 else { return }
+        let known = parents[depth]
+        parents.removeSubrange(depth...)
         trail.removeSubrange((depth + 1)...); showFolder()
+        recalled = known
     }
 
     /// The rows on screen always belong to the folder at the end of the trail: the
     /// previous folder's rows go at once, not when the new listing arrives. A second
     /// click during that moment must not act on a row of the folder just left.
     private func showFolder() {
-        rows = []; selection = []; reload()
+        rows = []; selection = []; recalled = []; pendingTick = nil; reload()
     }
 
     func reload() {
@@ -194,6 +231,8 @@ struct DiskTarget: Identifiable, Equatable {
                 MainActor.assumeIsolated {
                     guard let self, self.listGeneration == generation, self.trail.last === node else { return }
                     self.loading = false
+                    let ticked = self.pendingTick
+                    self.recalled = []; self.pendingTick = nil
                     switch outcome {
                     case .success(let items):
                         let selected = Dictionary(self.selectedRows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -201,6 +240,10 @@ struct DiskTarget: Identifiable, Equatable {
                         self.selection = Set(self.rows.compactMap { row in
                             selected[row.id]?.matches(row) == true ? row.id : nil
                         })
+                        // A folder's own change time moves when something in it goes to the
+                        // Trash; being the folder that was measured is what counts for it.
+                        if let ticked, let row = self.rows.first(where: { $0.id == ticked.id }),
+                           row.matches(ticked) || (row.node != nil && row.node === ticked.node) { self.toggle(row) }
                     case .failure(let error):
                         self.rows = []; self.selection = []
                         self.problem = UserMessage("Klasör okunamadı: %@", detail: error.localizedDescription)
@@ -291,6 +334,7 @@ struct DiskTarget: Identifiable, Equatable {
         }
         let gone = Set(moved.map(\.id))
         rows.removeAll { gone.contains($0.id) }
+        parents = parents.map(DiskListing.refreshed)
         selection.subtract(gone)
         if let (row, error) = failed.first {
             let rest = failed.count > 1 ? " (+\(failed.count - 1))" : ""

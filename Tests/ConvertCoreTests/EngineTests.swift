@@ -767,21 +767,61 @@ final class EngineTests: XCTestCase {
         guard getuid() != 0 else { throw XCTSkip("Root may write anywhere") }
         let source = try fixture.write("korumalı/foto.heic")
         let folder = source.deletingLastPathComponent()
-        // A folder that may not be changed refuses a new name with EPERM, the code a privacy refusal has.
-        XCTAssertEqual(chflags(folder.path, UInt32(UF_IMMUTABLE)), 0)
-        defer { _ = chflags(folder.path, 0) }
-        let result = try await run([source], "png")
+        // A result that may not be moved refuses its new name with EPERM, the code a privacy refusal has,
+        // while nothing about the folder itself explains it.
+        let stuck = OSAllocatedUnfairLock(initialState: [URL]())
+        defer {
+            for url in stuck.withLock({ $0 }) {
+                _ = chflags(url.path, 0)
+                try? fm.removeItem(at: url.deletingLastPathComponent())
+            }
+        }
+        let refusing = Fake { request, context in
+            let files = try await Fake.write(request, context)
+            stuck.withLock { $0 += files }
+            XCTAssertEqual(chflags(files[0].path, UInt32(UF_IMMUTABLE)), 0)
+            return files
+        }
+        let result = try await run([source], "png", converters: [refusing])
         XCTAssertEqual(result.outcomes, [.failed(ConversionFailure("BStoeq’in bu klasöre yazma izni yok. Ayarlar → İzinler bölümünden izin verebilirsin."))])
         XCTAssertTrue(result.notices.isEmpty)
         XCTAssertTrue(fixture.names(in: fixture.fallback).isEmpty, "A refusal the user can lift is not worked around")
         XCTAssertTrue(ConversionEngine.liveWorkFolders().isEmpty)
         XCTAssertEqual(starts(), [0], "Only the write itself can tell: the conversion ran")
-
-        // A results folder that may not be made there is refused the same way, before any work.
-        let subfolder = try await run([source], "png", options: ConversionOptions(location: .subfolder("Dönüştürülenler")))
-        XCTAssertEqual(subfolder.outcomes, result.outcomes)
-        XCTAssertEqual(starts(), [0], "Nothing was converted for it")
         XCTAssertEqual(fixture.names(in: folder), ["foto.heic"])
+    }
+
+    /// No permission opens a folder locked in Finder: it is one more folder that cannot be written.
+    func testALockedFolderEndsInTheFallbackFolder() async throws {
+        guard getuid() != 0 else { throw XCTSkip("Root may write anywhere") }
+        let source = try fixture.write("finderda kilitli/foto.heic")
+        let folder = source.deletingLastPathComponent()
+        defer { _ = chflags(folder.path, 0) }
+        XCTAssertEqual(chflags(folder.path, UInt32(UF_IMMUTABLE)), 0)
+        let locations: [OutputLocation] = [.besideSource, .subfolder("Dönüştürülenler"), .folder(folder.path), .folder(folder.appendingPathComponent("yeni/daha yeni").path)]
+        for (number, location) in locations.enumerated() {
+            let result = try await run([source], "png", options: ConversionOptions(location: location))
+            XCTAssertEqual(paths(result), [fixture.fallback.appendingPathComponent(number == 0 ? "foto.png" : "foto \(number + 1).png").path], "\(location)")
+            XCTAssertEqual(result.notices, [fallbackNotice], "\(location)")
+        }
+
+        // Locked only while the conversion runs: the finished work still arrives.
+        XCTAssertEqual(chflags(folder.path, 0), 0)
+        let locking = Fake { request, context in
+            let files = try await Fake.write(request, context)
+            XCTAssertEqual(chflags(folder.path, UInt32(UF_IMMUTABLE)), 0)
+            return files
+        }
+        let late = try await run([source], "jpg", converters: [locking])
+        XCTAssertEqual(paths(late), [fixture.fallback.appendingPathComponent("foto.jpg").path])
+        XCTAssertEqual(late.notices, [fallbackNotice])
+        XCTAssertEqual(fixture.names(in: folder), ["foto.heic"])
+
+        // A folder that only refuses to lose files takes a result as any other does.
+        XCTAssertEqual(chflags(folder.path, UInt32(UF_APPEND)), 0)
+        let appended = try await run([source], "png")
+        XCTAssertEqual(paths(appended), [folder.appendingPathComponent("foto.png").path])
+        XCTAssertTrue(appended.notices.isEmpty)
     }
 
     func testRefusalsAreToldApartByTheirCause() {
@@ -792,6 +832,11 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(ConversionEngine.refusal(posix(EROFS)), .readOnly)
         XCTAssertEqual(ConversionEngine.refusal(posix(EACCES)), .readOnly)
         XCTAssertEqual(ConversionEngine.refusal(posix(EPERM)), .privacy)
+        for flag in [UF_IMMUTABLE, SF_IMMUTABLE, UF_APPEND, SF_APPEND] {
+            XCTAssertEqual(ConversionEngine.refusal(posix(EPERM), flags: UInt32(flag) | UInt32(UF_HIDDEN)), .readOnly, "The folder itself is locked")
+        }
+        XCTAssertEqual(ConversionEngine.refusal(posix(EPERM), flags: UInt32(UF_HIDDEN)), .privacy)
+        XCTAssertEqual(ConversionEngine.refusal(posix(ENOSPC), flags: UInt32(UF_IMMUTABLE)), .other)
         for code in [ENOSPC, ENOENT, EEXIST, ENAMETOOLONG, EXDEV] { XCTAssertEqual(ConversionEngine.refusal(posix(code)), .other, "\(code)") }
         XCTAssertEqual(ConversionEngine.refusal(cocoa(NSFileWriteVolumeReadOnlyError)), .readOnly)
         XCTAssertEqual(ConversionEngine.refusal(cocoa(NSFileWriteVolumeReadOnlyError, under: posix(EROFS))), .readOnly)

@@ -23,6 +23,9 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     @Published var language: AppLanguage
     @Published var folder: URL
     @Published var archive: URL?
+    /// The open archive was unpacked from another one into `session`. `folder` still names the
+    /// outer archive's folder then: `session` is deleted on quit, so nothing may be saved there.
+    @Published private(set) var nested = false
     @Published var listing = ArchiveListing()
     @Published var archiveFolder = ""
     @Published var files: [FileRow] = []
@@ -47,7 +50,9 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     }
     @Published var createFiles: [URL] = []
     @Published var createOptions = ArchiveOptions()
-    @Published var createDestination = ""
+    @Published var createDestination = "" { didSet { createError = nil } }
+    /// Shown inside the sheet, which covers the window that carries the general alert.
+    @Published var createError: ArchiveNotice?
     @Published var createPassword = ""
     @Published var confirmPassword = ""
     @Published var extractParent = ""
@@ -67,19 +72,18 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     private var history: [URL] = []
     private let defaults: UserDefaults
     let changeAppLanguage: (AppLanguage) -> Void
+    var noteRecentDocument: (URL) -> Void = { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
     private let preview = PreviewController()
     let session = FileManager.default.temporaryDirectory.appendingPathComponent("BStoeq-Archive-" + UUID().uuidString)
     var L: (String) -> String { Localizer(language: language).text }
-    var toolURL: URL {
-        Bundle.main.resourceURL!.appendingPathComponent("Tools/7zz")
-    }
+    let toolURL: URL
     var rarURL: URL? {
         guard !rarPath.isEmpty, FileManager.default.isExecutableFile(atPath: rarPath) else { return nil }
         return URL(fileURLWithPath: rarPath)
     }
     var service: ArchiveService { ArchiveService(tool: toolURL, rarTool: rarURL) }
     var isArchive: Bool { archive != nil }
-    var canEdit: Bool { isArchive && ["zip", "7z", "tar"].contains(listing.format.lowercased()) && !listing.isMultiVolume && !listing.encrypted && listing.metadata["Container"] == nil && archive?.pathExtension != "001" }
+    var canEdit: Bool { isArchive && !nested && ["zip", "7z", "tar"].contains(listing.format.lowercased()) && !listing.isMultiVolume && !listing.encrypted && listing.metadata["Container"] == nil && archive?.pathExtension != "001" }
     var selectedRows: [FileRow] {
         guard !selection.isEmpty else { return [] }
         return rows.filter { selection.contains($0.id) }
@@ -91,7 +95,7 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
                 FileRow(id: $0.path, name: search.isEmpty ? $0.name : $0.path, size: $0.size, packed: $0.packedSize,
                         directory: $0.isDirectory, modified: $0.modified, crc: $0.crc, encrypted: $0.encrypted, url: nil)
             }
-        } else { values = files.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) } }
+        } else { values = files.filter { search.isEmpty || $0.name.matchesSearch(search) } }
         return values.sorted { a, b in
             if a.directory != b.directory { return a.directory }
             let result: Bool
@@ -105,8 +109,10 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         }
     }
     init(language: AppLanguage, initialFolder: URL, defaults: UserDefaults = .standard,
+         toolURL: URL = Bundle.main.resourceURL!.appendingPathComponent("Tools/7zz"),
          changeAppLanguage: @escaping (AppLanguage) -> Void) {
         self.defaults = defaults
+        self.toolURL = toolURL
         self.language = language
         self.changeAppLanguage = changeAppLanguage
         folder = initialFolder
@@ -131,19 +137,30 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         }
         defaults.set(true, forKey: imported)
     }
+    /// Follows links: the resource values of a linked folder describe the link, not a folder.
+    static func isDirectory(_ url: URL) -> Bool {
+        (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+    private func isInSession(_ url: URL) -> Bool {
+        url.resolvingSymlinksInPath().standardizedFileURL.pathComponents.starts(with: session.resolvingSymlinksInPath().standardizedFileURL.pathComponents)
+    }
     func loadFolder(_ url: URL, record: Bool = true) {
         guard !busy else { return }
         do {
-            let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
-            let urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys), options: showHidden ? [] : [.skipsHiddenFiles])
+            let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
+            // A link itself cannot be listed. The rows keep the link's path, so "up" returns to its parent.
+            let linked = (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
+            let urls = try FileManager.default.contentsOfDirectory(at: linked ? url.resolvingSymlinksInPath() : url, includingPropertiesForKeys: Array(keys), options: showHidden ? [] : [.skipsHiddenFiles])
             let formatter = DateFormatter(); formatter.dateFormat = "yyyy-MM-dd HH:mm"
-            let values = try urls.map { url -> FileRow in
-                let v = try url.resourceValues(forKeys: keys)
+            let values = try urls.map { item -> FileRow in
+                let v = try item.resourceValues(forKeys: keys)
+                let directory = v.isDirectory == true || (v.isSymbolicLink == true && Self.isDirectory(item))
+                let url = linked ? url.appendingPathComponent(item.lastPathComponent, isDirectory: v.isDirectory == true) : item
                 return FileRow(id: url.path, name: url.lastPathComponent, size: Int64(v.fileSize ?? 0), packed: 0,
-                    directory: v.isDirectory == true, modified: v.contentModificationDate.map(formatter.string) ?? "", crc: "", encrypted: false, url: url)
+                    directory: directory, modified: v.contentModificationDate.map(formatter.string) ?? "", crc: "", encrypted: false, url: url)
             }
             if record && folder != url { history.append(folder) }
-            folder = url; archive = nil; listing = ArchiveListing(); archiveFolder = ""; password = ""
+            folder = url; archive = nil; nested = false; listing = ArchiveListing(); archiveFolder = ""; password = ""
             files = values; selection = []; search = ""; message = nil
         } catch { self.error = ArchiveNotice(error.localizedDescription) }
     }
@@ -155,17 +172,21 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     }
     func open(_ url: URL, password supplied: String = "", afterOpen: (() -> Void)? = nil) {
         guard !busy else { return }
-        if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { loadFolder(url); return }
+        if Self.isDirectory(url) { loadFolder(url); return }
         passwordContext = url.lastPathComponent
         let service = self.service
         perform("Opening archive") { token, _ in
             let result = try await service.list(url, password: supplied, control: token)
-            self.archive = url; self.folder = url.deletingLastPathComponent(); self.archiveFolder = ""
+            let nested = self.isInSession(url)
+            self.nested = nested; self.archive = url; self.archiveFolder = ""
             self.listing = result; self.password = supplied; self.selection = []; self.search = ""
-            let canonicalPath = url.resolvingSymlinksInPath().standardizedFileURL.path
-            self.recent.removeAll { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path == canonicalPath }
-            self.recent.insert(url.path, at: 0); self.recent = Array(self.recent.prefix(12))
-            NSDocumentController.shared.noteNewRecentDocumentURL(url)
+            if !nested {
+                self.folder = url.deletingLastPathComponent()
+                let canonicalPath = url.resolvingSymlinksInPath().standardizedFileURL.path
+                self.recent.removeAll { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path == canonicalPath }
+                self.recent.insert(url.path, at: 0); self.recent = Array(self.recent.prefix(12))
+                self.noteRecentDocument(url)
+            }
             if let afterOpen { self.busy = false; afterOpen() }
         } retry: { [weak self] in guard let self else { return }; self.open(url, password: self.passwordInput, afterOpen: afterOpen) }
     }
@@ -194,6 +215,7 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     }
     func refresh() { if let archive { open(archive, password: password) } else { loadFolder(folder, record: false) } }
     func addFavorite() {
+        guard !nested else { return }
         let path = (archive ?? folder).path
         if favorites.contains(path) { favorites.removeAll { $0 == path } } else { favorites.append(path) }
     }
@@ -210,8 +232,23 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         createFiles = files; createPassword = ""; confirmPassword = ""
         let name = files.count == 1 ? files[0].lastPathComponent : L("Archive")
         let parent = inputs == nil ? folder : files[0].deletingLastPathComponent()
-        createDestination = parent.appendingPathComponent(name + "." + createOptions.format.rawValue).path
+        createDestination = Self.freeDestination(parent.appendingPathComponent(name).path, options: createOptions)
         sheet = .create
+    }
+    /// The number goes before the whole extension: "report.tar 2.gz" would no longer be a TAR.GZ.
+    static func freeDestination(_ base: String, options: ArchiveOptions) -> String {
+        var path = base + "." + options.format.rawValue, number = 2
+        while (try? ArchiveService.isTaken(URL(fileURLWithPath: path), options: options)) == true {
+            path = base + " \(number)." + options.format.rawValue; number += 1
+        }
+        return path
+    }
+    func createFormatChanged(from old: ArchiveFormat) {
+        if !createOptions.format.supportsPassword { createPassword = ""; confirmPassword = "" }
+        if !createOptions.format.supportsVolumes { createOptions.volumeMB = 0 }
+        if createDestination.lowercased().hasSuffix("." + old.rawValue) {
+            createDestination = Self.freeDestination(String(createDestination.dropLast(old.rawValue.count + 1)), options: createOptions)
+        }
     }
     func chooseCreateDestination() {
         let panel = NSSavePanel(); panel.title = L("Save archive")
@@ -223,13 +260,17 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     func create() {
         guard !createDestination.isEmpty else { return }
         guard createPassword == confirmPassword else { error = "Passwords do not match"; return }
-        let files = createFiles, options = createOptions, pass = createPassword, destination = URL(fileURLWithPath: createDestination), service = self.service
+        let files = createFiles, options = createOptions, pass = createPassword, service = self.service
+        let destination = ArchiveService.destination(URL(fileURLWithPath: createDestination), format: options.format)
+        guard (try? ArchiveService.isTaken(destination, options: options)) != true else { createError = "DESTINATION_EXISTS"; return }
         sheet = nil; createPassword = ""; confirmPassword = ""
         perform("Creating archive") { token, log in
             let result = try await service.create(files: files, at: destination, options: options, password: pass, control: token, output: log)
-            self.message = ArchiveNotice("Archive created", detail: result.first?.lastPathComponent)
+            let notice = ArchiveNotice("Archive created", detail: result.first?.lastPathComponent)
+            guard let first = result.first else { self.message = notice; return }
+            // Opening clears the message, so it is set once the new archive is shown.
             self.busy = false
-            if let first = result.first { self.open(first, password: pass) }
+            self.open(first, password: pass, afterOpen: { self.message = notice })
         }
     }
     func prepareExtract() {
@@ -304,11 +345,15 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
             sheet = nil; edit(.rename(row.id, path))
         }
     }
+    /// Whether adding these files touches existing root entries. TARs made from "." store them as "./name".
+    func hasEntries(matching inputs: [URL]) -> Bool {
+        let names = Set(inputs.map(\.lastPathComponent))
+        return listing.entries.contains { entry in entry.path.split(separator: "/").first { $0 != "." }.map { names.contains(String($0)) } ?? false }
+    }
     func edit(_ operation: ArchiveService.Edit) {
         guard !busy, canEdit, let archive else { return }
         if case .add(let inputs) = operation {
-            let names = Set(inputs.map(\.lastPathComponent))
-            if listing.entries.contains(where: { names.contains(String($0.path.split(separator: "/").first ?? "")) }) {
+            if hasEntries(matching: inputs) {
                 let alert = NSAlert(); alert.messageText = L("Replace matching archive entries?")
                 alert.informativeText = L("Existing entries may be replaced. The original archive will be kept as a .backup file.")
                 alert.addButton(withTitle: L("Continue")); alert.addButton(withTitle: L("Cancel"))
@@ -328,16 +373,17 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         perform("Preparing conversion") { token, log in
             let out = try await service.extract(archive, to: session, password: pass, control: token, output: log)
             self.createFiles = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)
-            self.createDestination = self.folder.appendingPathComponent(archive.deletingPathExtension().lastPathComponent + "-converted." + self.createOptions.format.rawValue).path
+            self.createDestination = Self.freeDestination(self.folder.appendingPathComponent(archive.deletingPathExtension().lastPathComponent + "-converted").path, options: self.createOptions)
             self.createPassword = ""; self.confirmPassword = ""; self.sheet = .create
         } retry: { [weak self] in self?.password = self?.passwordInput ?? ""; self?.convert() }
     }
-    func repair() {
-        guard let archive else { return }
+    /// A damaged archive often cannot be opened, so the file list passes it here directly.
+    func repair(_ url: URL? = nil) {
+        guard !busy, let archive = url ?? archive else { return }
         guard rarURL != nil else { sheet = .settings; return }
-        let service = self.service
+        let service = self.service, parent = url?.deletingLastPathComponent() ?? folder
         perform("Repairing RAR archive") { token, log in
-            let out = try await service.repairRAR(archive, control: token, output: log)
+            let out = try await service.repairRAR(archive, to: parent, control: token, output: log)
             self.message = "Repair completed"; NSWorkspace.shared.activateFileViewerSelecting([out])
         }
     }
@@ -366,9 +412,9 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     }
     func hashSelection() {
         let urls = selectedRows.compactMap(\.url); guard !urls.isEmpty else { return }
-        let tool = toolURL
+        let service = self.service
         perform("Calculating SHA-256") { token, log in
-            self.report = try await ProcessRunner.run(tool: tool, arguments: ["h", "-scrcSHA256", "--"] + urls.map(\.path), control: token, output: log)
+            self.report = try await service.hash(urls, control: token, output: log)
             self.sheet = .report
         }
     }
@@ -399,7 +445,10 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
                 if retry != nil { sheet = .password } else { error = "Password is missing or incorrect" }
             }
             catch ArchiveError.cancelled { message = "Operation cancelled" }
-            catch ArchiveError.unsafePath(let path) { error = ArchiveNotice("This archive contains a path outside its destination folder:", detail: path) }
+            catch ArchiveError.unsafePath(let path) {
+                error = ArchiveNotice(["Creating archive", "Updating archive"].contains(operation) ? "This name cannot be used in an archive:"
+                    : "This archive contains a path outside its destination folder:", detail: path)
+            }
             catch ArchiveError.linksUnsupported(let path) { error = ArchiveNotice("This version cannot extract links inside an archive:", detail: path) }
             catch {
                 let text = error.localizedDescription

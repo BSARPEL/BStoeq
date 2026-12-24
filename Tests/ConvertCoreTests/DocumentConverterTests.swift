@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import Network
 import PDFKit
 import UniformTypeIdentifiers
 import XCTest
@@ -42,6 +43,10 @@ final class DocumentConverterTests: XCTestCase {
                        "Görseller aktarılmaz.", "Markdown pictures keep only their alt text")
         for source in ["rtf", "rtfd", "html", "txt"] {
             XCTAssertNil(converter.note(for: try fixture.target("pdf"), source: try XCTUnwrap(FormatRegistry.format(id: source))))
+        }
+        let package = try XCTUnwrap(FormatRegistry.format(id: "rtfd"))
+        for id in ["docx", "rtf", "odt", "html", "txt"] {
+            XCTAssertEqual(converter.note(for: try fixture.target(id), source: package), "Görseller aktarılmaz.", "Only a PDF takes the pictures of an RTFD")
         }
         XCTAssertNil(converter.note(for: try fixture.target("png"), source: try XCTUnwrap(FormatRegistry.format(id: "docx"))), "No caveat for a pair that is not offered")
     }
@@ -150,7 +155,160 @@ final class DocumentConverterTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: outputs[0], encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), Self.sample)
     }
 
+    /// The importer loads an archive like a web page: a resource the archive does not hold used to be
+    /// requested from its server, which tells that server who converts the page and when.
+    func testAWebArchiveIsReadWithoutTheNetwork() async throws {
+        let listener = try NWListener(using: .tcp, on: .any)
+        let connections = Counter(), ready = expectation(description: "listening")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.newConnectionHandler = { connections.increment(); $0.cancel() }
+        listener.start(queue: DispatchQueue(label: "document-tests.listener"))
+        defer { listener.cancel() }
+        await fulfillment(of: [ready], timeout: 10)
+        let server = "http://127.0.0.1:\(try XCTUnwrap(listener.port).rawValue)"
+        let page = """
+        <html><head><link rel="stylesheet" href="\(server)/stil.css"></head><body><p>\(Self.sample)</p>
+        <img src="\(server)/izleyici.png"><img src="\(server)/kayitli.png"><iframe src="\(server)/cerceve"></iframe></body></html>
+        """
+        let archive: [String: Any] = ["WebMainResource": ["WebResourceData": Data(page.utf8), "WebResourceMIMEType": "text/html", "WebResourceTextEncodingName": "UTF-8",
+                                                          "WebResourceURL": "\(server)/sayfa.html", "WebResourceFrameName": ""],
+                                      "WebSubresources": [["WebResourceData": try png(width: 40, height: 30), "WebResourceMIMEType": "image/png",
+                                                           "WebResourceURL": "\(server)/kayitli.png"]]]
+        let source = try fixture.write("sayfa.webarchive", try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0))
+        for target in ["pdf", "txt"] {
+            let output = try await converter.convert(try fixture.request([source], target: target), context: fixture.context())[0]
+            XCTAssertTrue(try readBack(output, as: target).contains(Self.sample), target)
+            if target == "pdf" {
+                XCTAssertTrue(String(decoding: try Data(contentsOf: output), as: Unicode.ASCII.self).contains("/Subtype /Image"), "The picture stored in the archive is there")
+            }
+        }
+        XCTAssertEqual(connections.value, 0, "Nothing is asked of the server")
+    }
+
+    func testADarkPageStaysDark() async throws {
+        let source = try fixture.write("koyu.html", Data("<html><body style=\"background:#111;color:#eee\"><h1>\(Self.sample)</h1></body></html>".utf8))
+        let output = try await converter.convert(try fixture.request([source], target: "pdf"), context: fixture.context())[0]
+        let page = try XCTUnwrap(PDFDocument(url: output)?.page(at: 0))
+        let levels = try greys(of: page)
+        XCTAssertLessThan(try XCTUnwrap(levels.first), 40, "The corner of the paper is dark")
+        XCTAssertLessThan(try XCTUnwrap(levels.last), 40)
+        XCTAssertGreaterThan(try XCTUnwrap(levels.max()), 180, "The text is light")
+        let rtf = try await converter.convert(try fixture.request([source], target: "rtf"), context: fixture.context())[0]
+        var attributes: NSDictionary?
+        _ = try NSAttributedString(url: rtf, options: [:], documentAttributes: &attributes)
+        let color = try XCTUnwrap(attributes?[NSAttributedString.DocumentAttributeKey.backgroundColor.rawValue] as? NSColor)
+        XCTAssertLessThan(try XCTUnwrap(color.usingColorSpace(.sRGB)).redComponent, 0.2, "RTF carries the page colour")
+
+        let plain = try fixture.write("açık.html", Data("<html><body><p>\(Self.sample)</p></body></html>".utf8))
+        let light = try await converter.convert(try fixture.request([plain], target: "pdf"), context: fixture.context())[0]
+        XCTAssertEqual(try greys(of: try XCTUnwrap(PDFDocument(url: light)?.page(at: 0))).first, 255, "Other pages stay paper white")
+    }
+
+    // MARK: Pictures left out
+
+    /// Through the engine with the Trash switched on: a result without the pictures is not the whole
+    /// document, so the original stays and the result says why.
+    func testADocumentWhosePicturesAreLeftOutIsNotTrashed() async throws {
+        let picture = try png(width: 40, height: 30)
+        func attached(_ name: String) throws -> URL {
+            let wrapper = FileWrapper(regularFileWithContents: picture)
+            wrapper.preferredFilename = "resim.png"
+            let text = NSMutableAttributedString(string: "Resimli\n")
+            text.append(NSAttributedString(attachment: NSTextAttachment(fileWrapper: wrapper)))
+            let url = fixture.url(name)
+            try text.fileWrapper(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
+                .write(to: url, options: [], originalContentsURL: nil)
+            return url
+        }
+        try fixture.write("nokta.png", picture)
+        let hex = picture.map { String(format: "%02x", $0) }.joined()
+        let rich = try writeRich("sade.docx", .officeOpenXML), open = try writeRich("sade.odt", .openDocument)
+        let page = Data("<html><body><p>Resimli</p><img src=\"nokta.png\"></body></html>".utf8)
+        // Each source and a target; whether the result lacks pictures the source has.
+        let cases: [(URL, String, Bool)] = [
+            (try attached("a.rtfd"), "docx", true), (try attached("b.rtfd"), "txt", true), (try attached("c.rtfd"), "pdf", false),
+            (try writeRich("sade.rtfd", .rtfd), "docx", false),
+            (try fixture.write("a.html", page), "docx", true), (try fixture.write("b.html", page), "pdf", false),
+            (try packed(rich, adding: "word/media/image1.png", as: "resimli.docx"), "odt", true),
+            (try packed(rich, adding: "word/media/image1.png", as: "resimli2.docx"), "pdf", true),
+            (try packed(open, adding: "Pictures/1.png", as: "resimli.odt"), "docx", true),
+            (rich, "odt", false), (open, "docx", false),
+            (try writeRich("eski.doc", .docFormat), "docx", true),
+            (try fixture.write("resimli.rtf", Data("{\\rtf1\\ansi Resimli {\\pict\\pngblip\\picw40\\pich30 \(hex)}}".utf8)), "docx", true),
+            (try writeRich("sade.rtf", .rtf), "docx", false),
+            (try fixture.write("a.md", Data("Resimli ![logo](nokta.png)\n".utf8)), "docx", true),
+            (try fixture.write("b.md", Data("Resimli\n\n<p><img src=\"nokta.png\"></p>\n".utf8)), "docx", true),
+            (try fixture.write("c.md", Data("Resimsiz [bağ](https://example.com)\n".utf8)), "docx", false)
+        ]
+        var options = ConversionOptions(); options.trashOriginals = true
+        for (source, target, loses) in cases {
+            let name = "\(source.lastPathComponent) → \(target)"
+            let result = await fixture.engine([converter]).run(try fixture.job([source], target: target, options: options), moveToTrash: fixture.moveToTrash)
+            XCTAssertEqual(result.converted, 1, "\(name): \(result.outcomes)")
+            XCTAssertEqual(result.notices, loses ? ["Görseller aktarılmaz."] : [], name)
+            let inFamily = ConversionEngine.trashesOriginal(try fixture.target(target), source: try XCTUnwrap(FormatRegistry.format(of: source)), options: options)
+            XCTAssertEqual(fixture.trashed.contains(source), inFamily && !loses, name)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: source.path), !inFamily || loses, name)
+        }
+        XCTAssertTrue(fixture.trashed.contains(rich), "A document that arrives whole still goes to the Trash")
+    }
+
+    /// A copy of a Word or OpenDocument file with one more member in its package.
+    private func packed(_ document: URL, adding member: String, as name: String) throws -> URL {
+        let url = fixture.url(name), folder = try fixture.folder("paket-\(name)")
+        try FileManager.default.copyItem(at: document, to: url)
+        let file = folder.appendingPathComponent(member)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try png(width: 40, height: 30).write(to: file)
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = folder
+        zip.arguments = ["-q", "-X", url.path, member]
+        try zip.run(); zip.waitUntilExit()
+        XCTAssertEqual(zip.terminationStatus, 0, name)
+        return url
+    }
+
     // MARK: Markdown
+
+    func testALineBreakBesideAnotherTagStillPartsTheWords() {
+        for (markdown, text) in [("bir<br><br>iki", "bir\u{2028}\u{2028}iki"), ("<b>bir</b><br>iki", "bir\u{2028}iki"),
+                                 ("bir<!-- <br> --><br/>iki", "bir\u{2028}iki"), ("bir<BR class=\"x\">iki", "bir\u{2028}iki")] {
+            let read = MarkdownRenderer.render(markdown).string.trimmingCharacters(in: .newlines)
+            XCTAssertEqual(read.replacingOccurrences(of: "\n", with: "\u{2028}"), text, markdown)
+        }
+    }
+
+    func testHTMLInMarkdownShowsItsTextAndNeitherTagsNorComments() async throws {
+        let markdown = """
+        <p align="center" title="a > b"><b>Proje &copy; &lt;Bir&gt;</b><br/>
+        ikinci
+        satır</p>
+        <!-- gizli
+        yorum -->
+
+        Satır<br>sonu <kbd>X</kbd> <!-- gizli --> biter
+
+        <!-- gizli -->
+
+        <style>.gizli { color: red }</style>
+
+        ![](p.png)
+
+        - madde
+
+          <div>madde içi</div>
+        """
+        let rendered = MarkdownRenderer.read(markdown)
+        XCTAssertEqual(rendered.text.string, "Proje © <Bir>\u{2028}ikinci satır\n\nSatır\u{2028}sonu X  biter\n\n\t•\tmadde\nmadde içi\n")
+        XCTAssertTrue(rendered.hadPictures)
+        XCTAssertFalse(MarkdownRenderer.read("[bağ](https://example.com) <b>kalın</b>").hadPictures)
+        let source = try fixture.write("oku.md", Data(markdown.utf8))
+        let text = try String(contentsOf: try await converter.convert(try fixture.request([source], target: "txt"), context: fixture.context())[0], encoding: .utf8)
+        for hidden in ["gizli", "<p", "<br", "<kbd", "\u{FFFC}"] { XCTAssertFalse(text.contains(hidden), "\(hidden.debugDescription) in \(text)") }
+        let comment = try fixture.write("yorum.md", Data("<!-- yalnız yorum -->\n".utf8))
+        await assertFailure(try fixture.request([comment], target: "pdf"), "Belge boş.")
+    }
 
     func testMarkdownKeepsHeadingSizesListsCodeAndTables() async throws {
         let markdown = """
@@ -402,6 +560,18 @@ final class DocumentConverterTests: XCTestCase {
         CGImageDestinationAddImage(destination, image, nil)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         return data as Data
+    }
+
+    /// The page at 72 dpi in grey, the top left pixel first.
+    private func greys(of page: PDFPage) throws -> [UInt8] {
+        let bounds = page.bounds(for: .mediaBox), width = Int(bounds.width), height = Int(bounds.height)
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        page.draw(with: .mediaBox, to: context)
+        let pixels = try XCTUnwrap(context.data).bindMemory(to: UInt8.self, capacity: width * height)
+        return Array(UnsafeBufferPointer(start: pixels, count: width * height))
     }
 
     /// Whether a page, drawn at 72 dpi, shows clearly red and clearly blue pixels.

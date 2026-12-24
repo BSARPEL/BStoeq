@@ -16,6 +16,7 @@ final class MediaConverterTests: XCTestCase {
     private let silent = "Bu videoda ses yok."
     private let ringtoneNote = "Zil sesi ilk 30 saniyeden oluşturuldu."
     private let budgetNote = "Dosya boyutunu sınırlamak için GIF kısaltıldı."
+    private let unheardNote = "Videonun sesi, kodeği okunamadığı için sonuca aktarılamadı."
     private let hdrNote = "HDR görüntüyü korumak için video HEVC olarak kodlandı."
 
     override func setUpWithError() throws { fixture = try ConversionFixture(area: "media") }
@@ -126,9 +127,9 @@ final class MediaConverterTests: XCTestCase {
     private let all: Set<String> = ["libx264", "libx265", "aac", "libvpx-vp9", "libopus", "libmp3lame", "gif"]
 
     private func command(_ product: MediaConverter.Product, _ input: String, _ output: String, source: FFmpegArguments.Source? = nil,
-                         encoders: Set<String>? = nil) -> FFmpegArguments.Command? {
+                         encoders: Set<String>? = nil, keepMetadata: Bool = true) -> FFmpegArguments.Command? {
         FFmpegArguments.command(product, input: URL(fileURLWithPath: input), output: URL(fileURLWithPath: output), source: source ?? sdr,
-                                encoders: encoders ?? all)
+                                encoders: encoders ?? all, keepMetadata: keepMetadata)
     }
 
     func testAudioArgumentsAreBuiltLiterally() {
@@ -144,6 +145,51 @@ final class MediaConverterTests: XCTestCase {
                        head + ["-i", "file:/in/a.webm", "-map", "0:a:0", "-c:a", "flac", "-f", "flac", "file:/w/a.flac"])
         XCTAssertEqual(command(.audio(.aiff), "/in/a.mkv", "/w/a.aiff")?.arguments,
                        head + ["-i", "file:/in/a.mkv", "-map", "0:a:0", "-c:a", "pcm_s16be", "-f", "aiff", "file:/w/a.aiff"])
+        XCTAssertEqual(command(.audio(.opus(kbps: 192)), "/in/a.wav", "/w/a.opus")?.arguments,
+                       head + ["-i", "file:/in/a.wav", "-map", "0:a:0", "-c:a", "libopus", "-af", "aformat=channel_layouts=7.1|5.1|stereo|mono",
+                               "-b:a", "192k", "-f", "opus", "file:/w/a.opus"])
+    }
+
+    func testTheOpusBitrateStaysWithinWhatEachChannelMayHave() {
+        func rate(_ channels: Int?) -> String? {
+            let source = FFmpegArguments.Source(hasAudio: true, channels: channels)
+            guard let arguments = command(.audio(.opus(kbps: 320)), "/in/a.wav", "/w/a.opus", source: source)?.arguments,
+                  let index = arguments.firstIndex(of: "-b:a") else { return nil }
+            return arguments[index + 1]
+        }
+        XCTAssertEqual(rate(1), "256k"); XCTAssertEqual(rate(2), "320k"); XCTAssertEqual(rate(6), "320k"); XCTAssertEqual(rate(nil), "320k")
+    }
+
+    func testDeepLosslessSoundIsWrittenWith24Bits() {
+        let deep = FFmpegArguments.Source(hasAudio: true, hasDeepSound: true)
+        XCTAssertEqual(command(.audio(.wav), "/in/a.mkv", "/w/a.wav", source: deep)?.arguments,
+                       head + ["-i", "file:/in/a.mkv", "-map", "0:a:0", "-c:a", "pcm_s24le", "-f", "wav", "file:/w/a.wav"])
+        XCTAssertEqual(command(.audio(.aiff), "/in/a.mkv", "/w/a.aiff", source: deep)?.arguments,
+                       head + ["-i", "file:/in/a.mkv", "-map", "0:a:0", "-c:a", "pcm_s24be", "-f", "aiff", "file:/w/a.aiff"])
+        XCTAssertTrue(command(.audio(.wav), "/in/a.mkv", "/w/a.wav")?.arguments.contains("pcm_s16le") == true)
+    }
+
+    func testAnInterlacedPictureIsDeinterlacedBeforeItIsScaled() {
+        var interlaced = sdr
+        interlaced.interlaced = true
+        func filter(_ product: MediaConverter.Product) -> String? {
+            guard let arguments = command(product, "/in/a.mts", "/w/a", source: interlaced)?.arguments, let index = arguments.firstIndex(of: "-vf") else { return nil }
+            return arguments[index + 1]
+        }
+        for container in ["mp4", "mkv", "webm"] {
+            XCTAssertEqual(filter(.video(container: container, codec: .h264, quality: .balanced, maxHeight: 0, removeAudio: false)),
+                           "bwdif=mode=send_frame:deint=interlaced,scale='2*trunc(iw/2)':'2*trunc(ih/2)'", container)
+        }
+        XCTAssertEqual(filter(.gif(.balanced))?.hasPrefix("bwdif=mode=send_frame:deint=interlaced,fps=12,scale="), true)
+    }
+
+    func testWithoutKeptMetadataFFmpegIsToldToDropIt() {
+        for product in [MediaConverter.Product.audio(.mp3(kbps: 192)), .mute(container: "mkv"),
+                        .video(container: "mkv", codec: .h264, quality: .balanced, maxHeight: 0, removeAudio: false)] {
+            let kept = command(product, "/in/a.mov", "/w/a")?.arguments ?? [], dropped = command(product, "/in/a.mov", "/w/a", keepMetadata: false)?.arguments ?? []
+            XCTAssertFalse(kept.contains("-map_metadata"))
+            XCTAssertEqual(dropped, Array(kept.dropLast(3)) + ["-map_metadata", "-1"] + kept.suffix(3))
+        }
     }
 
     func testVideoArgumentsAreBuiltLiterally() {
@@ -164,7 +210,7 @@ final class MediaConverterTests: XCTestCase {
                        head + ["-i", "file:/in/a.mp4", "-map", "0:v:0", "-map", "0:a:0?",
                                "-vf", "scale='if(gte(iw,ih),-2,min(480,2*trunc(iw/2)))':'if(gte(iw,ih),min(480,2*trunc(ih/2)),-2)'",
                                "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "40", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1",
-                               "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "96k", "-f", "webm", "file:/w/a.webm"])
+                               "-pix_fmt", "yuv420p", "-c:a", "libopus", "-af", "aformat=channel_layouts=7.1|5.1|stereo|mono", "-b:a", "96k", "-f", "webm", "file:/w/a.webm"])
     }
 
     func testAnHDRSourceIsEncodedAsTenBitHEVCWithItsTagsNeverAsEightBitH264() {
@@ -194,7 +240,7 @@ final class MediaConverterTests: XCTestCase {
         let gif = command(.gif(.balanced), "/in/a.mkv", "/w/a.gif")
         XCTAssertEqual(gif?.arguments,
                        head + ["-i", "file:/in/a.mkv", "-map", "0:v:0", "-t", "60", "-vf",
-                               "fps=12,scale='if(gte(iw,ih),min(480,iw),-1)':'if(gte(iw,ih),-1,min(480,ih))':flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+                               "fps=12,scale='trunc(iw*sar)':ih,setsar=1,scale='if(gte(iw,ih),min(480,iw),-1)':'if(gte(iw,ih),-1,min(480,ih))':flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
                                "-loop", "0", "-f", "gif", "file:/w/a.gif"])
         XCTAssertEqual(gif?.limit, 60)
         XCTAssertTrue(command(.gif(.high), "/i.mp4", "/o.gif")?.arguments.contains { $0.hasPrefix("fps=15,") && $0.contains("min(640,iw)") } == true)
@@ -222,6 +268,17 @@ final class MediaConverterTests: XCTestCase {
         XCTAssertNil(FFmpegArguments.progressSeconds("out_time=00:00:02.500000"))
         XCTAssertEqual(FFmpegArguments.complaint("x\nUnknown encoder 'libfoo'\n\n"), "Unknown encoder 'libfoo'")
         XCTAssertEqual(FFmpegArguments.complaint(""), "ffmpeg")
+        let refused = """
+        [libopus @ 0x7cecc34a80] Invalid channel layout 5.1(side) for specified mapping family -1.
+        [aost#0:0/libopus @ 0x7ced0b8000] [enc:libopus @ 0x7ced009570] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.
+        [af#0:0 @ 0x7ced0bc000] Error sending frames to consumers: Invalid argument
+        [af#0:0 @ 0x7ced0bc000] Task finished with error code: -22 (Invalid argument)
+        [af#0:0 @ 0x7ced0bc000] Terminating thread with return code -22 (Invalid argument)
+        [aost#0:0/libopus @ 0x7ced0b8000] [enc:libopus @ 0x7ced009570] Could not open encoder before EOF
+        [out#0/opus @ 0x7ced00c780] Nothing was written into output file, because at least one of its streams received no packets.
+        """
+        XCTAssertEqual(FFmpegArguments.complaint(refused), "[libopus @ 0x7cecc34a80] Invalid channel layout 5.1(side) for specified mapping family -1.")
+        XCTAssertEqual(FFmpegArguments.complaint("Conversion failed!\n"), "Conversion failed!", "better than nothing")
 
         let json = """
         {"streams": [{"codec_type": "video", "width": 1280, "height": 720, "pix_fmt": "yuv420p10le", "color_primaries": "bt2020",
@@ -232,6 +289,20 @@ final class MediaConverterTests: XCTestCase {
         XCTAssertEqual(FFmpegArguments.source(probe: Data(json.utf8)),
                        FFmpegArguments.Source(duration: 12.48, hasVideo: true, hasAudio: true, width: 1280, height: 720, pixelFormat: "yuv420p10le",
                                               primaries: "bt2020", transfer: "arib-std-b67", matrix: "bt2020nc"))
+        let camcorder = """
+        {"streams": [{"codec_type": "video", "codec_name": "h264", "field_order": "tt", "width": 1440, "height": 1080},
+                     {"codec_type": "audio", "codec_name": "flac", "channels": 6, "sample_fmt": "s32", "bits_per_raw_sample": "24"},
+                     {"codec_type": "audio", "codec_name": "aac", "channels": 2, "sample_fmt": "fltp"}]}
+        """
+        XCTAssertEqual(FFmpegArguments.source(probe: Data(camcorder.utf8)),
+                       FFmpegArguments.Source(hasVideo: true, hasAudio: true, width: 1440, height: 1080, interlaced: true, channels: 6, hasDeepSound: true),
+                       "the first sound track counts")
+        func isDeep(_ stream: String) -> Bool? {
+            FFmpegArguments.source(probe: Data(#"{"streams": [{"codec_type": "audio", \#(stream)}]}"#.utf8))?.hasDeepSound
+        }
+        XCTAssertEqual(isDeep(#""codec_name": "pcm_s32le", "sample_fmt": "s32""#), true)
+        XCTAssertEqual(isDeep(#""codec_name": "alac", "sample_fmt": "s16p", "bits_per_raw_sample": "16""#), false)
+        XCTAssertEqual(isDeep(#""codec_name": "aac", "sample_fmt": "fltp""#), false, "a lossy decoder's floats are not depth")
         let cover = #"{"streams": [{"codec_type": "audio"}, {"codec_type": "video", "disposition": {"attached_pic": 1}}], "format": {"duration": "3.0"}}"#
         XCTAssertEqual(FFmpegArguments.source(probe: Data(cover.utf8))?.hasVideo, false, "cover art is no picture")
         XCTAssertNil(FFmpegArguments.source(probe: Data("not json".utf8)))
@@ -245,8 +316,13 @@ final class MediaConverterTests: XCTestCase {
         """
         let parsed = FFmpegArguments.source(banner: banner)
         XCTAssertEqual(parsed, FFmpegArguments.Source(duration: 62.5, hasVideo: true, hasAudio: true, width: 640, height: 360, pixelFormat: "yuv420p10le",
-                                                      primaries: "bt2020", transfer: "arib-std-b67", matrix: "bt2020nc"))
+                                                      primaries: "bt2020", transfer: "arib-std-b67", matrix: "bt2020nc", channels: 2))
         XCTAssertTrue(parsed.isHDR)
+        let tape = FFmpegArguments.source(banner: """
+          Stream #0:0[0x100]: Video: h264 (High) ([27][0][0][0] / 0x001B), yuv420p(tv, bt709, top first), 1440x1080 [SAR 4:3 DAR 16:9], 25 fps
+          Stream #0:1: Audio: flac, 48000 Hz, 5.1(side), s32 (24 bit)
+        """)
+        XCTAssertTrue(tape.interlaced); XCTAssertEqual(tape.channels, 6); XCTAssertTrue(tape.hasDeepSound)
         let sdrBanner = "  Stream #0:0: Video: h264 (High), yuv420p(tv, bt709, progressive), 1920x1080, 25 fps\n"
         XCTAssertEqual(FFmpegArguments.source(banner: sdrBanner).transfer, "bt709")
         XCTAssertEqual(FFmpegArguments.source(banner: sdrBanner).hasAudio, false)
@@ -300,6 +376,51 @@ final class MediaConverterTests: XCTestCase {
         let flac = try await single(try fixture.request([clip], target: "flac"))
         XCTAssertEqual(try read(flac.path).length, 88_200, accuracy: 2_000)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: flac.deletingLastPathComponent().path).count, 1, "the PCM staging file is gone")
+    }
+
+    /// Every speaker has a level of its own, so a channel on the wrong speaker shows.
+    func testSurroundSoundStaysOnItsSpeakers() async throws {
+        let back = kAudioChannelLayoutTag_WAVE_5_1_B, side = kAudioChannelLayoutTag_MPEG_5_1_A
+        var sources = [try writeSurround("aac.m4a", kAudioFormatMPEG4AAC, kAudioChannelLayoutTag_MPEG_5_1_D), try writeSurround("side.wav", kAudioFormatLinearPCM, side),
+                       try writeSurround("back.wav", kAudioFormatLinearPCM, back), try writeSurround("back.flac", kAudioFormatFLAC, back)]
+        if let ffmpeg = try? installedFFmpeg().ffmpeg {
+            let ac3 = fixture.url("film.ac3")
+            let made = try await ToolProcess.run(ffmpeg, arguments: ["-hide_banner", "-loglevel", "error", "-i", sources[1].path, "-c:a", "ac3", "-b:a", "640k", ac3.path])
+            XCTAssertEqual(made.status, 0, made.stderrTail)
+            sources.append(ac3)
+        }
+        for source in sources {
+            let original = try levels(source)
+            XCTAssertEqual(original.count, 6)
+            for (label, level) in Self.surroundLevels { XCTAssertEqual(original[label] ?? 0, level, accuracy: 0.02, "the fixture \(source.lastPathComponent), \(label)") }
+            for target in ["wav", "aiff", "flac", "alac"] where target != source.pathExtension {
+                let result = try levels(try await single(try fixture.request([source], target: target)))
+                XCTAssertEqual(result.count, 6, target)
+                for (label, level) in Self.surroundLevels {
+                    XCTAssertEqual(result[label] ?? 0, level, accuracy: 0.02, "\(source.lastPathComponent) to \(target), speaker \(label)")
+                }
+            }
+        }
+    }
+
+    /// Core Audio has no tag for these six speakers in WAVE order, so the layout names each of them.
+    func testALayoutThatNamesEveryChannelBecomesFLAC() async throws {
+        let speakers = [kAudioChannelLabel_Left, kAudioChannelLabel_Right, kAudioChannelLabel_Center, kAudioChannelLabel_CenterSurround,
+                        kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround]
+        let wav = fixture.url("six.wav")
+        do {
+            let file = try AVAudioFile(forWriting: wav, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 6,
+                                                                   AVLinearPCMBitDepthKey: 16, AVChannelLayoutKey: SpeakerLayout.data(speakers)],
+                                       commonFormat: .pcmFormatFloat32, interleaved: false)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 48_000))
+            buffer.frameLength = 48_000
+            for channel in 0..<6 { for frame in 0..<48_000 { buffer.floatChannelData![channel][frame] = sinf(Float(frame) * 0.05) * 0.1 * Float(channel + 1) } }
+            try file.write(from: buffer)
+            file.close()
+        }
+        let (original, copy) = (try samples(wav), try samples(try await single(try fixture.request([wav], target: "flac"))))
+        XCTAssertEqual(original.count, copy.count)
+        XCTAssertEqual(zip(original, copy).map { abs($0 - $1) }.max() ?? 1, 0, accuracy: 1e-6)
     }
 
     func testARingtoneIsTheFirstThirtySecondsAndReadsBack() async throws {
@@ -375,6 +496,71 @@ final class MediaConverterTests: XCTestCase {
         }
         let quiet = try await writeClip("quiet.mov", width: 320, height: 180, seconds: 1, audio: false)
         try await assertFailure(silent) { try await self.single(try self.fixture.request([quiet], target: "m4a")) }
+    }
+
+    func testSoundInAnUnknownCodecIsNotLostSilently() async throws {
+        let clip = try await writeClip("clip.mp4", width: 320, height: 180, seconds: 1)
+        var data = try Data(contentsOf: clip)
+        data.replaceSubrange(try XCTUnwrap(data.range(of: Data("mp4a".utf8))), with: Data("zzzz".utf8))
+        let foreign = try fixture.write("foreign.mp4", data)
+        let back = try await read(try await single(try fixture.request([foreign], target: "mp4.720p")))
+        XCTAssertNil(back.codecs[.audio])
+        XCTAssertEqual(fixture.notes, [unheardNote])
+        do {
+            _ = try await single(try fixture.request([foreign], target: "m4a"))
+            XCTFail("there is no decoder for it")
+        } catch let failure as ConversionFailure { XCTAssertEqual(failure, ConversionFailure("Bu dönüştürme için %@ gerekli.", detail: "ffmpeg")) }
+        // Nothing is said where no sound was asked for, or where there is none.
+        _ = try await single(try fixture.request([foreign], target: "mov", options: ConversionOptions(removeAudio: true)))
+        _ = try await single(try fixture.request([foreign], target: "mute"))
+        let quiet = try await writeClip("quiet.mp4", width: 320, height: 180, seconds: 1, audio: false)
+        _ = try await single(try fixture.request([quiet], target: "mov"))
+        XCTAssertEqual(fixture.notes, [unheardNote])
+        // An ffmpeg that cannot decode it either does not cost the user the picture.
+        var helpless = ConversionEnvironment(ffmpeg: try fixture.tool("ffmpeg", "echo 'Decoder not found' >&2; exit 1"), encoders: ["libx264", "aac"])
+        let picture = try await read(try await single(try fixture.request([foreign], target: "mp4.720p", environment: helpless)))
+        XCTAssertEqual(picture.codecs[.video], "avc1")
+        XCTAssertEqual(fixture.notes, [unheardNote, unheardNote])
+        helpless.encoders = []
+        _ = try await single(try fixture.request([foreign], target: "mp4.720p", environment: helpless))
+        XCTAssertEqual(fixture.notes.count, 3)
+    }
+
+    func testDatePlaceCameraAndTagsAreKeptOnlyWhenTheUserWantsThem() async throws {
+        let clip = try await tagged(try await writeClip("plain.mov", width: 320, height: 180, seconds: 1), as: .mov, "recording.mov", [
+            (.quickTimeMetadataCreationDate, "2020-01-02T06:04:05+0300"), (.quickTimeMetadataLocationISO6709, "+41.0082+028.9784+035.000/"),
+            (.quickTimeMetadataMake, "Apple"), (.quickTimeMetadataModel, "iPhone 15"), (.quickTimeMetadataTitle, "Boğaz")])
+        for target in ["mp4", "mp4.hevc", "compress", "mute"] {
+            let url = try await single(try fixture.request([clip], target: target)), kept = try await remarks(url)
+            XCTAssertEqual(kept.created?.timeIntervalSince1970, 1_577_934_245, target)
+            XCTAssertEqual(try headerDate(url).timeIntervalSince1970, 1_577_934_245, "\(target): the movie header")
+            XCTAssertEqual(kept.texts[.commonKeyLocation], "+41.0082+028.9784+035.000/", target)
+            XCTAssertEqual(kept.texts[.commonKeyTitle], "Boğaz", target)
+            XCTAssertEqual(kept.texts[.commonKeyCreationDate], "2020-01-02T06:04:05+0300", "\(target): with its time zone")
+            XCTAssertTrue(kept.all.contains("iPhone 15") && kept.all.contains("Apple"), "\(target): \(kept.all)")
+            let stripped = try await single(try fixture.request([clip], target: target, options: ConversionOptions(keepMetadata: false)))
+            let rest = try await remarks(stripped)
+            XCTAssertEqual(rest.texts, [:], target)
+            XCTAssertEqual(rest.all, [], target)
+            XCTAssertGreaterThan(try headerDate(stripped).timeIntervalSince1970, 1_700_000_000, target)
+        }
+    }
+
+    func testTheTagsOfASongAreKeptOnlyWhenTheUserWantsThem() async throws {
+        let song = try await tagged(try await single(try fixture.request([try writeWAV("song.wav", seconds: 2)], target: "m4a")), as: .m4a, "tagged.m4a", [
+            (.iTunesMetadataSongName, "Şarkı"), (.iTunesMetadataArtist, "Kişi"), (.iTunesMetadataAlbum, "Albüm"), (.iTunesMetadataUserGenre, "Caz"),
+            (.iTunesMetadataComposer, "Besteci")])
+        for target in ["alac", "m4r"] {
+            let kept = try await remarks(try await single(try fixture.request([song], target: target)))
+            XCTAssertEqual(kept.texts[.commonKeyTitle], "Şarkı", target); XCTAssertEqual(kept.texts[.commonKeyArtist], "Kişi", target)
+            XCTAssertEqual(kept.texts[.commonKeyAlbumName], "Albüm", target)
+            XCTAssertTrue(kept.all.contains("Caz") && kept.all.contains("Besteci"), "\(target): \(kept.all)")
+            let rest = try await remarks(try await single(try fixture.request([song], target: target, options: ConversionOptions(keepMetadata: false))))
+            XCTAssertEqual(rest.texts, [:], target)
+        }
+        XCTAssertEqual(MediaTags.number("3/9", size: 8), Data([0, 0, 0, 3, 0, 9, 0, 0]))
+        XCTAssertEqual(MediaTags.number("2", size: 6), Data([0, 0, 0, 2, 0, 0]))
+        XCTAssertNil(MediaTags.number("A1", size: 8))
     }
 
     func testThreeQualityLevelsGiveClearlyDifferentSizes() async throws {
@@ -525,6 +711,95 @@ final class MediaConverterTests: XCTestCase {
         XCTAssertEqual(fixture.notes, [hdrNote])
     }
 
+    func testFFmpegSuppliesTheSoundAVFoundationCannotRead() async throws {
+        let environment = try installedFFmpeg()
+        var noProbe = environment
+        noProbe.ffprobe = nil
+        for name in ["film.mp4", "film.mov"] {
+            let film = try await made(name, environment, ["-f", "lavfi", "-i", "testsrc=s=320x180:r=30:d=1", "-f", "lavfi", "-i", "sine=r=48000:d=1", "-ac", "2",
+                                                          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "dca", "-strict", "-2"])
+            for environment in [environment, noProbe] {
+                let small = try await read(try await single(try fixture.request([film], target: "mp4.720p", environment: environment)))
+                XCTAssertEqual(small.codecs[.audio], "aac ", name)
+                XCTAssertEqual(small.codecs[.video], "avc1", name)
+                let sound = try await read(try await single(try fixture.request([film], target: "m4a", environment: environment)))
+                XCTAssertEqual(sound.codecs[.audio], "aac ", name)
+            }
+        }
+        XCTAssertEqual(fixture.notes, [])
+    }
+
+    func testAC3SurroundAndLoudMonoBecomeOpus() async throws {
+        let environment = try installedFFmpeg()
+        try XCTSkipUnless(environment.encoders.isSuperset(of: ["libopus", "libvpx-vp9"]), "this ffmpeg has no libopus or VP9")
+        let surround = try writeSurround("side.wav", kAudioFormatLinearPCM, kAudioChannelLayoutTag_MPEG_5_1_A)
+        let film = try await made("film.mkv", environment, ["-f", "lavfi", "-i", "testsrc=s=320x180:r=30:d=1", "-i", surround.path, "-c:v", "libx264",
+                                                            "-c:a", "ac3", "-b:a", "640k"])
+        for target in ["webm", "opus"] {
+            let url = try await single(try fixture.request([film], target: target, environment: environment))
+            let wav = try await made("\(target).wav", environment, ["-i", url.path, "-map", "0:a:0", "-c:a", "pcm_s16le"])
+            let result = try levels(wav)
+            for (label, level) in Self.surroundLevels { XCTAssertEqual(result[label] ?? 0, level, accuracy: 0.03, "\(target), speaker \(label)") }
+        }
+        let mono = try writeWAV("mono.wav", seconds: 1, rate: 48_000, channels: 1)
+        var noProbe = environment
+        noProbe.ffprobe = nil
+        for environment in [environment, noProbe] {
+            _ = try await single(try fixture.request([mono], target: "opus", options: ConversionOptions(audioBitrate: 320), environment: environment))
+        }
+    }
+
+    func testDeepSoundOnlyFFmpegOpensKeepsItsBits() async throws {
+        let environment = try installedFFmpeg()
+        for (depth, format) in [(24, "s32"), (16, "s16")] {
+            let source = try await made("sound\(depth).mkv", environment, ["-f", "lavfi", "-i", "sine=r=48000:d=1", "-af", "aformat=\(format)", "-c:a", "flac"])
+            for target in ["wav", "aiff"] {
+                let url = try await single(try fixture.request([source], target: target, environment: environment))
+                let format = try AVAudioFile(forReading: url).fileFormat
+                XCTAssertEqual(format.settings[AVLinearPCMBitDepthKey] as? Int, depth, target)
+            }
+        }
+    }
+
+    func testAGIFOfAnAnamorphicVideoHasTheShapeItIsShownWith() async throws {
+        let environment = try installedFFmpeg()
+        let clip = try await made("pal.mp4", environment, ["-f", "lavfi", "-i", "testsrc=s=720x576:d=1", "-vf", "setsar=64/45", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        let (_, width, height) = try gifShape(try await single(try fixture.request([clip], target: "gif", environment: environment)))
+        XCTAssertEqual(width, 480); XCTAssertEqual(height, 270)
+    }
+
+    func testAnInterlacedRecordingBecomesProgressive() async throws {
+        let environment = try installedFFmpeg(), ffmpeg = try XCTUnwrap(environment.ffmpeg)
+        let tape = try await made("tape.mts", environment, ["-f", "lavfi", "-i", "testsrc2=s=640x480:d=1:r=50", "-vf", "tinterlace=interleave_top,setfield=tff",
+                                                            "-c:v", "libx264", "-flags", "+ilme+ildct", "-x264-params", "tff=1", "-pix_fmt", "yuv420p", "-f", "mpegts"])
+        func interlaced(_ url: URL) async throws -> Int {
+            let output = try await ToolProcess.run(ffmpeg, arguments: ["-hide_banner", "-nostdin", "-i", url.path, "-vf", "idet", "-f", "null", "-"])
+            let counts = output.stderrTail.split(whereSeparator: \.isNewline).last { $0.contains("Multi frame detection") }?.split(separator: " ").compactMap { Int($0) }
+            return try XCTUnwrap(counts).prefix(2).reduce(0, +)
+        }
+        let before = try await interlaced(tape)
+        XCTAssertGreaterThan(before, 20, "the fixture is interlaced")
+        let after = try await interlaced(try await single(try fixture.request([tape], target: "mp4", environment: environment)))
+        XCTAssertLessThan(after, 10, "most of the 25 frames are progressive")
+    }
+
+    func testTheTagsOfAnMP3ReachAnM4AAndNotWhenTheyAreUnwanted() async throws {
+        let environment = try installedFFmpeg()
+        let mp3 = try await made("song.mp3", environment, ["-f", "lavfi", "-i", "sine=d=2", "-c:a", "libmp3lame", "-metadata", "title=Şarkı", "-metadata", "artist=Kişi",
+                                                           "-metadata", "track=3/9", "-metadata", "genre=Caz"])
+        let kept = try await remarks(try await single(try fixture.request([mp3], target: "m4a")))
+        XCTAssertEqual(kept.texts[.commonKeyTitle], "Şarkı"); XCTAssertEqual(kept.texts[.commonKeyArtist], "Kişi")
+        XCTAssertTrue(kept.all.contains("Caz"))
+        let rest = try await remarks(try await single(try fixture.request([mp3], target: "m4a", options: ConversionOptions(keepMetadata: false))))
+        XCTAssertEqual(rest.texts, [:])
+        let song = try await tagged(try await single(try fixture.request([mp3], target: "m4a")), as: .m4a, "tagged.m4a", [(.iTunesMetadataSongName, "Şarkı")])
+        for keep in [true, false] {
+            let url = try await single(try fixture.request([song], target: "mp3", options: ConversionOptions(keepMetadata: keep), environment: environment))
+            let back = try await remarks(url)
+            XCTAssertEqual(back.texts[.commonKeyTitle], keep ? "Şarkı" : nil)
+        }
+    }
+
     func testAMissingTrackIsReportedBeforeFFmpegRuns() async throws {
         let environment = try installedFFmpeg()
         let quiet = try await writeClip("quiet.mov", width: 320, height: 180, seconds: 1, audio: false)
@@ -584,6 +859,47 @@ final class MediaConverterTests: XCTestCase {
                                              arguments: ["-hide_banner", "-loglevel", "error", "-i", source.path, "-map", "0", "-c", "copy", url.path])
         XCTAssertEqual(made.status, 0, made.stderrTail)
         return url
+    }
+
+    /// What the installed ffmpeg makes of these arguments.
+    private func made(_ name: String, _ environment: ConversionEnvironment, _ arguments: [String]) async throws -> URL {
+        let url = fixture.url(name)
+        let made = try await ToolProcess.run(try XCTUnwrap(environment.ffmpeg), arguments: ["-hide_banner", "-nostdin", "-loglevel", "error"] + arguments + [url.path])
+        XCTAssertEqual(made.status, 0, made.stderrTail)
+        return url
+    }
+
+    /// The tags AVFoundation reads: by common key, and every text except what the writer adds itself.
+    private func remarks(_ url: URL) async throws -> (created: Date?, texts: [AVMetadataKey: String], all: [String]) {
+        let asset = AVURLAsset(url: url)
+        let created = try await asset.load(.creationDate)?.load(.dateValue)
+        var texts: [AVMetadataKey: String] = [:], all: [String] = []
+        for item in try await asset.load(.metadata) where item.commonKey != .commonKeySoftware && item.keySpace != AVMetadataKeySpace(rawValue: "itlk") {
+            guard let text = try await item.load(.stringValue) else { continue }
+            all.append(text)
+            if let key = item.commonKey, texts[key] == nil { texts[key] = text }
+        }
+        return (created, texts, all)
+    }
+
+    /// The creation time in the movie header, which most programs other than Apple's go by.
+    private func headerDate(_ url: URL) throws -> Date {
+        let data = try Data(contentsOf: url), header = try XCTUnwrap(data.range(of: Data("mvhd".utf8)))
+        XCTAssertEqual(data[header.upperBound], 0, "a version 0 header")
+        let seconds = data[(header.upperBound + 4)..<(header.upperBound + 8)].reduce(0) { $0 << 8 | UInt64($1) }
+        return Date(timeIntervalSince1970: Double(seconds) - 2_082_844_800)
+    }
+
+    /// The level of each speaker, a rear pair counted as the surround pair.
+    private func levels(_ url: URL) throws -> [AudioChannelLabel: Double] {
+        let file = try AVAudioFile(forReading: url)
+        let speakers = SpeakerLayout.rearAsSurround(SpeakerLayout.speakers(of: try XCTUnwrap(file.processingFormat.channelLayout).layout))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let data = try XCTUnwrap(buffer.floatChannelData), middle = Int(buffer.frameLength) / 4..<Int(buffer.frameLength) * 3 / 4
+        return Dictionary(uniqueKeysWithValues: speakers.enumerated().map { index, label in
+            (label, (2 * middle.reduce(0) { $0 + Double(data[index][$1] * data[index][$1]) } / Double(middle.count)).squareRoot())
+        })
     }
 
     /// "codec,kind" per stream, in file order.
@@ -700,6 +1016,40 @@ final class MediaConverterTests: XCTestCase {
             }
         }
         return try fixture.write(name, data)
+    }
+
+    private static let surroundLevels: [AudioChannelLabel: Double] = [
+        kAudioChannelLabel_Left: 0.05, kAudioChannelLabel_Right: 0.12, kAudioChannelLabel_Center: 0.19, kAudioChannelLabel_LFEScreen: 0.26,
+        kAudioChannelLabel_LeftSurround: 0.33, kAudioChannelLabel_RightSurround: 0.4]
+
+    /// One second of 5.1 in the channel order of `tag`, with a level per speaker and low enough for the LFE.
+    private func writeSurround(_ name: String, _ codec: AudioFormatID, _ tag: AudioChannelLayoutTag) throws -> URL {
+        let url = fixture.url(name), speakers = SpeakerLayout.rearAsSurround(SpeakerLayout.speakers(of: tag))
+        var settings: [String: Any] = [AVFormatIDKey: codec, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 6, AVChannelLayoutKey: SpeakerLayout.data(tag)]
+        if codec == kAudioFormatMPEG4AAC { settings[AVEncoderBitRateKey] = 320_000 } else { settings[AVLinearPCMBitDepthKey] = 16 }
+        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 48_000))
+        buffer.frameLength = 48_000
+        for (channel, speaker) in speakers.enumerated() {
+            let level = Float(try XCTUnwrap(Self.surroundLevels[speaker]))
+            for frame in 0..<48_000 { buffer.floatChannelData![channel][frame] = level * sinf(Float(frame) * 2 * .pi * 60 / 48_000) }
+        }
+        try file.write(from: buffer)
+        file.close()
+        return url
+    }
+
+    /// The same file with these tags, not encoded again.
+    private func tagged(_ source: URL, as type: AVFileType, _ name: String, _ tags: [(AVMetadataIdentifier, String)]) async throws -> URL {
+        let url = fixture.url(name)
+        let session = try XCTUnwrap(AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetPassthrough))
+        session.metadata = tags.map { identifier, text in
+            let item = AVMutableMetadataItem()
+            item.identifier = identifier; item.value = text as NSString; item.extendedLanguageTag = "und"
+            return item
+        }
+        try await session.export(to: url, as: type)
+        return url
     }
 
     /// A clip of moving noise blocks (so bitrates matter), with a tone when `audio` is set. `hlg` writes

@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Darwin
 import Foundation
@@ -11,6 +12,8 @@ import ConvertCore
     enum State: Equatable {
         case watching
         case folderMissing
+        /// The folder is there, but this app may not read it.
+        case noAccess
         /// The target cannot be made on this Mac; the tool that would make it, when one would.
         case unavailable(String?)
     }
@@ -33,6 +36,7 @@ import ConvertCore
     private let start: Start
     private let settleInterval: TimeInterval
     private let tickInterval: TimeInterval
+    private let retryInterval: TimeInterval
     private var rules: [WatchRule] = []
     private var watches: [UUID: Watch] = [:]
     /// Jobs this manager started whose outputs are not known yet.
@@ -41,11 +45,17 @@ import ConvertCore
     private var produced: [String] = []
     private var producedSet = Set<String>()
     private var timer: DispatchSourceTimer?
+    /// Runs while an enabled rule's folder is missing or may not be read.
+    private var retryTimer: DispatchSourceTimer?
+    /// Rules whose missing folder is being looked for right now.
+    private var probing = Set<UUID>()
     private var subscriptions = Set<AnyCancellable>()
 
     private static let producedLimit = 500
     /// Folder reads and file checks: a slow or stalled volume must not hold up the main thread.
     nonisolated private static let queue = DispatchQueue(label: "local.barlet.watch", qos: .utility)
+    /// Looking for a missing folder may hang on a stalled volume; that must not hold up the folders that work.
+    nonisolated private static let probeQueue = DispatchQueue(label: "local.barlet.watch.probe", qos: .utility, attributes: .concurrent)
 
     /// - Parameters:
     ///   - options: the stored options; each job gets them with its rule's results folder and no Trash.
@@ -55,7 +65,8 @@ import ConvertCore
     ///   - outputs: a started job's published items once it has finished, nil while it runs.
     ///   - partialOutputs: what a job that is still running has published so far. A job publishes each
     ///     file as it finishes, so a slower file in the same job must not let another rule take the first.
-    init(settleInterval: TimeInterval = WatchRules.settleInterval, tickInterval: TimeInterval = 1,
+    ///   - retryInterval: how often a missing or unreadable folder is looked for again.
+    init(settleInterval: TimeInterval = WatchRules.settleInterval, tickInterval: TimeInterval = 1, retryInterval: TimeInterval = 15,
          options: @escaping () -> ConversionOptions,
          availability: @escaping (ConversionTarget, URL) -> TargetAvailability,
          targetAvailability: @escaping (ConversionTarget) -> TargetAvailability,
@@ -63,15 +74,16 @@ import ConvertCore
          outputs: @escaping (UUID) -> [URL]? = { _ in [] },
          partialOutputs: @escaping (UUID) -> [URL] = { _ in [] },
          start: @escaping Start) {
-        self.settleInterval = settleInterval; self.tickInterval = tickInterval
+        self.settleInterval = settleInterval; self.tickInterval = tickInterval; self.retryInterval = retryInterval
         self.options = options; self.availability = availability; self.targetAvailability = targetAvailability
         self.isReady = isReady; self.outputs = outputs; self.partialOutputs = partialOutputs; self.start = start
     }
 
     /// The app's wiring: jobs go to the converter as watch jobs, and the states follow its tool detection.
     convenience init(converter: ConverterManager, settings: @escaping () -> ConverterSettings,
-                     settleInterval: TimeInterval = WatchRules.settleInterval, tickInterval: TimeInterval = 1) {
-        self.init(settleInterval: settleInterval, tickInterval: tickInterval, options: { settings().options },
+                     settleInterval: TimeInterval = WatchRules.settleInterval, tickInterval: TimeInterval = 1,
+                     retryInterval: TimeInterval = 15) {
+        self.init(settleInterval: settleInterval, tickInterval: tickInterval, retryInterval: retryInterval, options: { settings().options },
                   availability: { [weak converter] target, url in converter?.engine.availability(of: target, for: url) ?? .unsupported },
                   targetAvailability: { [weak converter] target in
                       guard let converter else { return .unsupported }
@@ -98,6 +110,10 @@ import ConvertCore
             .dropFirst(2).receive(on: DispatchQueue.main)
             .sink { [weak self] in MainActor.assumeIsolated { self?.refreshStates() } }
             .store(in: &subscriptions)
+        // Disks and network folders often come back with the Mac.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.retryMissing() } }
+            .store(in: &subscriptions)
     }
 
     // MARK: Rules
@@ -119,8 +135,31 @@ import ConvertCore
 
     func stop() {
         for watch in Array(watches.values) { end(watch) }
-        jobs = []
+        jobs = []; rules = []
         updateTimer()
+    }
+
+    /// Looks again for the folders that were missing or could not be read; one that is back is watched from
+    /// then on. The look itself happens off the main thread.
+    func retryMissing() {
+        for rule in rules where isMissing(rule) && probing.insert(rule.id).inserted {
+            Self.probeQueue.async { [weak self] in
+                let readable = Self.isReadable(rule.folder)
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.probed(rule, readable: readable) } }
+            }
+        }
+    }
+
+    private func probed(_ rule: WatchRule, readable: Bool) {
+        probing.remove(rule.id)
+        // The rules may have changed, or been applied again, while it looked.
+        guard readable, rules.contains(rule), isMissing(rule) else { return }
+        states[rule.id] = evaluate(rule)
+        updateTimer()
+    }
+
+    private func isMissing(_ rule: WatchRule) -> Bool {
+        rule.enabled && (states[rule.id] == .folderMissing || states[rule.id] == .noAccess)
     }
 
     private func evaluate(_ rule: WatchRule) -> State {
@@ -149,7 +188,7 @@ import ConvertCore
     private func begin(_ rule: WatchRule, target: ConversionTarget) -> State {
         // An event-only descriptor does not keep the volume from being ejected.
         let descriptor = open(rule.folder, O_EVTONLY | O_DIRECTORY)
-        guard descriptor >= 0 else { return .folderMissing }
+        guard descriptor >= 0 else { return Self.state(for: errno) }
         let watch = Watch(rule: rule, target: target)
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .delete, .rename, .revoke],
                                                                queue: .main)
@@ -181,9 +220,9 @@ import ConvertCore
         list(watch)
     }
 
-    private func lost(_ watch: Watch) {
+    private func lost(_ watch: Watch, state: State = .folderMissing) {
         end(watch)
-        if states[watch.rule.id] != nil, states[watch.rule.id] != .folderMissing { states[watch.rule.id] = .folderMissing }
+        if states[watch.rule.id] != nil, states[watch.rule.id] != state { states[watch.rule.id] = state }
         updateTimer()
     }
 
@@ -193,23 +232,34 @@ import ConvertCore
         watch.listing = true
         let path = watch.rule.folder
         Self.queue.async { [weak self] in
-            let entries = Self.read(path)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.listed(entries, for: watch) } }
+            let reading = Self.read(path)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.listed(reading, for: watch) } }
         }
     }
 
-    private func listed(_ entries: [Listed]?, for watch: Watch) {
+    private func listed(_ reading: Reading, for watch: Watch) {
         guard watches[watch.rule.id] === watch else { return }
         watch.listing = false
-        guard let entries else { return lost(watch) }
+        let entries: [Listed]
+        switch reading {
+        case .entries(let list): entries = list
+        case .failed(let error): return lost(watch, state: Self.state(for: error))
+        }
         var current: [String: UInt64] = [:]
-        let inodes = Set(watch.known.values), now = Date()
+        let settled = watch.settled, now = Date()
         for entry in entries where !WatchRules.ignores(name: entry.name, kind: entry.kind, resultsFolder: watch.rule.outputFolder) {
             current[entry.name] = entry.inode
-            // The first reading is what was there before; a name already counted is not new either.
-            guard watch.baselined, watch.known[entry.name] == nil else { continue }
-            // Renamed inside the folder: the same file under a new name is not an arrival.
-            guard !inodes.contains(entry.inode), !producedSet.contains(watch.url(entry.name).path) else { continue }
+            // The first reading is what was there before.
+            guard watch.baselined else { watch.settled.insert(entry.inode); continue }
+            // A name already counted is not new either; saved over, it is a new file that is done with like the old one.
+            if let before = watch.known[entry.name] {
+                if settled.contains(before) { watch.settled.insert(entry.inode) }
+                continue
+            }
+            // Renamed inside the folder: a file that is done with is not an arrival under its new name. One that
+            // was still settling, or fitted nothing under its old name (a download's temporary one), is.
+            guard !settled.contains(entry.inode) else { continue }
+            guard !producedSet.contains(watch.url(entry.name).path) else { watch.settled.insert(entry.inode); continue }
             // The first check fills in the real entry and starts the wait from there.
             watch.candidates[entry.name] = WatchRules.Candidate(entry: WatchRules.Entry(size: -1, modified: .distantPast, inode: entry.inode),
                                                                 unchangedSince: now)
@@ -218,6 +268,8 @@ import ConvertCore
         watch.candidates = watch.candidates.filter { current[$0.key] != nil }
         watch.known = current
         watch.baselined = true
+        // Some volumes give the number of a deleted file to the next new one.
+        watch.settled.formIntersection(entries.map(\.inode))
         if watch.again {
             watch.again = false
             list(watch)
@@ -238,6 +290,17 @@ import ConvertCore
         } else if !busy, let timer {
             timer.cancel()
             self.timer = nil
+        }
+        let missing = rules.contains(where: isMissing)
+        if missing, retryTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: .main)
+            timer.schedule(deadline: .now() + retryInterval, repeating: retryInterval, leeway: .milliseconds(Int(retryInterval * 100)))
+            timer.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.retryMissing() } }
+            timer.resume()
+            retryTimer = timer
+        } else if !missing, let timer = retryTimer {
+            timer.cancel()
+            retryTimer = nil
         }
     }
 
@@ -281,7 +344,9 @@ import ConvertCore
 
     /// Everything of one rule that arrived in the same tick is one job.
     private func launch(_ names: [String], for watch: Watch) {
-        for name in names { watch.candidates[name] = nil }
+        // The number just read, not the one from the listing: exFAT numbers a file afresh once it has content.
+        var inodes: [String: UInt64] = [:]
+        for name in names { inodes[name] = watch.candidates.removeValue(forKey: name)?.entry.inode }
         let target = watch.target
         let files = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(watch.url).filter { url in
             !producedSet.contains(url.path) && WatchRules.accepts(target, source: FormatRegistry.format(of: url))
@@ -292,11 +357,26 @@ import ConvertCore
         options.location = .subfolder(watch.rule.outputFolder)
         // A watched folder is the user's own: nothing in it goes to the Trash.
         options.trashOriginals = false
-        if let id = start(files, target, options) { jobs.append(id) }
+        guard let id = start(files, target, options) else { return }
+        jobs.append(id)
+        // Taken: none of them is an arrival again under another name.
+        for file in files {
+            guard let inode = inodes[file.lastPathComponent] else { continue }
+            watch.settled.insert(inode)
+            if watch.known[file.lastPathComponent] != nil { watch.known[file.lastPathComponent] = inode }
+        }
     }
 
     private func remember(_ items: [URL]) {
-        for path in items.map(\.path) where producedSet.insert(path).inserted { produced.append(path) }
+        for item in items where producedSet.insert(item.path).inserted {
+            produced.append(item.path)
+            // It may have been read as a new file before its job was known to have written it.
+            let folder = item.deletingLastPathComponent().path, name = item.lastPathComponent
+            for watch in watches.values where watch.folder.path == folder {
+                watch.candidates[name] = nil
+                if let inode = watch.known[name] { watch.settled.insert(inode) }
+            }
+        }
         if produced.count > Self.producedLimit {
             let dropped = produced.prefix(produced.count - Self.producedLimit)
             producedSet.subtract(dropped)
@@ -312,10 +392,24 @@ import ConvertCore
         let kind: WatchRules.Kind
     }
 
+    private enum Reading: Sendable {
+        case entries([Listed])
+        /// The `errno` of a folder that is gone or may not be read.
+        case failed(Int32)
+    }
+
+    /// macOS answers EPERM where its privacy settings refuse a folder.
+    nonisolated private static func state(for error: Int32) -> State { error == EACCES || error == EPERM ? .noAccess : .folderMissing }
+
+    nonisolated private static func isReadable(_ path: String) -> Bool {
+        guard let directory = opendir(path) else { return false }
+        closedir(directory)
+        return true
+    }
+
     /// The folder's names with their inode and kind, straight from the directory: no per-file read.
-    /// nil when the folder cannot be read (gone, or no longer allowed).
-    nonisolated private static func read(_ path: String) -> [Listed]? {
-        guard let directory = opendir(path) else { return nil }
+    nonisolated private static func read(_ path: String) -> Reading {
+        guard let directory = opendir(path) else { return .failed(errno) }
         defer { closedir(directory) }
         var result: [Listed] = []
         while let pointer = readdir(directory) {
@@ -333,7 +427,7 @@ import ConvertCore
             }
             result.append(Listed(name: name, inode: entry.d_ino, kind: kind))
         }
-        return result
+        return .entries(result)
     }
 
     nonisolated private static func entry(at path: String) -> WatchRules.Entry? {
@@ -361,6 +455,8 @@ import ConvertCore
         var source: DispatchSourceFileSystemObject?
         /// Names counted at the last reading, with their inode.
         var known: [String: UInt64] = [:]
+        /// Inodes of the files here that are done with: there from the start, taken, or our own results.
+        var settled = Set<UInt64>()
         var baselined = false
         var listing = false, again = false, checking = false
         var candidates: [String: WatchRules.Candidate] = [:]

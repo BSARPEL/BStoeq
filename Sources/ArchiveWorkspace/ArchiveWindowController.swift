@@ -31,7 +31,7 @@ import SwiftUI
     public func open(_ urls: [URL]) {
         let files = urls.filter(\.isFileURL)
         guard let first = files.first else { return }
-        let directory = files.count == 1 && (try? first.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        let directory = files.count == 1 && AppModel.isDirectory(first)
         let model = present(in: directory ? first : first.deletingLastPathComponent())
         if directory {
             guard !model.busy, model.sheet == nil else {

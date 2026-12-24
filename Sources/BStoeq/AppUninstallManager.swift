@@ -11,12 +11,14 @@ struct AppUninstallSummary: Equatable {
     let skippedCount: Int
     let failedPaths: [String]
     let wasStopped: Bool
+    /// Another try at what stayed behind, after the app itself had gone.
+    var leftoversOnly = false
 }
 
 /// Lists installed apps and removes the one the user picks, with the data it left
 /// in the Library. Everything goes to the Trash.
 @MainActor final class AppUninstallManager: ObservableObject {
-    enum Phase: Equatable { case idle, listing, list, inspecting, review, removing }
+    enum Phase: Equatable { case idle, listing, list, inspecting, review, removing, leftovers }
 
     @Published private(set) var phase = Phase.idle
     @Published private(set) var apps: [InstalledApp] = []
@@ -25,6 +27,10 @@ struct AppUninstallSummary: Equatable {
     /// The app being inspected, reviewed or removed.
     @Published private(set) var current: InstalledApp?
     @Published private(set) var plan: AppUninstallPlan?
+    /// Chosen data that is still in place although its app went: it could not be moved
+    /// or was not reached. No installed app leads to it any more, so it is kept here
+    /// until it has gone or the user lets it be.
+    @Published private(set) var remaining: [AppLeftover] = []
     @Published private(set) var selection = Set<String>()
     @Published private(set) var removeTotal = 0
     @Published private(set) var removedCount = 0
@@ -143,9 +149,11 @@ struct AppUninstallSummary: Equatable {
         refreshRunning()
     }
 
-    /// Back to the list, from an inspection or a review.
+    /// Back to the list, from an inspection, a review or what stayed behind.
     func back() {
-        guard phase == .inspecting || phase == .review else { return }
+        guard phase == .inspecting || phase == .review || phase == .leftovers else { return }
+        // The report speaks of items that are no longer listed.
+        if phase == .leftovers { report = nil; remaining = [] }
         cancellation?.withLock { $0 = true }
         cancellation = nil
         generation += 1
@@ -157,11 +165,12 @@ struct AppUninstallSummary: Equatable {
     var isCurrentRunning: Bool { current.map { runningApps.contains($0.path) } ?? false }
     var selectedBytes: Int64 {
         guard let plan else { return 0 }
-        return plan.appBytes + plan.leftovers.reduce(0) { $0 + (selection.contains($1.id) ? ($1.bytes ?? 0) : 0) }
+        return (remaining.isEmpty ? plan.appBytes : 0) + plan.leftovers.reduce(0) { $0 + (selection.contains($1.id) ? ($1.bytes ?? 0) : 0) }
     }
 
     func toggle(_ leftover: AppLeftover) {
-        guard phase == .review, plan?.leftovers.contains(where: { $0.id == leftover.id }) == true else { return }
+        guard phase == .review || phase == .leftovers,
+              (phase == .review ? plan?.leftovers ?? [] : remaining).contains(where: { $0.id == leftover.id }) else { return }
         if !selection.insert(leftover.id).inserted { selection.remove(leftover.id) }
     }
 
@@ -175,8 +184,18 @@ struct AppUninstallSummary: Equatable {
 
     func uninstall() {
         guard phase == .review, let plan else { return }
+        remove(plan, leftoversOnly: false)
+    }
+
+    /// Tries again to move the ticked items that stayed behind.
+    func retryLeftovers() {
+        guard phase == .leftovers, !selection.isEmpty, let plan else { return }
+        remove(plan, leftoversOnly: true)
+    }
+
+    private func remove(_ plan: AppUninstallPlan, leftoversOnly: Bool) {
         let selection = selection.intersection(plan.leftovers.map(\.id))
-        let total = 1 + selection.count
+        let total = (leftoversOnly ? 0 : 1) + selection.count
         generation += 1
         let generation = generation
         let cancelled = OSAllocatedUnfairLock(initialState: false)
@@ -184,42 +203,60 @@ struct AppUninstallSummary: Equatable {
         removeTotal = total; removedCount = 0; isStopping = false; report = nil
         phase = .removing
         DispatchQueue.global(qos: .userInitiated).async { [weak self, home, applicationsRoot, running, moveToTrash] in
-            let result = AppUninstaller.uninstall(plan, leftovers: selection, home: home, applicationsRoot: applicationsRoot,
-                                                  running: running, isCancelled: { cancelled.withLock { $0 } },
-                                                  progress: { done in
+            let isCancelled = { cancelled.withLock { $0 } }
+            let progress = { (done: Int) in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard let self, self.generation == generation else { return }
                         self.removedCount = max(self.removedCount, done)
                     }
                 }
-            }, moveToTrash: moveToTrash)
+            }
+            let result = leftoversOnly
+                ? AppUninstaller.removeLeftovers(of: plan, selection: selection, home: home, applicationsRoot: applicationsRoot,
+                                                 running: running, isCancelled: isCancelled, progress: progress, moveToTrash: moveToTrash)
+                : AppUninstaller.uninstall(plan, leftovers: selection, home: home, applicationsRoot: applicationsRoot,
+                                           running: running, isCancelled: isCancelled, progress: progress, moveToTrash: moveToTrash)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.finishUninstall(result, plan: plan, total: total, generation: generation) }
+                MainActor.assumeIsolated {
+                    self?.finishRemoving(result, plan: plan, total: total, leftoversOnly: leftoversOnly, generation: generation)
+                }
             }
         }
     }
 
-    private func finishUninstall(_ result: AppUninstallResult, plan: AppUninstallPlan, total: Int, generation: Int) {
+    private func finishRemoving(_ result: AppUninstallResult, plan: AppUninstallPlan, total: Int, leftoversOnly: Bool,
+                                generation: Int) {
         guard self.generation == generation, phase == .removing else { return }
         cancellation = nil
         isStopping = false
-        let moved = result.outcome == .moved
-        let attempted = (moved ? 1 : 0) + result.moved.count + result.skipped.count + result.failed.count
+        let moved = result.outcome == .moved, appMoved = moved && !leftoversOnly
+        let attempted = (appMoved ? 1 : 0) + result.moved.count + result.skipped.count + result.failed.count
         report = AppUninstallSummary(appName: plan.app.name, outcome: result.outcome,
-                                     movedCount: (moved ? 1 : 0) + result.moved.count,
-                                     movedBytes: (moved ? plan.appBytes : 0) + result.moved.reduce(0) { $0 + ($1.bytes ?? 0) },
+                                     movedCount: (appMoved ? 1 : 0) + result.moved.count,
+                                     movedBytes: (appMoved ? plan.appBytes : 0) + result.moved.reduce(0) { $0 + ($1.bytes ?? 0) },
                                      skippedCount: result.skipped.count, failedPaths: result.failed.map(\.path),
-                                     wasStopped: moved && attempted < total)
+                                     wasStopped: moved && attempted < total, leftoversOnly: leftoversOnly)
+        if moved {
+            // What changed after the inspection is no longer the item that was chosen.
+            let settled = Set((result.moved + result.skipped).map(\.id))
+            let candidates = leftoversOnly ? remaining : plan.leftovers.filter { selection.contains($0.id) }
+            remaining = candidates.filter { !settled.contains($0.id) }
+            selection.formIntersection(remaining.map(\.id))
+        }
         switch result.outcome {
+        case .moved where !remaining.isEmpty:
+            apps.removeAll { $0.id == plan.app.id }
+            phase = .leftovers
+            refreshRunning()
         case .moved, .changed:
             apps.removeAll { $0.id == plan.app.id }
-            current = nil; self.plan = nil; selection = []
+            current = nil; self.plan = nil; selection = []; remaining = []
             phase = .list
             // A replaced bundle is another app now; list it afresh.
             if result.outcome == .changed { refresh() } else { refreshRunning() }
         case .running, .failed:
-            phase = .review
+            phase = leftoversOnly ? .leftovers : .review
             refreshRunning()
         }
     }

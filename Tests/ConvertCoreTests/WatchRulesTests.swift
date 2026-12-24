@@ -12,7 +12,7 @@ final class WatchRulesTests: XCTestCase {
 
     func testHiddenPartialAndScratchNamesAndEverythingButFilesAreIgnored() {
         for name in [".DS_Store", ".photo.png", "~$Rapor.docx", "Rapor.docx~", "Icon\r", "film.mp4.part", "a.PNG.crdownload",
-                     "b.png.download", "c.tmp", "Dönüştürülenler", ""] {
+                     "b.png.download", "c.tmp", "d.png.opdownload", "e.png.partial", "f.png.filepart", "Dönüştürülenler", ""] {
             XCTAssertTrue(WatchRules.ignores(name: name, kind: .file, resultsFolder: "Dönüştürülenler"), name)
         }
         for kind in [WatchRules.Kind.folder, .link, .other] {

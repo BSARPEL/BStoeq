@@ -36,6 +36,14 @@ public struct MediaConverter: Converter {
             if case .audio = self { return false }
             return true
         }
+
+        var needsSound: Bool {
+            switch self {
+            case .audio: true
+            case .video(_, _, _, _, let removeAudio): !removeAudio
+            case .mute, .gif: false
+            }
+        }
     }
 
     enum Sound: Equatable, Sendable {
@@ -92,6 +100,17 @@ public struct MediaConverter: Converter {
         let ffmpegReady = environment.ffmpeg != nil
             && FFmpegArguments.encoders(for: product).map { $0.isSubset(of: environment.encoders) } == true
         if let native, product.isNative {
+            if native.unheard, product.needsSound {
+                // ffmpeg may know the codec that AVFoundation does not.
+                if ffmpegReady, let ffmpeg = environment.ffmpeg {
+                    do { return try await viaFFmpeg(ffmpeg, product, native, request, format, context) } catch let failure as ConversionFailure {
+                        guard product.needsPicture else { throw failure }
+                    }
+                } else if !product.needsPicture {
+                    throw ConversionFailure("Bu dönüştürme için %@ gerekli.", detail: "ffmpeg")
+                }
+                context.note("Videonun sesi, kodeği okunamadığı için sonuca aktarılamadı.")
+            }
             if case .audio = product, native.audio == nil { throw format.family == .video ? Self.silent : Self.unreadable }
             var preferFFmpeg = false
             // ffmpeg's palette makes the better GIF, but an HDR picture needs the generator's tone mapping.
@@ -180,7 +199,7 @@ public struct MediaConverter: Converter {
         case .flac, .mp3, .vorbis, .opus: throw Self.unreadable
         }
         try await Self.pump(native.asset, into: written, type: type, lanes: [Self.soundLane(track, native, sound)], range: range,
-                            duration: seconds, context: context)
+                            duration: seconds, tags: await Self.tags(native, request), context: context)
         if written != output {
             do { try FileManager.default.moveItem(at: written, to: output) } catch { try? FileManager.default.removeItem(at: written); throw error }
             if native.duration > 30.05 { context.note("Zil sesi ilk 30 saniyeden oluşturuldu.") }
@@ -189,11 +208,11 @@ public struct MediaConverter: Converter {
     }
 
     /// AVAssetWriter has no FLAC file type (and an unknown type aborts the app), so FLAC goes through
-    /// AVAudioFile. It reads audio files only: the sound of a video, or a file it cannot open, is first
-    /// written out as PCM.
+    /// AVAudioFile. It reads audio files only and keeps their channel order: the sound of a video, a file it
+    /// cannot open, or one whose channels are not in the WAVE order that FLAC has, is first written out as PCM.
     private func flac(_ native: NativeSource, _ request: ConversionRequest, _ format: FileFormat, _ context: ConversionContext) async throws -> [URL] {
         let output = request.outputURL()
-        if format.family == .audio {
+        if format.family == .audio, native.channels <= 2 || native.speakers == SpeakerLayout.inWaveOrder(native.speakers) {
             let meter = Meter(context, duration: 1, span: 0...1)
             if try await ConversionWork.run({ [source = request.sources[0]] in try Self.encodeFLAC(source, to: output, context: context, meter: meter) }) {
                 return [output]
@@ -218,7 +237,7 @@ public struct MediaConverter: Converter {
                                            AVNumberOfChannelsKey: format.channelCount,
                                            AVLinearPCMBitDepthKey: file.fileFormat.streamDescription.pointee.mBitsPerChannel >= 24 ? 24 : 16]
             if format.channelCount > 2, let layout = format.channelLayout {
-                settings[AVChannelLayoutKey] = Data(bytes: layout.layout, count: MemoryLayout<AudioChannelLayout>.size)
+                settings[AVChannelLayoutKey] = SpeakerLayout.data(layout.layout)
             }
             let out = try AVAudioFile(forWriting: output, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32_768) else { throw unreadable }
@@ -276,7 +295,8 @@ public struct MediaConverter: Converter {
             lanes.append(Self.soundLane(sound, native, .aac(kbps: [256, 192, 128][quality == .high ? 0 : quality == .balanced ? 1 : 2])))
         }
         let output = request.outputURL()
-        try await Self.pump(native.asset, into: output, type: type, lanes: lanes, range: nil, duration: native.duration, context: context)
+        try await Self.pump(native.asset, into: output, type: type, lanes: lanes, range: nil, duration: native.duration,
+                            tags: await Self.tags(native, request), context: context)
         return [output]
     }
 
@@ -289,6 +309,8 @@ public struct MediaConverter: Converter {
         lane.preferredTransform = native.transform
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else { throw Self.unreadable }
         let output = request.outputURL()
+        let tags = await Self.tags(native, request)
+        session.metadata = tags?.items
         let meter = Meter(context, duration: 1, span: 0...1)
         let states = session.states(updateInterval: 0.2)
         let watcher = Task {
@@ -301,6 +323,7 @@ public struct MediaConverter: Converter {
             try? FileManager.default.removeItem(at: output)
             throw Task.isCancelled || context.isCancelled() ? CancellationError() : error
         }
+        if let created = tags?.created { MovieBoxes.setCreationDate(created, of: output) }
         return [output]
     }
 
@@ -397,7 +420,8 @@ public struct MediaConverter: Converter {
             throw format.family == .video ? Self.silent : Self.unreadable
         }
         let output = request.outputURL()
-        guard let command = FFmpegArguments.command(product, input: input, output: output, source: facts, encoders: request.environment.encoders) else {
+        guard let command = FFmpegArguments.command(product, input: input, output: output, source: facts, encoders: request.environment.encoders,
+                                                      keepMetadata: request.options.keepMetadata) else {
             throw ConversionFailure("Bu dönüştürme için %@ gerekli.", detail: "libx265")
         }
         let duration = min(facts.duration ?? 0, command.limit ?? .infinity)
@@ -479,25 +503,39 @@ public struct MediaConverter: Converter {
                                                  AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
 
     /// Decoded to float PCM at the rate and channel count the encoder gets: AAC takes 8 to 48 kHz and at
-    /// most stereo; lossless targets keep the source's channels (up to 8) and its bit depth (16 or 24).
+    /// most stereo; lossless targets keep the source's channels (up to 8), each on its speaker, and its bit
+    /// depth (16 or 24).
     private static func soundLane(_ track: AVAssetTrack, _ native: NativeSource, _ sound: Sound) -> Lane {
         let lossless = sound == .alac || sound == .wav || sound == .aiff
-        let channels = min(max(native.channels, 1), lossless ? 8 : 2)
+        var channels = min(max(native.channels, 1), lossless ? 8 : 2)
         let depth = native.bits > 16 ? 24 : 16
         let source = native.sampleRate > 0 ? native.sampleRate : 44_100
         var rate = source
         if case .aac = sound { rate = aacRate(source) } else if case .ringtone = sound { rate = aacRate(source) }
-        var layout = AudioChannelLayout()
         // Apple Lossless takes only the layouts its format defines for 3 to 8 channels; PCM takes any.
         let alacLayouts: [Int: AudioChannelLayoutTag] = [3: kAudioChannelLayoutTag_MPEG_3_0_B, 4: kAudioChannelLayoutTag_MPEG_4_0_B,
                                                          5: kAudioChannelLayoutTag_MPEG_5_0_D, 6: kAudioChannelLayoutTag_MPEG_5_1_D,
                                                          7: kAudioChannelLayoutTag_AAC_6_1, 8: kAudioChannelLayoutTag_MPEG_7_1_B]
-        layout.mChannelLayoutTag = channels == 1 ? kAudioChannelLayoutTag_Mono : channels == 2 ? kAudioChannelLayoutTag_Stereo
+        var layout = SpeakerLayout.data(channels == 1 ? kAudioChannelLayoutTag_Mono : channels == 2 ? kAudioChannelLayoutTag_Stereo
             : sound == .alac ? alacLayouts[channels] ?? kAudioChannelLayoutTag_Stereo
-            : kAudioChannelLayoutTag_DiscreteInOrder | AudioChannelLayoutTag(channels)
-        let common: [String: Any] = [AVSampleRateKey: rate, AVNumberOfChannelsKey: channels,
-                                     AVChannelLayoutKey: Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)]
-        let reader = common.merging([AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            : kAudioChannelLayoutTag_DiscreteInOrder | AudioChannelLayoutTag(channels))
+        var reading = layout
+        // The reader puts the channels in the order it is asked for. A source that does not name its speakers
+        // keeps its own order.
+        if channels > 2, native.speakers.count == channels {
+            if sound == .alac {
+                if let fit = SpeakerLayout.lossless(for: native.speakers) {
+                    channels = fit.reading.count; layout = SpeakerLayout.data(fit.tag); reading = SpeakerLayout.data(fit.reading)
+                }
+            } else {
+                let ordered = SpeakerLayout.inWaveOrder(native.speakers)
+                reading = SpeakerLayout.data(ordered)
+                // Few programs know a rear pair in an AIFF file.
+                layout = sound == .aiff ? SpeakerLayout.data(SpeakerLayout.rearAsSurround(ordered)) : reading
+            }
+        }
+        let common: [String: Any] = [AVSampleRateKey: rate, AVNumberOfChannelsKey: channels, AVChannelLayoutKey: layout]
+        let reader = common.merging([AVFormatIDKey: kAudioFormatLinearPCM, AVChannelLayoutKey: reading, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
                                      AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]) { $1 }
         let writer: [[String: Any]]
         switch sound {
@@ -542,7 +580,7 @@ public struct MediaConverter: Converter {
     /// (a cancel, a failed lane) cancels both ends at once, so no lane waits for one that has stopped, and
     /// the partial file is removed.
     private static func pump(_ asset: AVAsset, into url: URL, type: WriterType, lanes: [Lane], range: CMTimeRange?, duration: Double,
-                             context: ConversionContext, span: ClosedRange<Double> = 0...1) async throws {
+                             tags: MediaTags? = nil, context: ConversionContext, span: ClosedRange<Double> = 0...1) async throws {
         let reader: AVAssetReader
         do { reader = try AVAssetReader(asset: asset) } catch { throw unreadable }
         if let range { reader.timeRange = range }
@@ -550,6 +588,8 @@ public struct MediaConverter: Converter {
         // The second pass that moves the index forward leaves a ".sb-" file behind for a moment; worth it
         // for a video that may be streamed, not for a song.
         writer.shouldOptimizeForNetworkUse = type == .mp4 || type == .mov || type == .m4v
+        // Dropped by the writer for WAV and AIFF.
+        if let tags { writer.metadata = tags.items }
         var pipes: [Pipe] = []
         for lane in lanes {
             guard let settings = lane.writer.first(where: { writer.canApply(outputSettings: $0, forMediaType: lane.kind) }) else {
@@ -596,6 +636,7 @@ public struct MediaConverter: Converter {
             guard writer.status == .completed else {
                 throw ConversionFailure("Dönüştürülemedi: %@", detail: writer.error?.localizedDescription ?? "AVAssetWriter")
             }
+            if let created = tags?.created { MovieBoxes.setCreationDate(created, of: url) }
         } catch {
             session.stop()
             try? FileManager.default.removeItem(at: url)
@@ -627,6 +668,11 @@ public struct MediaConverter: Converter {
 
     // MARK: Support
 
+    /// What the user's setting carries over to the result.
+    private static func tags(_ native: NativeSource, _ request: ConversionRequest) async -> MediaTags? {
+        request.options.keepMetadata ? await MediaTags.load(native.asset) : nil
+    }
+
     /// What AVFoundation found in a file it opened. Nil from `load` when it should not be read natively:
     /// it does not open, it reports no duration, or it is an Ogg file whose track is neither Vorbis nor
     /// Opus (Ogg FLAC opens and then decodes a fraction of the sound).
@@ -636,6 +682,8 @@ public struct MediaConverter: Converter {
         var audio: AVAssetTrack?
         var video: AVAssetTrack?
         var audioDecodable = false, videoDecodable = false
+        /// There is sound, but AVFoundation cannot decode it, or knows its codec so little that it lists no track.
+        var unheard = false
         var size = CGSize.zero
         var transform = CGAffineTransform.identity
         var frameRate: Float = 0, videoRate: Float = 0
@@ -643,6 +691,8 @@ public struct MediaConverter: Converter {
         var colour: [String: String] = [:]
         var isHDR = false, isDeep = false
         var sampleRate = 0.0, channels = 0, bits = 0
+        /// The speaker of each channel, in the file's order; empty when the track does not say.
+        var speakers: [AudioChannelLabel] = []
 
         static func load(_ url: URL, format: FileFormat) async -> NativeSource? {
             let asset = AVURLAsset(url: url)
@@ -663,6 +713,7 @@ public struct MediaConverter: Converter {
                         let subtype = CMFormatDescriptionGetMediaSubType(description)
                         if format.id == "ogg" || format.id == "opus", subtype != kAudioFormatOpus, subtype != 0x766F_7262 /* 'vorb' */ { return nil }
                         source.audio = track; source.audioDecodable = decodable
+                        if let layout = CMAudioFormatDescriptionGetChannelLayout(description, sizeOut: nil) { source.speakers = SpeakerLayout.speakers(of: layout) }
                         if let basic = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
                             source.sampleRate = basic.mSampleRate; source.channels = Int(basic.mChannelsPerFrame)
                             // A lossless compressed track has no bits per channel; its flags say what it was made from.
@@ -672,6 +723,7 @@ public struct MediaConverter: Converter {
                         }
                     }
                 }
+                source.unheard = source.audio == nil ? format.family == .video && MovieBoxes.hasSound(url) : !source.audioDecodable
                 return source
             } catch {
                 return nil
@@ -704,10 +756,11 @@ public struct MediaConverter: Converter {
             let shown = size.applying(transform)
             let names = FFmpegArguments.colourNames(primaries: colour[AVVideoColorPrimariesKey], transfer: colour[AVVideoTransferFunctionKey],
                                                     matrix: colour[AVVideoYCbCrMatrixKey])
-            return FFmpegArguments.Source(duration: duration, hasVideo: video != nil, hasAudio: audio != nil,
+            return FFmpegArguments.Source(duration: duration, hasVideo: video != nil, hasAudio: audio != nil || unheard,
                                           width: video == nil ? nil : Int(abs(shown.width).rounded()),
                                           height: video == nil ? nil : Int(abs(shown.height).rounded()),
-                                          primaries: names.primaries, transfer: names.transfer, matrix: names.matrix)
+                                          primaries: names.primaries, transfer: names.transfer, matrix: names.matrix,
+                                          channels: channels > 0 ? channels : nil)
         }
     }
 

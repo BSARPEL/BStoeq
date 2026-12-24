@@ -26,6 +26,17 @@ struct BarApp: Identifiable {
     var protected: Bool { id.hasPrefix("com.apple.") || id == AppModel.bundleID }
 }
 
+/// The login item as macOS keeps it. Tests put a stand-in here so they never touch the user's own.
+protocol LoginItemService {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+    func openSettings()
+}
+extension SMAppService: LoginItemService {
+    func openSettings() { Self.openSystemSettingsLoginItems() }
+}
+
 @MainActor final class AppModel: ObservableObject {
     nonisolated static let bundleID = "local.barlet.app"
     static let settingsWindowID = NSUserInterfaceItemIdentifier("Barlet.Settings")
@@ -54,9 +65,9 @@ struct BarApp: Identifiable {
     @Published var selection = "menu"
     @Published var search = ""
     @Published var searchFocusRequest = 0
-    @Published var loginEnabled = SMAppService.mainApp.status == .enabled
+    @Published var loginEnabled = false
     /// macOS asks the user to approve the login item in System Settings before it runs.
-    @Published private(set) var loginNeedsApproval = SMAppService.mainApp.status == .requiresApproval
+    @Published private(set) var loginNeedsApproval = false
     let engine: MenuBarEngine
     let menuLayout = MenuBarLayoutController()
     let downloads: MediaDownloadManager
@@ -94,13 +105,15 @@ struct BarApp: Identifiable {
     private var started = false
     private var sleeping = false
     private let defaults: UserDefaults
+    private let loginItem: LoginItemService
 
     var localizer: Localizer { Localizer(language: preferences.language) }
     func L(_ key: String, _ arguments: CVarArg...) -> String { localizer.text(key, arguments: arguments) }
 
     init(defaults: UserDefaults = .standard, engine: MenuBarEngine? = nil, downloads: MediaDownloadManager? = nil,
-         disk: DiskScanManager? = nil, converter: ConverterManager? = nil) {
+         disk: DiskScanManager? = nil, converter: ConverterManager? = nil, loginItem: LoginItemService = SMAppService.mainApp) {
         self.defaults = defaults
+        self.loginItem = loginItem
         self.downloads = downloads ?? MediaDownloadManager()
         self.disk = disk ?? DiskScanManager()
         self.engine = engine ?? MenuBarEngine()
@@ -128,6 +141,7 @@ struct BarApp: Identifiable {
             self.openSelectedMenu?(request.app, request.action)
         }
         if let converter { self.converter = converter }
+        refreshLoginState()
     }
 
     var availableApps: [BarApp] {
@@ -431,7 +445,7 @@ struct BarApp: Identifiable {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
     func refreshLoginState() {
-        let status = SMAppService.mainApp.status
+        let status = loginItem.status
         if loginEnabled != (status == .enabled) { loginEnabled = status == .enabled }
         if loginNeedsApproval != (status == .requiresApproval) { loginNeedsApproval = status == .requiresApproval }
     }
@@ -441,18 +455,20 @@ struct BarApp: Identifiable {
         let key = "loginItemSetUp"
         guard !defaults.bool(forKey: key) else { return refreshLoginState() }
         defaults.set(true, forKey: key)
-        if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+        if loginItem.status != .enabled { try? loginItem.register() }
         refreshLoginState()
     }
     func setLogin(_ enabled: Bool) {
-        do {
-            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            refreshLoginState()
-            if SMAppService.mainApp.status == .requiresApproval {
-                notice = UserMessage("Oturum açılışında başlatmak için Sistem Ayarları’nda BStoeq’e izin ver.")
-                SMAppService.openSystemSettingsLoginItems()
-            }
-        } catch { self.error = UserMessage("Başlangıç ayarı kaydedilemedi: %@", detail: error.localizedDescription) }
+        var failure: Error?
+        do { if enabled { try loginItem.register() } else { try loginItem.unregister() } } catch { failure = error }
+        refreshLoginState()
+        // Registering throws when the user has turned the item off in System Settings, so the state decides, not the error.
+        if enabled && loginItem.status == .requiresApproval {
+            notice = UserMessage("Oturum açılışında başlatmak için Sistem Ayarları’nda BStoeq’e izin ver.")
+            loginItem.openSettings()
+        } else if let failure {
+            error = UserMessage("Başlangıç ayarı kaydedilemedi: %@", detail: failure.localizedDescription)
+        }
     }
     func exportSettings() {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "BStoeq-settings.json"
@@ -483,7 +499,7 @@ struct BarApp: Identifiable {
     }
     func stop() {
         menuLayout.stop()
-        downloads.cancelAll()
+        downloads.stop()
         disk.cancelScan()
         cache.cancelScan()
         cache.stopCleaning()

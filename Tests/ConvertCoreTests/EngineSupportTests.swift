@@ -92,6 +92,12 @@ final class EngineSupportTests: XCTestCase {
         XCTAssertEqual(TextRecognition.languages(supported: supported, preferred: ["ja-JP", "pt-PT", "fr-FR", "fr-CA"]), ["pt-BR", "fr-FR", "en-US"])
         XCTAssertEqual(TextRecognition.languages(supported: supported, preferred: []), ["en-US"])
         XCTAssertEqual(TextRecognition.languages(supported: [], preferred: ["tr-TR"]), ["en-US"])
+        // The script decides which Chinese is meant, written out or implied by the region.
+        let chinese = ["en-US", "zh-Hans", "zh-Hant", "yue-Hans", "yue-Hant"]
+        for (preferred, expected) in [("zh-Hant-TW", "zh-Hant"), ("zh-TW", "zh-Hant"), ("zh_HK", "zh-Hant"), ("yue-Hant-HK", "yue-Hant"),
+                                      ("zh-Hans-CN", "zh-Hans"), ("zh-CN", "zh-Hans"), ("zh-Hant", "zh-Hant"), ("zh", "zh-Hans")] {
+            XCTAssertEqual(TextRecognition.languages(supported: chinese, preferred: [preferred]), [expected, "en-US"], preferred)
+        }
     }
 
     func testTextIsRecognisedTopToBottomAndCancellingStopsIt() throws {

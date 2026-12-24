@@ -21,14 +21,40 @@ fileprivate struct DuplicateStamp: Equatable, Sendable {
     }
 }
 
+/// Files with the same clone identifier on one volume share all of their blocks. Finder's
+/// Duplicate command makes such copies.
+fileprivate struct DuplicateClone: Hashable, Sendable {
+    let device: dev_t
+    let identifier: UInt64
+
+    /// `nil` where the file system does not say.
+    init?(path: String, device: dev_t) {
+        var request = attrlist()
+        request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
+        request.forkattr = attrgroup_t(ATTR_CMNEXT_CLONEID)
+        // The length of the answer, then the identifier without any padding.
+        let length = MemoryLayout<UInt32>.size + MemoryLayout<UInt64>.size
+        var answer = [UInt8](repeating: 0, count: length)
+        guard getattrlist(path, &request, &answer, length, UInt32(FSOPT_ATTR_CMN_EXTENDED | FSOPT_NOFOLLOW)) == 0 else { return nil }
+        let (size, identifier) = answer.withUnsafeBytes {
+            ($0.loadUnaligned(as: UInt32.self), $0.loadUnaligned(fromByteOffset: MemoryLayout<UInt32>.size, as: UInt64.self))
+        }
+        guard Int(size) == length, identifier != 0 else { return nil }
+        self.device = device; self.identifier = identifier
+    }
+}
+
 /// One copy of a file whose content the scan read in full.
 public struct DuplicateFile: Identifiable, Sendable {
     public var id: String { path }
     public let path: String
-    /// Allocated bytes: what moving this copy to the Trash would free.
+    /// Allocated bytes. What moving copies would free is `DuplicateGroup.freed`.
     public let bytes: Int64
     public let modified: Date
+    /// The file has other hard links, so its blocks stay in use when this name goes.
+    public let linked: Bool
     fileprivate let stamp: DuplicateStamp
+    fileprivate let clone: DuplicateClone?
 
     public var name: String { (path as NSString).lastPathComponent }
     public var folder: String { (path as NSString).deletingLastPathComponent }
@@ -39,8 +65,40 @@ public struct DuplicateGroup: Identifiable, Sendable {
     public let id: String
     public let files: [DuplicateFile]
 
-    /// Space taken by every copy except one.
-    public var reclaimable: Int64 { files.dropFirst().reduce(0) { $0 + $1.bytes } }
+    /// What moving every copy except the oldest would free.
+    public let reclaimable: Int64
+    /// Clones that more than one file of the group belongs to.
+    private let shared: Set<DuplicateClone>
+
+    fileprivate init(id: String, files: [DuplicateFile]) {
+        self.id = id; self.files = files
+        var seen = Set<DuplicateClone>()
+        shared = Set(files.compactMap(\.clone).filter { !seen.insert($0).inserted })
+        let oldest = files.first?.id
+        reclaimable = Self.freed(files, shared: shared) { $0.id != oldest }
+    }
+
+    /// Whether another file of the group uses the same blocks.
+    public func sharesStorage(_ file: DuplicateFile) -> Bool { file.clone.map(shared.contains) ?? false }
+
+    /// The space that opens up when the given copies are gone: nothing for a name whose
+    /// file has other hard links, and the blocks of clones once, and only when no clone
+    /// of the group stays behind.
+    public func freed(_ isMoved: (DuplicateFile) -> Bool) -> Int64 { Self.freed(files, shared: shared, isMoved) }
+
+    private static func freed(_ files: [DuplicateFile], shared: Set<DuplicateClone>, _ isMoved: (DuplicateFile) -> Bool) -> Int64 {
+        var total: Int64 = 0
+        var clones: [DuplicateClone: Int64] = [:], inUse = Set<DuplicateClone>()
+        for file in files {
+            let goes = isMoved(file) && !file.linked
+            if let clone = file.clone, shared.contains(clone) {
+                if goes { clones[clone] = max(clones[clone] ?? 0, file.bytes) } else { inUse.insert(clone) }
+            } else if goes {
+                total += file.bytes
+            }
+        }
+        return clones.reduce(total) { inUse.contains($1.key) ? $0 : $0 + $1.value }
+    }
 
     /// A group needs two copies to be a group.
     public func keeping(_ isIncluded: (DuplicateFile) -> Bool) -> DuplicateGroup? {
@@ -74,6 +132,8 @@ public struct DuplicateTrashResult: Sendable {
     public fileprivate(set) var moved: [DuplicateFile] = []
     /// Changed since the scan, or no unchanged copy would have remained.
     public fileprivate(set) var skipped: [DuplicateFile] = []
+    /// In a place that macOS, the account or BStoeq needs.
+    public fileprivate(set) var protected: [DuplicateFile] = []
     public fileprivate(set) var failed: [DuplicateFile] = []
 }
 
@@ -102,10 +162,11 @@ public enum DuplicateFinder {
     ///
     /// Hidden items, packages such as apps and photo libraries, and the home Library
     /// are not entered: copies in there belong to the software that put them there.
-    /// Links are not followed, and the several names of one hard-linked file count as
-    /// one file. Returns `nil` when cancelled or when `root` is not a readable folder.
+    /// Neither are folders that belong to macOS as a whole or to `ownBundle`, since nothing
+    /// in them may be moved. Links are not followed, and the several names of one hard-linked
+    /// file count as one file. Returns `nil` when cancelled or when `root` is not a readable folder.
     public static func scan(_ root: String, home: String = NSHomeDirectory(), minimumBytes: Int64 = 1_000_000,
-                            mountPoints: Set<String> = [], isCancelled: () -> Bool = { false },
+                            mountPoints: Set<String> = [], ownBundle: String? = nil, isCancelled: () -> Bool = { false },
                             progress: (DuplicateScanProgress) -> Void = { _ in }) -> DuplicateScanResult? {
         // Reading a cloud-only file would make its provider download it.
         let policy = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
@@ -124,7 +185,7 @@ public enum DuplicateFinder {
         var unreadable = 0, skipped = 0
         var folders: [String] = []
         var bySize: [off_t: [Candidate]] = [:]
-        guard list(root, home: home, minimumBytes: max(1, minimumBytes), mountPoints: mountPoints,
+        guard list(root, home: home, minimumBytes: max(1, minimumBytes), mountPoints: mountPoints, ownBundle: ownBundle,
                    folders: &folders, bySize: &bySize, unreadable: &unreadable, skipped: &skipped,
                    isCancelled: isCancelled, visit: { path in
                        state.files += 1
@@ -134,7 +195,8 @@ public enum DuplicateFinder {
         // Only files that share their length with another can be copies of it.
         let sameLength = bySize.values.filter { $0.count > 1 }.map { group in
             group.map { Located(path: DiskListing.join(folders[Int($0.folder)], $0.name), status: $0.status) }
-        }
+                .filter { !DiskSafety.isProtected($0.path, home: home, ownBundle: ownBundle) }
+        }.filter { $0.count > 1 }
         bySize = [:]
         state.stage = .comparing
         state.path = ""
@@ -197,7 +259,8 @@ public enum DuplicateFinder {
                 DuplicateFile(path: file.path, bytes: Int64(file.status.st_blocks) * 512,
                               modified: Date(timeIntervalSince1970: Double(file.status.st_mtimespec.tv_sec)
                                              + Double(file.status.st_mtimespec.tv_nsec) / 1e9),
-                              stamp: DuplicateStamp(file.status))
+                              linked: file.status.st_nlink > 1, stamp: DuplicateStamp(file.status),
+                              clone: DuplicateClone(path: file.path, device: file.status.st_dev))
             }.sorted { $0.modified != $1.modified ? $0.modified < $1.modified : $0.path < $1.path }
             let hex = entry.digest.map { String(format: "%02x", $0) }.joined()
             return DuplicateGroup(id: "\(hex)-\(entry.files[0].status.st_size)", files: files)
@@ -207,7 +270,7 @@ public enum DuplicateFinder {
         return DuplicateScanResult(groups: groups, scannedFiles: state.files, unreadable: unreadable, skipped: skipped)
     }
 
-    private static func list(_ root: String, home: String, minimumBytes: Int64, mountPoints: Set<String>,
+    private static func list(_ root: String, home: String, minimumBytes: Int64, mountPoints: Set<String>, ownBundle: String?,
                              folders: inout [String], bySize: inout [off_t: [Candidate]],
                              unreadable: inout Int, skipped: inout Int, isCancelled: () -> Bool,
                              visit: (() -> String) -> Void) -> Bool {
@@ -251,7 +314,8 @@ public enum DuplicateFinder {
                     let cloudOnly = status.st_flags & UInt32(SF_DATALESS) != 0
                     let mounted = mountLengths.contains(Int(entry.pointee.fts_pathlen)) && mounts.contains(path)
                     if cloudOnly || mounted { skipped += 1 }
-                    if hidden || cloudOnly || mounted || path == library || path == libraryAlias || isPackage(path) {
+                    if hidden || cloudOnly || mounted || path == library || path == libraryAlias
+                        || DiskSafety.isSealed(path, ownBundle: ownBundle) || isPackage(path) {
                         fts_set(stream, entry, FTS_SKIP)
                         continue
                     }
@@ -348,8 +412,11 @@ public enum DuplicateFinder {
             for file in chosen {
                 if isCancelled() { return result }
                 defer { done += 1; progress(done) }
-                guard kept.contains(where: unchanged), unchanged(file),
-                      !DiskSafety.isProtected(file.path, home: home, volumes: mountPoints, ownBundle: ownBundle) else {
+                guard !DiskSafety.isProtected(file.path, home: home, volumes: mountPoints, ownBundle: ownBundle) else {
+                    result.protected.append(file)
+                    continue
+                }
+                guard kept.contains(where: unchanged), unchanged(file) else {
                     result.skipped.append(file)
                     continue
                 }

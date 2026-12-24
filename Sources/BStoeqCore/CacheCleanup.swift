@@ -6,6 +6,7 @@ public struct CacheFile: Sendable {
     public let path: String
     public let bytes: Int64
     fileprivate let root: CacheRoot
+    fileprivate let owner: String?
     fileprivate let stamp: FileStamp
 }
 
@@ -188,14 +189,23 @@ public enum CacheCleanup {
         }
     }
 
+    /// Reads after the first one leave no trace: macOS updates the access time only while
+    /// it is older than the last change. What an open app keeps under its own identifier
+    /// is therefore taken to be in use, whatever its dates say.
+    private static func identifiers(_ running: RunningAppSnapshot) -> Set<String> {
+        Set(running.identifiers.map { $0.lowercased() })
+    }
+
     public static func scan(home: String, now: Date = Date(),
                             mountPoints: Set<String> = DiskScanner.mountPoints(),
+                            running: () -> RunningAppSnapshot = RunningAppSnapshot.current,
                             progress: (CacheSource) -> Void = { _ in },
                             isCancelled: () -> Bool = { false }) throws -> CacheScanResult {
         try usingLocalData {
             if isCancelled() { throw CancellationError() }
             let location = try Location(home: home, mountPoints: mountPoints)
             let cutoff = now.timeIntervalSince1970 - minimumAge
+            let active = identifiers(running())
             var groups: [CacheGroup] = [], unreadable = 0, completed = 0
             var reports: [CacheSourceReport] = []
             for source in CacheSource.allCases {
@@ -219,7 +229,7 @@ public enum CacheCleanup {
                     if isCancelled() { throw CancellationError() }
                     do {
                         guard let path = try location.directory(root.relativePath) else { continue }
-                        let part = try scan(root, at: path, in: location, cutoff: cutoff, isCancelled: isCancelled)
+                        let part = try scan(root, at: path, in: location, cutoff: cutoff, active: active, isCancelled: isCancelled)
                         groups.append(contentsOf: part.groups)
                         unreadable += part.unreadable
                         completed += 1
@@ -280,7 +290,7 @@ public enum CacheCleanup {
     }
 
     private static func scan(_ root: CacheRoot, at path: String, in location: Location, cutoff: TimeInterval,
-                             isCancelled: () -> Bool) throws -> CacheScanResult {
+                             active: Set<String>, isCancelled: () -> Bool) throws -> CacheScanResult {
         guard access(path, R_OK | X_OK) == 0 else { throw posixError(errno) }
         guard let buffer = strdup(path) else { throw posixError(ENOMEM) }
         defer { free(buffer) }
@@ -325,8 +335,10 @@ public enum CacheCleanup {
                       !isStoreFile((path as NSString).lastPathComponent) else { continue }
                 let relative = path.dropFirst(prefixLength)
                 guard root.accepts(relativeFile: relative, path: path, status: status, cutoff: cutoff) else { continue }
-                files[root.groupName(for: relative), default: []].append(
-                    CacheFile(path: path, bytes: Int64(status.st_blocks) * 512, root: root, stamp: FileStamp(status))
+                let group = root.groupName(for: relative), owner = root.owner(groupName: group)
+                if let owner, active.contains(owner.lowercased()) { continue }
+                files[group, default: []].append(
+                    CacheFile(path: path, bytes: Int64(status.st_blocks) * 512, root: root, owner: owner, stamp: FileStamp(status))
                 )
             case FTS_DNR, FTS_ERR, FTS_NS:
                 if item.fts_errno != ENOENT { unreadable += 1 }
@@ -342,6 +354,7 @@ public enum CacheCleanup {
 
     public static func clean(_ files: [CacheFile], home: String, now: Date = Date(),
                              mountPoints: Set<String> = DiskScanner.mountPoints(),
+                             running: () -> RunningAppSnapshot = RunningAppSnapshot.current,
                              isCancelled: () -> Bool = { false }, progress: (Int) -> Void = { _ in },
                              moveToTrash: (URL) throws -> Void) -> CacheCleanResult {
         usingLocalData {
@@ -350,6 +363,8 @@ public enum CacheCleanup {
             let location = try? Location(home: home, mountPoints: mountPoints)
             let cutoff = now.timeIntervalSince1970 - minimumAge
             var processed = 0, lastReport = 0
+            // An app may be opened while files are moving; look again whenever another app's begin.
+            var owner: String?, inUse = false
             for file in files {
                 if isCancelled() { break }
                 defer {
@@ -359,7 +374,11 @@ public enum CacheCleanup {
                         progress(processed)
                     }
                 }
-                guard let location, location.stillContains(file, cutoff: cutoff) else {
+                if file.owner != owner {
+                    owner = file.owner
+                    inUse = owner.map { identifiers(running()).contains($0.lowercased()) } ?? false
+                }
+                guard !inUse, let location, location.stillContains(file, cutoff: cutoff) else {
                     result.skipped.append(file)
                     continue
                 }

@@ -83,7 +83,7 @@ private struct RevealPanelView: View {
     private var isBar: Bool { model.preferences.revealMode == .bar }
     private func L(_ key: String) -> String { model.L(key) }
     private var apps: [BarApp] {
-        model.panelApps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+        model.panelApps.filter { search.isEmpty || $0.name.matchesSearch(search) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: isBar ? 8 : 10) {

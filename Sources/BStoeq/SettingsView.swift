@@ -245,7 +245,7 @@ struct SettingsView: View {
     private var filteredApps: [BarApp] {
         (allApps ? model.apps : model.availableApps).filter {
             (filter == nil || model.visibility($0.id) == filter) &&
-            (model.search.isEmpty || $0.name.localizedCaseInsensitiveContains(model.search) || $0.id.localizedCaseInsensitiveContains(model.search))
+            (model.search.isEmpty || $0.name.matchesSearch(model.search) || $0.id.matchesSearch(model.search))
         }
     }
 

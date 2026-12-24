@@ -15,7 +15,7 @@ public struct PDFConverter: Converter {
     /// Pages beyond this are rendered smaller: a bitmap of 12,000 px a side is already half a gigabyte.
     private static let longestSide = 12_000.0
     /// What a PDF page may measure (200 inches); an image claiming 1 dpi would otherwise make a page of metres.
-    private static let longestPage = 14_400.0
+    static let longestPage = 14_400.0
     /// The formats whose pixels are kept losslessly on a merged page; other images without alpha become JPEG once.
     private static let losslessImages: Set<String> = ["png", "tiff", "bmp", "gif", "ico", "psd", "svg"]
     private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
@@ -114,19 +114,39 @@ public struct PDFConverter: Converter {
 
     // MARK: Text
 
-    /// The text layer, pages apart by a blank line; a scan has none, so its pages are read by Vision.
-    private static func writeText(_ document: PDFDocument, _ request: ConversionRequest, _ context: ConversionContext) throws -> URL {
+    /// The text layer, pages apart by a blank line. A scanned page has none, also between typed ones: it is read by Vision.
+    static func writeText(_ document: PDFDocument, _ request: ConversionRequest, _ context: ConversionContext,
+                          recognize: (CGImage, @escaping @Sendable () -> Bool) throws -> String = { try TextRecognition.text(in: $0, isCancelled: $1) }) throws -> URL {
         var pages: [String] = []
-        for index in 0..<document.pageCount {
+        var recognized = false
+        // One page that Vision fails on must not cost the text of all the others.
+        var unread: Error?
+        let count = document.pageCount
+        for index in 0..<count {
             try context.checkCancelled()
-            pages.append(document.page(at: index)?.string?.trimmingCharacters(in: .newlines) ?? "")
+            guard let page = document.page(at: index) else { continue }
+            var text = page.string?.trimmingCharacters(in: .newlines) ?? ""
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                do {
+                    text = try autoreleasepool {
+                        // An empty page has nothing to read.
+                        guard let rendered = render(page, dpi: 200), !isWhite(rendered.image) else { return "" }
+                        return try recognize(rendered.image, context.isCancelled).trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                } catch let error as CancellationError {
+                    throw error
+                } catch {
+                    unread = unread ?? error
+                }
+                recognized = recognized || !text.isEmpty
+            }
+            if !text.isEmpty { pages.append(text) }
+            context.progress(Double(index + 1) / Double(count))
         }
-        var text = pages.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: "\n\n")
-        if text.isEmpty {
-            text = try recognize(document, context)
-            guard !text.isEmpty else { throw ConversionFailure("PDF’te metin bulunamadı.") }
-            context.note("Metin sayfa görüntülerinden tanındı (OCR); hatalar olabilir.")
-        }
+        guard !pages.isEmpty else { throw unread ?? ConversionFailure("PDF’te metin bulunamadı.") }
+        if unread != nil { context.note("Bazı taranmış sayfalar okunamadı; metinleri sonuçta yok.") }
+        if recognized { context.note("Metin sayfa görüntülerinden tanındı (OCR); hatalar olabilir.") }
+        let text = pages.joined(separator: "\n\n")
         let url = request.outputURL()
         switch request.outputFormat.id {
         case "txt":
@@ -139,6 +159,19 @@ public struct PDFConverter: Converter {
         }
         context.progress(1)
         return url
+    }
+
+    /// Whether a page drawn by `render` shows nothing at all.
+    private static func isWhite(_ image: CGImage) -> Bool {
+        guard let data = image.dataProvider?.data as Data? else { return false }
+        let width = image.width, rowBytes = image.bytesPerRow
+        return data.withUnsafeBytes { pixels in
+            (0..<image.height).allSatisfy { row in
+                let line = pixels[row * rowBytes ..< row * rowBytes + width * 4]
+                // Red, green and blue; the fourth byte is not used.
+                return stride(from: line.startIndex, to: line.endIndex, by: 4).allSatisfy { line[$0] & line[$0 + 1] & line[$0 + 2] == 0xFF }
+            }
+        }
     }
 
     /// Every page drawn at 200 dpi and read by Vision; pages apart by a blank line, empty pages left out.
@@ -198,9 +231,12 @@ public struct PDFConverter: Converter {
         guard let filter = QuartzFilter(properties: properties) else { throw ConversionFailure("Dönüştürülemedi: %@", detail: "Quartz") }
         let url = request.outputURL()
         // "QuartzFilter" is the write option PDFDocument.h documents for this; it has no constant of its own.
-        guard document.write(to: url, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) else {
-            throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF")
-        }
+        var writeOptions: [PDFDocumentWriteOption: Any] = [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]
+        // A document with only an owner password would otherwise carry its old encryption over with password
+        // hashes that no longer match: nothing could open the result.
+        if document.isEncrypted { writeOptions[.userPasswordOption] = ""; writeOptions[.ownerPasswordOption] = "" }
+        guard document.write(to: url, withOptions: writeOptions), let result = PDFDocument(url: url), !result.isLocked,
+              result.pageCount == document.pageCount else { throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF") }
         context.progress(1)
         return url
     }
@@ -272,7 +308,7 @@ public struct PDFConverter: Converter {
                     build(entries, in: merged, offset: first, under: item)
                 }
             } else {
-                for document in try imagePages(source, format: format, quality: quality, context) {
+                for document in try imagePages(source, format: format, quality: quality, keepMetadata: request.options.keepMetadata, context) {
                     guard let page = document.page(at: 0) else { throw ConversionFailure("Bu görüntü okunamadı.") }
                     opened.append(document)
                     merged.insert(page, at: merged.pageCount)
@@ -337,9 +373,10 @@ public struct PDFConverter: Converter {
     // MARK: Images as pages
 
     /// One one-page document per image (every page of a TIFF, the largest picture of an icon, else the main
-    /// picture), sized by the image's resolution. A JPEG keeps its own stream, turned by the page; other
-    /// photos without transparency are encoded as JPEG once; the rest is kept losslessly.
-    private static func imagePages(_ url: URL, format: FileFormat?, quality: Double, _ context: ConversionContext) throws -> [PDFDocument] {
+    /// picture), sized by the image's resolution. A JPEG keeps its own stream (without its metadata when that
+    /// is not to be kept), turned by the page; other photos without transparency are encoded as JPEG once;
+    /// the rest is kept losslessly.
+    private static func imagePages(_ url: URL, format: FileFormat?, quality: Double, keepMetadata: Bool, _ context: ConversionContext) throws -> [PDFDocument] {
         if format?.id == "svg" { return [try vectorImagePage(url)] }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) > 0 else { throw ConversionFailure("Bu görüntü okunamadı.") }
@@ -363,16 +400,16 @@ public struct PDFConverter: Converter {
             return try autoreleasepool {
                 let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
                 // The file's own stream: decoding and encoding it again would only lose quality and gain size.
-                let stream = isJPEG ? CGDataProvider(url: url as CFURL).flatMap {
-                    CGImage(jpegDataProviderSource: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-                } : nil
+                let provider = !isJPEG ? nil : keepMetadata ? CGDataProvider(url: url as CFURL)
+                    : (try? Data(contentsOf: url)).flatMap(ImageConverter.withoutMetadata).flatMap { CGDataProvider(data: $0 as CFData) }
+                let stream = provider.flatMap { CGImage(jpegDataProviderSource: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }
                 guard let decoded = stream ?? CGImageSourceCreateImageAtIndex(source, index, nil) else {
                     throw ConversionFailure("Bu görüntü okunamadı.")
                 }
                 var image = decoded
                 let alpha = (properties[kCGImagePropertyHasAlpha] as? Bool) == true
                     || ![.none, .noneSkipFirst, .noneSkipLast].contains(decoded.alphaInfo)
-                if !isJPEG, !alpha, !losslessImages.contains(format?.id ?? "") { image = try jpegOnce(decoded, quality: quality) }
+                if stream == nil, isJPEG || (!alpha && !losslessImages.contains(format?.id ?? "")) { image = try jpegOnce(decoded, quality: quality) }
                 let orientation = (properties[kCGImagePropertyOrientation] as? Int).flatMap { (1...8).contains($0) ? $0 : nil } ?? 1
                 func dpi(_ key: CFString) -> Double {
                     let value = (properties[key] as? Double) ?? 0

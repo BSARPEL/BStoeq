@@ -45,7 +45,7 @@ public struct ArchiveListing: Sendable {
 
     public func children(of directory: String, search: String = "") -> [ArchiveEntry] {
         if !search.isEmpty {
-            return entries.filter { $0.path != "." && $0.path.localizedCaseInsensitiveContains(search) }
+            return entries.filter { $0.path != "." && $0.path.matchesSearch(search) }
         }
         // tar -C folder -cf archive.tar . records the root as ".". Hide that extra
         // navigation level while keeping the exact stored names for engine selections.
@@ -104,9 +104,10 @@ public enum ListingParser {
         let entries = String(normalized[divider.upperBound...]).components(separatedBy: "\n\n").compactMap { block -> ArchiveEntry? in
             let f = fields(block)
             let streamFormats = ["gzip", "bzip2", "xz", "lzma", "Z"]
-            let implicitName = streamFormats.contains(metadata["Type"] ?? "") && f["Size"] != nil
+            // A .Z file stores no original size, only the packed one.
+            let implicitName = streamFormats.contains(metadata["Type"] ?? "") && (f["Size"] ?? f["Packed Size"]) != nil
                 ? ((metadata["Path"] ?? "Archive") as NSString).lastPathComponent : nil
-            guard let path = f["Path"] ?? implicitName.map({ ($0 as NSString).deletingPathExtension }), !path.isEmpty else { return nil }
+            guard let path = f["Path"] ?? implicitName.map(streamOutputName), !path.isEmpty else { return nil }
             let attr = f["Attributes"] ?? ""
             let mode = f["Mode"] ?? ""
             return ArchiveEntry(path: path, size: max(0, Int64(f["Size"] ?? "") ?? 0),
@@ -117,16 +118,27 @@ public enum ListingParser {
         }
         return ArchiveListing(entries: entries, metadata: metadata)
     }
+    /// The name 7-Zip gives the file in a stream that stores none. Selections and the check
+    /// after extraction use it, so it has to match exactly.
+    private static func streamOutputName(_ archive: String) -> String {
+        let name = archive as NSString
+        if name.pathExtension.isEmpty { return archive + "~" }
+        return name.deletingPathExtension + (name.pathExtension.lowercased() == "taz" ? ".tar" : "")
+    }
 }
 
 public enum ArchiveSafety {
     public static func validatePath(_ path: String) throws {
         let portable = path.replacingOccurrences(of: "\\", with: "/")
         let components = portable.components(separatedBy: "/")
-        if path.isEmpty || portable.hasPrefix("/") || components.contains("..") || path.contains(":") ||
+        if path.isEmpty || portable.hasPrefix("/") || components.contains("..") || isDrive(components[0]) ||
             path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
             throw ArchiveError.unsafePath(path)
         }
+    }
+    /// "C:" at the start is a Windows drive. Any other colon is part of a name: Finder shows it as "/".
+    private static func isDrive(_ component: String) -> Bool {
+        component.count == 2 && component.hasSuffix(":") && component.first?.isASCII == true && component.first?.isLetter == true
     }
     public static func validate(_ entries: [ArchiveEntry]) throws {
         for entry in entries {

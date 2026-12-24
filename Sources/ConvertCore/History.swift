@@ -113,6 +113,8 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
     public var outputs: [Output]
     /// At most `problemLimit`.
     public var problems: [Problem]
+    /// Every source that failed, also those past `problemLimit`, in the order of `sources`: what a retry takes.
+    public var failedSources: [String]
     public var notices: [String]
     public var originalsTrashed: Bool
     /// Sources that were converted, that failed and that were skipped.
@@ -120,8 +122,13 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
     public var failures: Int
     public var skipped: Int
     public var wasCancelled: Bool
+    /// What was chosen for this job alone; nil where nothing was. The stored settings do not know these, so a
+    /// retry takes them from here.
+    public var imageResize: ImageResize?
+    public var videoMaxHeight: Int?
+    public var removeAudio: Bool?
 
-    /// The counts default to what the lists say.
+    /// The counts default to what the lists say; `failedSources` is read from `problems` before they are cut.
     public init(id: UUID = UUID(), date: Date, origin: Origin, targetID: String, targetTitle: String, titleIsKey: Bool,
                 sources: [String], outputs: [Output], problems: [Problem] = [], notices: [String] = [],
                 originalsTrashed: Bool = false, converted: Int? = nil, failures: Int? = nil, skipped: Int? = nil,
@@ -129,6 +136,7 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
         self.id = id; self.date = date; self.origin = origin; self.targetID = targetID; self.targetTitle = targetTitle
         self.titleIsKey = titleIsKey; self.sources = sources; self.outputs = outputs
         self.problems = Array(problems.prefix(Self.problemLimit)); self.notices = notices
+        failedSources = problems.filter(\.failed).map(\.source)
         self.originalsTrashed = originalsTrashed; self.wasCancelled = wasCancelled
         let failed = failures ?? problems.filter(\.failed).count
         let passed = skipped ?? problems.count - problems.filter(\.failed).count
@@ -154,6 +162,11 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
                   failures: (try? c.decodeIfPresent(Int.self, forKey: .failures)) ?? nil,
                   skipped: (try? c.decodeIfPresent(Int.self, forKey: .skipped)) ?? nil,
                   wasCancelled: (try? c.decodeIfPresent(Bool.self, forKey: .wasCancelled)) ?? false)
+        // Older history has only the problems it kept; the list read from those stands in.
+        if let failed = (try? c.decodeIfPresent([String].self, forKey: .failedSources)) ?? nil { failedSources = failed }
+        imageResize = (try? c.decodeIfPresent(ImageResize.self, forKey: .imageResize)) ?? nil
+        videoMaxHeight = ((try? c.decodeIfPresent(Int.self, forKey: .videoMaxHeight)) ?? nil).flatMap { ConversionOptions.videoHeights.contains($0) ? $0 : nil }
+        removeAudio = (try? c.decodeIfPresent(Bool.self, forKey: .removeAudio)) ?? nil
     }
 
     /// What may be undone: a single file that is still the file the conversion wrote (same size and
@@ -188,10 +201,10 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
     /// Failed sources that still exist.
     public func retryable() -> [URL] {
         var seen = Set<String>()
-        return problems.compactMap { problem in
+        return failedSources.compactMap { path in
             var status = stat()
-            guard problem.failed, lstat(problem.source, &status) == 0, seen.insert(problem.source).inserted else { return nil }
-            return URL(fileURLWithPath: problem.source)
+            guard lstat(path, &status) == 0, seen.insert(path).inserted else { return nil }
+            return URL(fileURLWithPath: path)
         }
     }
 
@@ -206,12 +219,17 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
             }
         }
         let outputs = result.outputs.compactMap { Output(recording: $0) }
-        return ConversionRecord(id: result.job.id, date: date, origin: origin, targetID: result.job.target.id,
-                                targetTitle: result.job.target.title, titleIsKey: result.job.target.titleIsKey,
-                                sources: result.sources.map(\.path), outputs: outputs, problems: problems,
-                                notices: result.notices, originalsTrashed: result.originalsTrashed,
-                                converted: result.converted, failures: result.failed, skipped: result.skipped,
-                                wasCancelled: result.wasCancelled)
+        var record = ConversionRecord(id: result.job.id, date: date, origin: origin, targetID: result.job.target.id,
+                                      targetTitle: result.job.target.title, titleIsKey: result.job.target.titleIsKey,
+                                      sources: result.sources.map(\.path), outputs: outputs, problems: problems,
+                                      notices: result.notices, originalsTrashed: result.originalsTrashed,
+                                      converted: result.converted, failures: result.failed, skipped: result.skipped,
+                                      wasCancelled: result.wasCancelled)
+        let options = result.job.options
+        if options.imageResize != .original { record.imageResize = options.imageResize }
+        if options.videoMaxHeight != 0 { record.videoMaxHeight = options.videoMaxHeight }
+        if options.removeAudio { record.removeAudio = true }
+        return record
     }
 
     // MARK: Pieces

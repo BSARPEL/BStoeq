@@ -11,6 +11,7 @@ struct DuplicatesView: View {
     static let pageSize = 30
     private func L(_ key: String, _ arguments: CVarArg...) -> String { model.localizer.text(key, arguments: arguments) }
     private func files(_ count: Int) -> String { count == 1 ? L("1 dosya") : L("%d dosya", count) }
+    private func bytes(_ value: Int64) -> String { DiskView.bytes(value, language: model.localizer.language) }
     private func short(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
     private var busy: Bool { finder.phase != .ready }
 
@@ -38,11 +39,21 @@ struct DuplicatesView: View {
                 scanningCard
             case .ready, .trashing:
                 if let report = finder.report { outcome(report) }
+                // Above the result: "nothing found" means little when most files were not compared.
+                if let skipped = Self.skippedNote(finder.skipped, model.localizer) {
+                    note(skipped, icon: "icloud", color: Palette.accent).accessibilityIdentifier("duplicates-skipped")
+                }
                 result
                 if finder.unreadable > 0 { accessNote }
             }
         }
         .onChange(of: finder.phase) { _, phase in if phase == .scanning { limit = Self.pageSize } }
+    }
+
+    static func skippedNote(_ count: Int, _ localizer: Localizer) -> String? {
+        guard count > 0 else { return nil }
+        let items = count == 1 ? localizer.text("1 öğe") : localizer.text("%d öğe", count)
+        return localizer.text("Yalnızca bulutta ya da başka bir diskte olduğu için karşılaştırılmayan · %@", items)
     }
 
     // MARK: Choosing what to scan
@@ -79,7 +90,7 @@ struct DuplicatesView: View {
                 Picker(L("En küçük dosya boyutu"), selection: Binding(get: { finder.minimumBytes },
                                                                      set: { finder.setMinimumBytes($0) })) {
                     ForEach(DuplicateFinderManager.sizeOptions, id: \.self) { size in
-                        Text(size <= 1 ? L("Tüm boyutlar") : DiskView.bytes(size)).tag(size)
+                        Text(size <= 1 ? L("Tüm boyutlar") : bytes(size)).tag(size)
                     }
                 }.labelsHidden().frame(width: 140).controlSize(.small)
                     .accessibilityIdentifier("duplicates-minimum-size")
@@ -200,7 +211,7 @@ struct DuplicatesView: View {
                     .accessibilityIdentifier("duplicates-stop-moving")
             } else {
                 Text(finder.selectedCount == 0 ? L("Seçim yapılmadı")
-                     : L("Seçim · %@", files(finder.selectedCount) + " · " + DiskView.bytes(finder.selectedBytes)))
+                     : L("Seçim · %@", files(finder.selectedCount) + " · " + bytes(finder.selectedBytes)))
                     .font(.system(size: 11, weight: finder.selectedCount == 0 ? .regular : .medium))
                     .foregroundStyle(finder.selectedCount == 0 ? .secondary : .primary).monospacedDigit()
                     .accessibilityIdentifier("duplicates-selection")
@@ -215,8 +226,8 @@ struct DuplicatesView: View {
 
     private var bulkBar: some View {
         HStack(spacing: 14) {
-            Text(finder.groups.count == 1 ? L("1 grup · %@ yer açılabilir", DiskView.bytes(finder.reclaimable))
-                 : L("%d grup · %@ yer açılabilir", finder.groups.count, DiskView.bytes(finder.reclaimable)))
+            Text(finder.groups.count == 1 ? L("1 grup · %@ yer açılabilir", bytes(finder.reclaimable))
+                 : L("%d grup · %@ yer açılabilir", finder.groups.count, bytes(finder.reclaimable)))
                 .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
                 .accessibilityIdentifier("duplicates-summary")
             Spacer(minLength: 8)
@@ -234,7 +245,7 @@ struct DuplicatesView: View {
                     .frame(width: 22, height: 22).accessibilityHidden(true)
                 Text(verbatim: group.files[0].name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(L("%d kopya · her biri %@", group.files.count, DiskView.bytes(group.files[0].bytes)))
+                Text(L("%d kopya · her biri %@", group.files.count, bytes(group.files[0].bytes)))
                     .font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
             }.padding(.horizontal, 14).padding(.top, 11).padding(.bottom, 5)
             ForEach(Array(group.files.enumerated()), id: \.element.id) { index, file in
@@ -254,6 +265,9 @@ struct DuplicatesView: View {
                     Text(verbatim: file.name).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: short(file.folder)).font(.system(size: 10)).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).help(file.path)
+                    if let storage = Self.storageNote(file, in: group) {
+                        Text(L(storage)).font(.system(size: 9)).foregroundStyle(.tertiary).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 8)
                 if oldest {
@@ -273,6 +287,12 @@ struct DuplicatesView: View {
             .accessibilityIdentifier("duplicates-file-\(file.path)")
     }
 
+    /// Why moving this copy may free nothing, as a message key.
+    static func storageNote(_ file: DuplicateFile, in group: DuplicateGroup) -> String? {
+        if file.linked { return "Başka bir yerde de bağlantısı var; taşımak yer açmayabilir" }
+        return group.sharesStorage(file) ? "Alanını başka bir kopyayla paylaşıyor; tek başına taşımak yer açmaz" : nil
+    }
+
     // MARK: Trash
 
     private func confirmTrash() {
@@ -280,7 +300,7 @@ struct DuplicatesView: View {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = L("Seçili kopyalar Çöp Sepeti’ne taşınsın mı?")
-        alert.informativeText = files(finder.selectedCount) + " · " + DiskView.bytes(finder.selectedBytes) + "\n\n"
+        alert.informativeText = files(finder.selectedCount) + " · " + bytes(finder.selectedBytes) + "\n\n"
             + L("Her grupta işaretlemediğin en az bir kopya yerinde kalır. Seçtiklerini Çöp Sepeti’nden geri alabilirsin.")
         alert.addButton(withTitle: L("Vazgeç"))
         alert.addButton(withTitle: L("Çöp Sepeti’ne taşı")).hasDestructiveAction = true
@@ -288,12 +308,13 @@ struct DuplicatesView: View {
     }
 
     private func outcome(_ report: DuplicateTrashSummary) -> some View {
-        var lines = [L("Çöp Sepeti’ne taşınan · %@ · %@", files(report.movedCount), DiskView.bytes(report.movedBytes))]
+        var lines = [L("Çöp Sepeti’ne taşınan · %@ · %@", files(report.movedCount), bytes(report.movedBytes))]
         if report.skippedCount > 0 { lines.append(L("Taramadan sonra değiştiği için atlanan · %@", files(report.skippedCount))) }
+        if report.protectedCount > 0 { lines.append(L("Korunan bir konumda olduğu için atlanan · %@", files(report.protectedCount))) }
         if report.failedCount > 0 { lines.append(L("Taşınamayan · %@", files(report.failedCount))) }
         if report.wasStopped { lines.append(L("Temizlik durduruldu. Kalan öğeleri listeden inceleyebilirsin.")) }
         if report.movedCount > 0 { lines.append(L("Disk alanı Çöp Sepeti boşaltıldığında açılır.")) }
-        let warning = report.wasStopped || report.skippedCount > 0 || report.failedCount > 0
+        let warning = report.wasStopped || report.skippedCount > 0 || report.protectedCount > 0 || report.failedCount > 0
         return HStack(spacing: 10) {
             note(lines.joined(separator: "\n"), icon: warning ? "exclamationmark.triangle" : "checkmark.circle",
                  color: warning ? .orange : .green)

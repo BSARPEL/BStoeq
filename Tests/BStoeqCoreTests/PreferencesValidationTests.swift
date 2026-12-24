@@ -215,4 +215,12 @@ final class PreferencesValidationTests: XCTestCase {
         XCTAssertEqual(preferences.converter.options.location, .besideSource)
         XCTAssertTrue(preferences.converter.watch.isEmpty)
     }
+
+    func testDiskLayoutIsKeptAndAnUnknownOneFallsBackToTheList() throws {
+        var preferences = Preferences()
+        XCTAssertEqual(preferences.diskLayout, .list)
+        preferences.diskLayout = .columns
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(preferences)).diskLayout, .columns)
+        XCTAssertEqual(try JSONDecoder().decode(Preferences.self, from: Data(#"{"diskLayout":"mosaic"}"#.utf8)).diskLayout, .list)
+    }
 }

@@ -26,7 +26,7 @@ import ConvertCore
     private var keyTimer: Timer?
     private var escapeDown = false, tabDown = false
     private var dwell: Timer?
-    private var dwellArmed = true
+    private var dwelling = DonutDwell()
     private var lastScroll: TimeInterval = -1
     private var scrollMonitors: [Any] = []
 
@@ -69,7 +69,7 @@ import ConvertCore
         generation += 1
         self.files = files; self.total = total
         trashing = trashingSlices(faces, files: files)
-        refused = false; dwellArmed = true; lastScroll = -1
+        refused = false; dwelling = DonutDwell(); lastScroll = -1
         ring.reset(faces: faces, count: files.count, localizer: localizer, scheme: Self.scheme(model?.preferences.appearance))
         let side = DonutView.side
         let centre = DonutGeometry.centre(near: pointer, extent: side, in: screen.visibleFrame)
@@ -175,12 +175,13 @@ import ConvertCore
         let hover = hover(for: ring.geometry.hit(point))
         ring.setHover(hover)
         if hover != previous {
-            if case .slice(let index)? = previous, isFlip(index) { dwell?.invalidate(); dwell = nil; dwellArmed = true }
+            if case .slice(let index)? = previous, isFlip(index) { dwell?.invalidate(); dwell = nil }
             if case .slice(let index)? = hover, ring.slices.indices.contains(index), ring.slices[index].enabled {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                if isFlip(index) { startDwell(index) }
             }
         }
+        let flipSlice: Int? = if case .slice(let index)? = hover, isFlip(index) { index } else { nil }
+        if dwelling.moved(onFlip: flipSlice != nil, entered: hover != previous), let flipSlice { startDwell(flipSlice) }
         let operation = target(at: point) != nil ? Self.operation(for: mask) : []
         refused = target(at: point) != nil && operation.isEmpty
         updateStatus()
@@ -189,7 +190,7 @@ import ConvertCore
 
     private func exited() {
         ring.setHover(nil); refused = false
-        dwell?.invalidate(); dwell = nil; dwellArmed = true
+        dwell?.invalidate(); dwell = nil; dwelling = DonutDwell()
         updateStatus()
     }
 
@@ -206,20 +207,18 @@ import ConvertCore
 
     private func flip() {
         guard ring.hasBack, panel?.isVisible == true else { return }
-        ring.flip(); refused = false
+        ring.flip(); refused = false; dwelling.flipped()
         dwell?.invalidate(); dwell = nil
         updateStatus()
     }
 
     /// Resting on the flip slice turns the ring once; the pointer must leave it before it turns again.
     private func startDwell(_ index: Int) {
-        guard dwellArmed else { return }
         dwell?.invalidate()
         let generation = generation, back = ring.back
         let timer = Timer(timeInterval: 0.35, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.generation == generation, self.ring.back == back, self.ring.hover == .slice(index) else { return }
-                self.dwellArmed = false
                 self.flip()
             }
         }

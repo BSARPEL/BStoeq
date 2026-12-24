@@ -51,11 +51,33 @@ final class MediaDownloadTests: XCTestCase {
         XCTAssertFalse(arguments.contains { $0.contains("BStoeq İndirme") })
         XCTAssertEqual(value(after: "--ffmpeg-location", in: arguments), "/opt/homebrew/bin")
         XCTAssertEqual(value(after: "--merge-output-format", in: arguments), "mp4/mkv")
-        XCTAssertTrue(try XCTUnwrap(value(after: "--format", in: arguments)).contains("height<=720"))
+        XCTAssertEqual(value(after: "-S", in: arguments), "res:720")
         for flag in ["--ignore-config", "--no-playlist", "--no-simulate", "--progress", "--newline"] {
             XCTAssertTrue(arguments.contains(flag), flag)
         }
         XCTAssertFalse(arguments.contains("--extract-audio"))
+    }
+
+    /// The height of a portrait video is its long side: a height limit would shrink a 1080p Short to 480p.
+    func testTheQualityLimitsTheShortSideSoPortraitVideosKeepTheirResolution() throws {
+        let url = try XCTUnwrap(MediaLink.youtubeURL(from: "https://www.youtube.com/shorts/vid00000002"))
+        for quality in VideoQuality.allCases {
+            for ffmpeg in ["/opt/homebrew/bin", nil] {
+                for kind in MediaKind.allCases {
+                    let request = MediaDownloadRequest(url: url, kind: kind, quality: quality, audioFormat: .mp3,
+                                                       destination: URL(fileURLWithPath: "/tmp"))
+                    let arguments = YtDlpCommand.arguments(for: request, ffmpegDirectory: ffmpeg, outputDirectory: "/tmp/w")
+                    XCTAssertFalse(try XCTUnwrap(value(after: "--format", in: arguments)).contains("height"))
+                    let limit = kind == .video ? quality.height.map { "res:\($0)" } : nil
+                    XCTAssertEqual(value(after: "-S", in: arguments), limit)
+                    // An option, so it stands in front of the terminator.
+                    if let sort = arguments.firstIndex(of: "-S") { XCTAssertLessThan(sort, try XCTUnwrap(arguments.firstIndex(of: "--"))) }
+                }
+            }
+        }
+        XCTAssertEqual(YtDlpCommand.formatSelector(kind: .video, quality: .p1080, audioFormat: .mp3, hasFFmpeg: true),
+                       "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*+ba/b")
+        XCTAssertEqual(YtDlpCommand.formatSelector(kind: .video, quality: .p1080, audioFormat: .mp3, hasFFmpeg: false), "b[ext=mp4]/b")
     }
 
     func testAudioArgumentsConvertOnlyWhenFFmpegIsAvailable() throws {
@@ -226,13 +248,6 @@ final class MediaDownloadTests: XCTestCase {
         XCTAssertEqual(arguments.filter { $0 == "--paths" }.count, 1)
         // Each entry is still one video: the list itself is never handed to the downloader.
         XCTAssertTrue(arguments.contains("--no-playlist"))
-
-        // A name that is taken is never reused: the newcomer gets a number.
-        let taken: Set<String> = ["Şarkı.mp3", "Şarkı 2.mp3", "Dosya"]
-        XCTAssertEqual(MediaLink.availableName(for: "Yeni.mp3") { taken.contains($0) }, "Yeni.mp3")
-        XCTAssertEqual(MediaLink.availableName(for: "Şarkı.mp3") { taken.contains($0) }, "Şarkı 3.mp3")
-        XCTAssertEqual(MediaLink.availableName(for: "Dosya") { taken.contains($0) }, "Dosya 2")
-        XCTAssertEqual(MediaLink.availableName(for: "a.b.mp4") { $0 == "a.b.mp4" }, "a.b 2.mp4")
 
         // What a file is marked with: the video and the form it was saved in.
         XCTAssertEqual(request.originKey(hasFFmpeg: true), "vid00000001|audio|mp3")

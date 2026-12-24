@@ -15,7 +15,7 @@ final class ConverterRegressionTests: XCTestCase {
         root = URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent("barlet-regression-\(UUID().uuidString)")
         trash = root.appendingPathComponent(".TestTrash"); fallback = root.appendingPathComponent(".Downloads")
         for folder in [trash!, fallback!] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
-        suite = "local.barlet.regression.\(UUID().uuidString)"
+        suite = NSTemporaryDirectory() + "local.barlet.regression.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
     override func tearDownWithError() throws {

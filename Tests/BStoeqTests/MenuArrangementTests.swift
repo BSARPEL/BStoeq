@@ -143,7 +143,10 @@ final class MenuArrangementTests: XCTestCase {
             XCTAssertEqual(fixture.model.selectedMenuAppID, fixture.apps[0].id)
             fixture.model.outsideClick()
         }
-        try await Task.sleep(nanoseconds: 500_000_000)
+        // Hiding waits for the real mouse button, which somebody may be holding down.
+        for _ in 0..<100 where await MainActor.run(body: { fixture.model.expanded }) {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
         await MainActor.run {
             defer { fixture.cleanUp() }
             XCTAssertNil(fixture.model.selectedMenuAppID)
@@ -240,7 +243,7 @@ final class MenuArrangementTests: XCTestCase {
 }
 
 @MainActor private final class ArrangementFixture {
-    let suite = "local.barlet.arrangement-tests.\(UUID().uuidString)"
+    let suite = NSTemporaryDirectory() + "local.barlet.arrangement-tests.\(UUID().uuidString)"
     let defaults: UserDefaults
     let backend = ArrangementBackend()
     let model: AppModel

@@ -71,28 +71,31 @@ public struct SubtitleConverter: Converter {
         return cues
     }
 
+    /// A counter stands directly above the next timing line. A number with a blank line below it is one only
+    /// when there is a blank line above it too; else it is the last line of the text, in a file without counters.
     private static func withoutCounter(_ lines: [String]) -> [String] {
         var lines = lines
+        let count = lines.count
         while let last = lines.last, isBlank(last) { lines.removeLast() }
         // A cue whose only line is a number keeps it: then it is the text, not a counter.
-        if lines.count > 1, let last = lines.last?.trimmingCharacters(in: .whitespaces), !last.isEmpty, last.allSatisfy(\.isASCII), last.allSatisfy(\.isNumber) {
+        if lines.count > 1, lines.count == count || isBlank(lines[lines.count - 2]), let last = lines.last?.trimmingCharacters(in: .whitespaces), !last.isEmpty, last.allSatisfy(\.isASCII), last.allSatisfy(\.isNumber) {
             lines.removeLast()
         }
         return lines
     }
 
     /// WebVTT blocks are separated by blank lines; a cue is a block with a timing line (after an optional
-    /// identifier), and NOTE, STYLE and REGION blocks are not cues.
+    /// identifier), and NOTE, STYLE and REGION blocks are not cues. A further timing line in a block is a cue
+    /// whose blank line is missing, so a block is read the way an SRT is.
     private static func vttCues(_ lines: [String]) -> [Cue] {
         var blocks: [[String]] = [[]]
         for line in lines {
             if isBlank(line) { if !(blocks.last?.isEmpty ?? true) { blocks.append([]) } } else { blocks[blocks.count - 1].append(line) }
         }
-        return blocks.compactMap { block in
+        return blocks.flatMap { block -> [Cue] in
             guard let first = block.first?.trimmingCharacters(in: .whitespaces),
-                  !["NOTE", "STYLE", "REGION"].contains(where: { first == $0 || first.hasPrefix($0 + " ") || first.hasPrefix($0 + "\t") }),
-                  let index = block.firstIndex(where: { timing($0) != nil }), let timing = timing(block[index]) else { return nil }
-            return Cue(start: timing.start, end: timing.end, lines: Array(block[(index + 1)...]))
+                  !["NOTE", "STYLE", "REGION"].contains(where: { first == $0 || first.hasPrefix($0 + " ") || first.hasPrefix($0 + "\t") }) else { return [] }
+            return srtCues(block)
         }
     }
 
@@ -169,8 +172,10 @@ public struct SubtitleConverter: Converter {
                 let inner = rest[rest.index(after: rest.startIndex)..<close]
                 let closing = inner.hasPrefix("/")
                 let name = inner.drop { $0 == "/" }.prefix { $0.isLetter || $0.isNumber }.lowercased()
-                // "<3" or "a < b > c" is text, not a tag.
-                if let first = inner.drop(while: { $0 == "/" }).first, first.isLetter || first.isNumber {
+                // "<3" or "a < b > c" is text, not a tag, and no tag runs across the start of another. Only
+                // WebVTT has one that begins with a digit: the time inside a cue, "<00:00:03.500>".
+                if let first = inner.drop(while: { $0 == "/" }).first, !inner.contains("<"),
+                   first.isLetter || (vtt && milliseconds(String(inner)) != nil) {
                     if keptTags.contains(name) {
                         if !text.isEmpty { pieces.append(.text(text)); text = "" }
                         pieces.append(closing ? .close(name) : .open(name))

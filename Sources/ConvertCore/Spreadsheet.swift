@@ -15,6 +15,8 @@ struct Spreadsheet: Sendable {
     static let rowLimit = 1_000_000
     /// Excel's last column, XFD.
     private static let columnLimit = 16_384
+    /// The longest text Excel takes in one cell, in UTF-16 units.
+    static let cellLimit = 32_767
     /// What one workbook part may unpack to: a small file that claims gigabytes is refused, not read.
     private static let partLimit = 512 * 1024 * 1024
     private static let unzip = URL(fileURLWithPath: "/usr/bin/unzip")
@@ -27,17 +29,17 @@ struct Spreadsheet: Sendable {
 
     // MARK: CSV and TSV
 
-    /// RFC 4180 with CRLF, LF or CR line ends. The delimiter is the most frequent of comma, semicolon and tab
-    /// outside quotes in the first 4096 characters (a comma on a tie); `tab` fixes it, as a TSV file does.
-    /// Nil when the data is no text.
+    /// RFC 4180 with CRLF, LF or CR line ends. The delimiter is the one a first line `sep=;` names, else what
+    /// `detectDelimiter` finds; `tab` fixes it, as a TSV file does. Nil when the data is no text.
     static func delimited(_ data: Data, tab: Bool, limit: Int = rowLimit) -> Spreadsheet? {
         guard let text = TextEncoding.decode(data) else { return nil }
-        let delimiter = tab ? UInt8(ascii: "\t") : detectDelimiter(text)
         let bytes = Array(text.utf8)
+        let named = tab ? nil : namedDelimiter(bytes)
+        let delimiter = tab ? UInt8(ascii: "\t") : named?.delimiter ?? detectDelimiter(text)
         let quote = UInt8(ascii: "\""), cr = UInt8(ascii: "\r"), lf = UInt8(ascii: "\n")
         enum State { case fieldStart, plain, quoted, afterQuote }
         var rows: [[String]] = [], row: [String] = [], field: [UInt8] = []
-        var state = State.fieldStart, truncated = false, index = 0
+        var state = State.fieldStart, truncated = false, index = named?.length ?? 0
         func endField() { row.append(String(decoding: field, as: UTF8.self)); field.removeAll(keepingCapacity: true) }
         func endRow() -> Bool {
             endField()
@@ -93,18 +95,49 @@ struct Spreadsheet: Sendable {
         return Data(text.utf8)
     }
 
+    /// A first line of exactly `sep=` and one ASCII character tells Excel the delimiter and is no row of the
+    /// table: that character, and the length of the line with its line break.
+    private static func namedDelimiter(_ bytes: [UInt8]) -> (delimiter: UInt8, length: Int)? {
+        let cr = UInt8(ascii: "\r"), lf = UInt8(ascii: "\n")
+        guard bytes.count >= 5, String(decoding: bytes[..<4], as: UTF8.self).lowercased() == "sep=",
+              bytes[4] < 0x80, ![cr, lf, UInt8(ascii: "\"")].contains(bytes[4]) else { return nil }
+        guard bytes.count > 5 else { return (bytes[4], 5) }
+        guard bytes[5] == cr || bytes[5] == lf else { return nil }
+        return (bytes[4], bytes.count > 6 && bytes[5] == cr && bytes[6] == lf ? 7 : 6)
+    }
+
+    /// Comma, semicolon or tab, judged outside quotes in the first 4096 characters. A real delimiter is in the
+    /// header and comes equally often in most of the records, which the commas of prose and of decimal numbers
+    /// do not; among several such ones the most frequent wins, then the one with the most matching records,
+    /// since a name written "Last, First" has its comma in every record too. When none is that regular the most
+    /// frequent of all wins, and the comma on a tie.
     private static func detectDelimiter(_ text: String) -> UInt8 {
-        var counts: [UInt8: Int] = [UInt8(ascii: ","): 0, UInt8(ascii: ";"): 0, UInt8(ascii: "\t"): 0]
-        var quoted = false
-        for scalar in text.unicodeScalars.prefix(4096) {
-            if scalar == "\"" { quoted.toggle(); continue }
-            guard !quoted, scalar.isASCII, let count = counts[UInt8(scalar.value)] else { continue }
-            counts[UInt8(scalar.value)] = count + 1
+        let candidates: [Unicode.Scalar] = [",", ";", "\t"]
+        let sample = text.unicodeScalars.prefix(4096)
+        var records: [[Int]] = [], record = [0, 0, 0], totals = [0, 0, 0]
+        var quoted = false, blank = true
+        for scalar in sample {
+            if scalar == "\"" { quoted.toggle(); blank = false; continue }
+            guard !quoted else { continue }
+            if scalar == "\r" || scalar == "\n" {
+                if !blank { records.append(record) }
+                record = [0, 0, 0]; blank = true
+                continue
+            }
+            blank = false
+            if let index = candidates.firstIndex(of: scalar) { record[index] += 1; totals[index] += 1 }
         }
-        let comma = UInt8(ascii: ",")
-        return [UInt8(ascii: ";"), UInt8(ascii: "\t")].reduce(comma) { best, candidate in
-            counts[candidate, default: 0] > counts[best, default: 0] ? candidate : best
+        // The last record counts only when the sample does not end in the middle of it.
+        if !blank, !quoted, sample.endIndex == text.unicodeScalars.endIndex { records.append(record) }
+        let matches = candidates.indices.map { index in
+            guard let header = records.first?[index], header > 0 else { return 0 }
+            let count = records.count { $0[index] == header }
+            return count * 2 > records.count ? count : 0
         }
+        let regular = candidates.indices.filter { matches[$0] > 0 }
+        let pool = regular.isEmpty ? Array(candidates.indices) : regular
+        let best = pool.dropFirst().reduce(pool[0]) { (totals[$1], matches[$1]) > (totals[$0], matches[$0]) ? $1 : $0 }
+        return UInt8(ascii: candidates[best])
     }
 
     // MARK: Reading XLSX
@@ -129,8 +162,23 @@ struct Spreadsheet: Sendable {
             }
         }
 
-        guard let workbookData = try await part("xl/workbook.xml"), let relsData = try await part("xl/_rels/workbook.xml.rels") else { throw unreadable }
         let isCancelled = context.isCancelled
+        // The package names its main part. Nearly always that is xl/workbook.xml, which is also tried when the
+        // package names none or one it does not hold.
+        var main = "xl/workbook.xml"
+        var workbookPart: Data?
+        if let packageData = try await part("_rels/.rels") {
+            let relation = try await ConversionWork.run { Relationship.parse(packageData, isCancelled: isCancelled)?.first { $0.type.hasSuffix("/officeDocument") } }
+            if let named = relation.flatMap({ resolve($0.target, in: "") }), named != main {
+                workbookPart = try await part(named)
+                if workbookPart != nil { main = named }
+            }
+        }
+        if workbookPart == nil { workbookPart = try await part(main) }
+        // The relationships of a part lie in `_rels` beside it, and their targets are relative to its folder.
+        let split = main.lastIndex(of: "/").map { main.index(after: $0) } ?? main.startIndex
+        let folder = String(main[..<split])
+        guard let workbookData = workbookPart, let relsData = try await part("\(folder)_rels/\(main[split...]).rels") else { throw unreadable }
         let (workbook, rels) = try await ConversionWork.run { () throws -> (Workbook, [Relationship]) in
             guard let workbook = Workbook.parse(workbookData, isCancelled: isCancelled),
                   let rels = Relationship.parse(relsData, isCancelled: isCancelled) else {
@@ -139,9 +187,9 @@ struct Spreadsheet: Sendable {
             }
             return (workbook, rels)
         }
-        func member(ofType suffix: String) -> String? { rels.first { $0.type.hasSuffix(suffix) }.flatMap { resolve($0.target) } }
-        let stringsData = try await part(member(ofType: "/sharedStrings") ?? "xl/sharedStrings.xml")
-        let stylesData = try await part(member(ofType: "/styles") ?? "xl/styles.xml")
+        func member(ofType suffix: String) -> String? { rels.first { $0.type.hasSuffix(suffix) }.flatMap { resolve($0.target, in: folder) } }
+        let stringsData = try await part(member(ofType: "/sharedStrings") ?? folder + "sharedStrings.xml")
+        let stylesData = try await part(member(ofType: "/styles") ?? folder + "styles.xml")
         let (strings, styles) = try await ConversionWork.run { () throws -> ([String], Styles) in
             var strings: [String] = []
             if let stringsData {
@@ -160,7 +208,7 @@ struct Spreadsheet: Sendable {
         var book = Spreadsheet(sheets: [])
         let worksheets = workbook.sheets.compactMap { sheet -> (name: String, member: String)? in
             guard let relation = rels.first(where: { $0.id == sheet.relation }), relation.type.hasSuffix("/worksheet"),
-                  let member = resolve(relation.target) else { return nil }
+                  let member = resolve(relation.target, in: folder) else { return nil }
             return (sheet.name, member)
         }
         for (offset, sheet) in worksheets.enumerated() {
@@ -182,11 +230,11 @@ struct Spreadsheet: Sendable {
         return book
     }
 
-    /// A target from the workbook's rels as a member name: relative to `xl/` unless it starts with a slash.
+    /// A relationship's target as a member name: relative to `folder` ("xl/") unless it starts with a slash.
     /// Nil for anything that could leave the package or be read as an option.
-    private static func resolve(_ target: String) -> String? {
+    private static func resolve(_ target: String, in folder: String) -> String? {
         let target = target.removingPercentEncoding ?? target
-        let member = target.hasPrefix("/") ? String(target.drop(while: { $0 == "/" })) : "xl/" + target
+        let member = target.hasPrefix("/") ? String(target.drop(while: { $0 == "/" })) : folder + target
         guard !member.isEmpty, !member.hasPrefix("-"), !member.contains(".."), !member.contains("\0") else { return nil }
         return member
     }
@@ -204,22 +252,24 @@ struct Spreadsheet: Sendable {
     // MARK: Writing XLSX
 
     /// A minimal workbook of one sheet with inline strings, packed by `/usr/bin/zip` inside the work folder.
-    /// A cell is a number only when its text is a plain decimal number of at most 15 digits, so that Excel
-    /// shows exactly what was written; everything else, "007" and "1e5" among it, is text.
+    /// A cell is a number only when its text is a plain decimal number of at most 15 digits, with a number
+    /// format where Excel's General would show it differently ("1.10", twelve digits); everything else, "007"
+    /// and "1e5" among it, is text. Text over Excel's limit for a cell is cut there, and a note says so.
     static func writeWorkbook(_ rows: [[String]], sheetName: String, to url: URL, workFolder: URL, context: ConversionContext) async throws {
         let staging = workFolder.appendingPathComponent(".xlsx-\(UUID().uuidString)", isDirectory: true)
         let parts = staging.appendingPathComponent("parts", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         let isCancelled = context.isCancelled
-        let members = try await ConversionWork.run { () throws -> [String] in
+        let (members, cut) = try await ConversionWork.run { () throws -> ([String], Bool) in
+            let sheet = try worksheet(rows, isCancelled: isCancelled)
             let files = [("[Content_Types].xml", contentTypes), ("_rels/.rels", packageRels), ("xl/workbook.xml", workbook(sheetName)),
-                         ("xl/_rels/workbook.xml.rels", workbookRels), ("xl/worksheets/sheet1.xml", try worksheet(rows, isCancelled: isCancelled))]
+                         ("xl/_rels/workbook.xml.rels", workbookRels), ("xl/styles.xml", styleSheet), ("xl/worksheets/sheet1.xml", sheet.xml)]
             for (name, text) in files {
                 let file = parts.appendingPathComponent(name, isDirectory: false)
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(text.utf8).write(to: file, options: .withoutOverwriting)
             }
-            return files.map(\.0)
+            return (files.map(\.0), sheet.cut)
         }
         try context.checkCancelled()
         // Fixed names only: the user's file name never reaches zip, which reads patterns in its arguments.
@@ -228,6 +278,7 @@ struct Spreadsheet: Sendable {
             throw ConversionFailure("Dönüştürülemedi: %@", detail: output.stderrTail.isEmpty ? "zip: \(output.status)" : output.stderrTail)
         }
         try FileManager.default.moveItem(at: staging.appendingPathComponent("book.xlsx", isDirectory: false), to: url)
+        if cut { context.note("Excel’in hücre sınırını aşan metinler 32.767 karakterde kesildi.") }
     }
 
     /// Excel's rules for a sheet name: at most 31 UTF-16 units, none of `: \ / ? * [ ]`, no apostrophe at either end.
@@ -248,6 +299,7 @@ struct Spreadsheet: Sendable {
         <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\
         <Default Extension="xml" ContentType="application/xml"/>\
         <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>\
+        <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>\
         <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>\
         </Types>
         """
@@ -261,8 +313,26 @@ struct Spreadsheet: Sendable {
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\
         <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>\
+        <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>\
         </Relationships>
         """
+    /// Style 0 is General; style 1 shows whole numbers in full, and style n + 1 shows n decimals.
+    private static let styleSheet: String = {
+        let decimals = 0...14
+        let codes = decimals.map { "<numFmt numFmtId=\"\(164 + $0)\" formatCode=\"0\($0 == 0 ? "" : "." + String(repeating: "0", count: $0))\"/>" }
+        let formats = decimals.map { "<xf numFmtId=\"\(164 + $0)\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>" }
+        return """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\
+            <numFmts count="\(codes.count)">\(codes.joined())</numFmts>\
+            <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>\
+            <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>\
+            <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>\
+            <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>\
+            <cellXfs count="\(formats.count + 1)"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>\(formats.joined())</cellXfs>\
+            <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>
+            """
+    }()
 
     private static func workbook(_ sheetName: String) -> String {
         """
@@ -273,7 +343,8 @@ struct Spreadsheet: Sendable {
         """
     }
 
-    private static func worksheet(_ rows: [[String]], isCancelled: () -> Bool) throws -> String {
+    private static func worksheet(_ rows: [[String]], isCancelled: () -> Bool) throws -> (xml: String, cut: Bool) {
+        var cut = false
         var text = """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
             <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
@@ -284,14 +355,31 @@ struct Spreadsheet: Sendable {
             for (column, value) in row.enumerated() where !value.isEmpty && column < columnLimit {
                 let reference = columnName(column) + String(index + 1)
                 if isPlainNumber(value) {
-                    text += "<c r=\"\(reference)\"><v>\(value)</v></c>"
+                    text += "<c r=\"\(reference)\"\(numberStyle(value).map { " s=\"\($0)\"" } ?? "")><v>\(value)</v></c>"
                 } else {
-                    text += "<c r=\"\(reference)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(xml(value))</t></is></c>"
+                    let fitting = fitted(value)
+                    if fitting.utf8.count < value.utf8.count { cut = true }
+                    text += "<c r=\"\(reference)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(xml(fitting))</t></is></c>"
                 }
             }
             text += "</row>"
         }
-        return text + "</sheetData></worksheet>"
+        return (text + "</sheetData></worksheet>", cut)
+    }
+
+    /// The text cut at Excel's limit for one cell, between two characters.
+    private static func fitted(_ text: String) -> String {
+        guard text.utf8.count > cellLimit, text.utf16.count > cellLimit else { return text }
+        let limit = text.utf16.index(text.startIndex, offsetBy: cellLimit)
+        return String(text[..<text.rangeOfComposedCharacterSequence(at: limit).lowerBound])
+    }
+
+    /// The style that shows a plain number as it is written, nil where General does: General drops zeros at the
+    /// end of a fraction and shows at most 11 characters besides the sign, longer whole numbers as 9.05E+11.
+    private static func numberStyle(_ number: String) -> Int? {
+        let digits = number.utf8.drop { $0 == UInt8(ascii: "-") }
+        let decimals = digits.firstIndex(of: UInt8(ascii: ".")).map { digits.distance(from: $0, to: digits.endIndex) - 1 } ?? 0
+        return digits.count > 11 || (decimals > 0 && digits.last == UInt8(ascii: "0")) ? decimals + 1 : nil
     }
 
     /// "-12.5" and "0.25" are numbers; "007", "+5", "1e5", " 5", "-0" and sixteen digits are not.
@@ -469,7 +557,7 @@ struct Spreadsheet: Sendable {
 
     /// Which cell styles show a date or a time: `cellXfs` points each style at a number format.
     private struct Styles: Sendable {
-        enum Kind: Sendable { case date, time, dateTime }
+        enum Kind: Sendable { case date, time, dateTime, elapsed }
         var formats: [Int] = []
         var codes: [Int: String] = [:]
 
@@ -479,23 +567,31 @@ struct Spreadsheet: Sendable {
             if let code = codes[format] { return Styles.kind(ofCode: code) }
             switch format {
             case 14...17: return .date
-            case 18...21, 45...47: return .time
+            case 18...21, 45, 47: return .time
+            case 46: return .elapsed
             case 22: return .dateTime
             default: return nil
             }
         }
 
         /// A custom code shows a date or time when it has d, m, y, h or s outside quotes, brackets (colours,
-        /// locales, elapsed hours) and escaped characters. An m beside h or s is minutes.
+        /// locales) and escaped characters. An m beside h or s is minutes. A bracket with nothing but h, m or s
+        /// in it, as in [h]:mm, counts time on past a day.
         static func kind(ofCode code: String) -> Kind? {
             var date = false, month = false, time = false, quoted = false, bracketed = false, skipNext = false
+            var bracket = ""
             for character in code.lowercased() {
                 if skipNext { skipNext = false; continue }
                 if quoted { if character == "\"" { quoted = false }; continue }
-                if bracketed { if character == "]" { bracketed = false }; continue }
+                if bracketed {
+                    guard character == "]" else { bracket.append(character); continue }
+                    if ["h", "m", "s"].contains(Set(bracket)) { return .elapsed }
+                    bracketed = false
+                    continue
+                }
                 switch character {
                 case "\"": quoted = true
-                case "[": bracketed = true
+                case "[": bracketed = true; bracket = ""
                 case "\\", "_", "*": skipNext = true
                 case "d", "y": date = true
                 case "m": month = true
@@ -577,7 +673,7 @@ struct Spreadsheet: Sendable {
                             kinds[index] = found
                             return found
                         }
-                        text = styleKind.flatMap { Worksheet.date(value, kind: $0, date1904: date1904) } ?? value
+                        text = styleKind.flatMap { Worksheet.date(value, kind: $0, date1904: date1904) } ?? Worksheet.number(value)
                     default: text = value   // str (a formula's text), e (an error such as #DIV/0!), d (ISO text)
                     }
                     guard !text.isEmpty else { return }
@@ -607,8 +703,34 @@ struct Spreadsheet: Sendable {
             return letters == 0 ? nil : number - 1
         }
 
-        /// A serial day number as `yyyy-MM-dd`, `HH:mm:ss` or both, computed without time zones: the cell
-        /// shows wall-clock time. The 1900 system counts a 29 February 1900 that never was, so serials below
+        /// A number the way Excel shows it. The file holds up to 17 digits of the binary value (1.1 is stored as
+        /// 1.1000000000000001) and powers of ten; Excel's precision is 15 digits. Whole numbers written out in
+        /// full have no such noise and stay as they are, and so does everything short enough.
+        static func number(_ value: String) -> String {
+            let mantissa = value.utf8.prefix { $0 | 0x20 != UInt8(ascii: "e") }
+            if mantissa.endIndex == value.endIndex {
+                guard mantissa.count > 15, mantissa.contains(UInt8(ascii: ".")) else { return value }
+                let digits = mantissa.filter { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }.drop { $0 == UInt8(ascii: "0") }
+                guard digits.count > 15 else { return value }
+            }
+            guard let number = Double(value), number.isFinite else { return value }
+            // "1.10000000000000e+00": fifteen digits, correctly rounded, and the power of ten.
+            let parts = String(format: "%.14e", abs(number)).split(separator: "e")
+            guard number != 0, parts.count == 2, let exponent = Int(parts[1]) else { return "0" }
+            var kept = parts[0].filter { $0 != "." }
+            while kept.count > 1, kept.last == "0" { kept.removeLast() }
+            let sign = number < 0 ? "-" : ""
+            let head = exponent < 0 ? 0 : exponent + 1
+            guard (-15...20).contains(exponent) else {
+                return sign + kept.prefix(1) + (kept.count > 1 ? "." + kept.dropFirst() : "") + "E" + (exponent < 0 ? "" : "+") + String(exponent)
+            }
+            if head == 0 { return sign + "0." + String(repeating: "0", count: -exponent - 1) + kept }
+            if kept.count <= head { return sign + kept + String(repeating: "0", count: head - kept.count) }
+            return sign + kept.prefix(head) + "." + kept.dropFirst(head)
+        }
+
+        /// A serial day number as `yyyy-MM-dd`, `HH:mm:ss` or both, or elapsed time as `H:mm:ss` with all its
+        /// hours, computed without time zones: the cell shows wall-clock time. The 1900 system counts a 29 February 1900 that never was, so serials below
         /// 60 are a day later than the arithmetic says.
         static func date(_ value: String, kind: Styles.Kind, date1904: Bool) -> String? {
             guard let serial = Double(value), serial.isFinite, serial >= 0, serial < 2_958_466 else { return nil }
@@ -623,6 +745,7 @@ struct Spreadsheet: Sendable {
             case .date: return datePart
             case .time: return timePart
             case .dateTime: return "\(datePart) \(timePart)"
+            case .elapsed: return String(format: "%d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60)
             }
         }
 

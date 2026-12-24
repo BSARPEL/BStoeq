@@ -290,6 +290,41 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(record.retryable(), [failed], "Each once; a skip is not a failure; a file that is gone cannot be tried")
     }
 
+    func testEveryFailedSourceCanBeRetriedInOrderAlsoPastTheKeptProblems() throws {
+        let sources = try (0..<80).map { try fixture.write("in/\($0).pdf") }
+        let failure = ConversionFailure("Bu PDF açılamadı.")
+        let record = ConversionRecord.make(from: try finished(sources, sources.map { _ in .failed(failure) }, target: "pdf.merge"), origin: .page, date: date)
+        XCTAssertEqual(record.problems.count, ConversionRecord.problemLimit)
+        XCTAssertEqual(record.retryable(), sources, "The order is the order they are merged in")
+        XCTAssertEqual(try JSONDecoder().decode(ConversionRecord.self, from: JSONEncoder().encode(record)).retryable(), sources)
+
+        // History from before the full list was stored offers what its problems name.
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        XCTAssertNotNil(stored.removeValue(forKey: "failedSources"))
+        let old = try JSONDecoder().decode(ConversionRecord.self, from: JSONSerialization.data(withJSONObject: stored))
+        XCTAssertEqual(old.retryable(), Array(sources.prefix(50)))
+    }
+
+    func testARecordKeepsTheChoicesMadeForItsJobAlone() throws {
+        let source = try fixture.write("in/a.mov")
+        func record(_ options: ConversionOptions) throws -> ConversionRecord {
+            let job = ConversionJob(sources: [source], target: try XCTUnwrap(TargetCatalog.target(id: "mp4")), options: options)
+            let result = ConversionResult(job: job, sources: [source], outcomes: [.failed(ConversionFailure("Dosya bulunamadı."))], notices: [], originalsTrashed: false)
+            let made = ConversionRecord.make(from: result, origin: .page, date: date)
+            XCTAssertEqual(try JSONDecoder().decode(ConversionRecord.self, from: JSONEncoder().encode(made)), made)
+            return made
+        }
+        let chosen = try record(ConversionOptions(imageResize: .long1280, videoMaxHeight: 480, removeAudio: true))
+        XCTAssertEqual(chosen.imageResize, .long1280)
+        XCTAssertEqual(chosen.videoMaxHeight, 480)
+        XCTAssertEqual(chosen.removeAudio, true)
+        let plain = try record(ConversionOptions())
+        XCTAssertNil(plain.imageResize); XCTAssertNil(plain.videoMaxHeight); XCTAssertNil(plain.removeAudio)
+        let odd = try JSONDecoder().decode(ConversionRecord.self, from: Data(#"{"imageResize":5,"videoMaxHeight":481,"removeAudio":"x"}"#.utf8))
+        XCTAssertEqual(odd.imageResize ?? .original, .original)
+        XCTAssertNil(odd.videoMaxHeight); XCTAssertNil(odd.removeAudio)
+    }
+
     // MARK: Stored form
 
     func testRecordsSurviveStorageWithAnyDateStrategyAndStillRecogniseTheirFiles() throws {

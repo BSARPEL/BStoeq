@@ -144,18 +144,6 @@ public enum MediaLink {
         return name.isEmpty ? fallback : name
     }
 
-    /// A free name for `name` in a folder: "Song.mp3", then "Song 2.mp3", "Song 3.mp3"…
-    /// An existing file is never replaced and never taken for the new one.
-    public static func availableName(for name: String, isTaken: (String) -> Bool) -> String {
-        guard isTaken(name) else { return name }
-        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
-        for number in 2...9999 {
-            let candidate = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
-            if !isTaken(candidate) { return candidate }
-        }
-        return ext.isEmpty ? "\(base) \(UUID().uuidString)" : "\(base) \(UUID().uuidString).\(ext)"
-    }
-
     private static let identifierCharacters = CharacterSet(charactersIn:
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 }
@@ -182,16 +170,14 @@ public enum YtDlpCommand {
 
     /// Without ffmpeg separate video and audio streams cannot be merged and audio
     /// cannot be converted, so only ready-made single files are requested.
+    /// The size limit is not part of the selector: see `arguments`.
     public static func formatSelector(kind: MediaKind, quality: VideoQuality, audioFormat: AudioFormat, hasFFmpeg: Bool) -> String {
         switch kind {
         case .video:
-            guard hasFFmpeg else {
-                guard let height = quality.height else { return "b[ext=mp4]/b" }
-                return "b[height<=\(height)][ext=mp4]/b[height<=\(height)]/b[ext=mp4]/b"
-            }
-            guard let height = quality.height else { return "bv*+ba/b" }
+            guard hasFFmpeg else { return "b[ext=mp4]/b" }
+            guard quality.height != nil else { return "bv*+ba/b" }
             // Prefer H.264 + AAC up to the limit: that pair plays in QuickTime everywhere.
-            return "bv*[height<=\(height)][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=\(height)]+ba/b[height<=\(height)]/bv*+ba/b"
+            return "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*+ba/b"
         case .audio:
             guard hasFFmpeg else { return "ba[ext=m4a]/ba" }
             return audioFormat == .m4a ? "ba[ext=m4a]/ba/b" : "ba/b"
@@ -215,6 +201,9 @@ public enum YtDlpCommand {
             "--format", formatSelector(kind: request.kind, quality: request.quality,
                                        audioFormat: request.audioFormat, hasFFmpeg: hasFFmpeg)
         ]
+        // "1080p" names the short side of the picture. yt-dlp's `res` compares that side, so a
+        // portrait video gets the size that was asked for; a height filter would measure its long side.
+        if request.kind == .video, let height = request.quality.height { arguments += ["-S", "res:\(height)"] }
         if let ffmpegDirectory {
             arguments += ["--ffmpeg-location", ffmpegDirectory]
             switch request.kind {

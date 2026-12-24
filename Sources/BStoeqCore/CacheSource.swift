@@ -74,6 +74,16 @@ enum CacheRoot: Sendable {
         }
     }
 
+    /// The folder an app keeps these files in, which often carries its bundle identifier.
+    func owner(groupName: String) -> String? {
+        switch self {
+        case .user, .logs: groupName
+        case .container(let name), .groupContainer(let name): name
+        case .chromium(let app, _): app
+        case .xcodeShared, .xcodeProject, .npmTemporary, .pipWheels, .gradleBuildCache, .installers: nil
+        }
+    }
+
     func groupID(name: String) -> String {
         switch self {
         case .user: return name  // Keep existing selection identifiers.

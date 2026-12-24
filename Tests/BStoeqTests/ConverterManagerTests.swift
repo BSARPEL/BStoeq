@@ -16,7 +16,7 @@ final class ConverterManagerTests: XCTestCase {
         root = URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent("barlet-converter-\(UUID().uuidString)")
         trash = root.appendingPathComponent(".TestTrash"); fallback = root.appendingPathComponent(".Downloads")
         for folder in [trash!, fallback!] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
-        suite = "local.barlet.tests.converter.\(UUID().uuidString)"
+        suite = NSTemporaryDirectory() + "local.barlet.tests.converter.\(UUID().uuidString)"
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     }
     override func tearDownWithError() throws {
@@ -302,6 +302,72 @@ final class ConverterManagerTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: root.appendingPathComponent("in/bad.jpg").path))
     }
 
+    @MainActor func testRetryOfAFailedMergeTakesEveryFileAndIsNotOfferedAgain() async throws {
+        let failing = Box(true)
+        let stand = Stand(["pdf"]) { request, context in
+            if failing.value { throw ConversionFailure("Dönüştürülemedi: %@", detail: "x") }
+            return try await Stand.write(request, context)
+        }
+        let manager = makeManager([stand])
+        // Not in name order: the page's order is the merge order.
+        let files = try (0..<80).reversed().map { try write("in/\($0).pdf") }
+        _ = try XCTUnwrap(manager.start(files, target: target("pdf.merge"), origin: .page))
+        try await settle { manager.history.count == 1 }
+        failing.value = false
+        let record = manager.history[0]
+        manager.retry(record)
+        XCTAssertEqual(manager.activities.first?.count, 80)
+        XCTAssertEqual(manager.history.first { $0.id == record.id }?.retryable(), [])
+        try await settle { manager.history.count == 2 }
+        let output = try XCTUnwrap(manager.history[0].outputs.first)
+        XCTAssertEqual(try String(contentsOfFile: output.path, encoding: .utf8), files.map(\.lastPathComponent).joined(separator: ","))
+    }
+
+    @MainActor func testRetryKeepsTheChoicesMadeForThatJob() async throws {
+        let seen = Box<[String]>([])
+        let stand = Stand(["png"]) { request, context in
+            seen.change { $0.append("\(request.options.imageResize.value) \(request.options.videoMaxHeight) \(request.options.removeAudio)") }
+            if seen.value.count == 1 { throw ConversionFailure("Dönüştürülemedi: %@", detail: "x") }
+            return try await Stand.write(request, context)
+        }
+        let manager = makeManager([stand])
+        manager.add([try write("in/a.png")]); manager.targetID = "jpg"
+        manager.draftResize = .long1280; manager.draftMaxHeight = 480; manager.draftRemoveAudio = true
+        manager.startPending()
+        try await settle { manager.history.count == 1 }
+        manager.retry(manager.history[0])
+        try await settle { manager.history.count == 2 }
+        XCTAssertEqual(seen.value, ["1280 480 true", "1280 480 true"])
+    }
+
+    @MainActor func testTheSizeChoiceIsOfferedOnlyWhereAPictureIsMadeFromAPicture() async throws {
+        let seen = Box<[ImageResize]>([])
+        let manager = makeManager([Stand { request, context in
+            seen.change { $0.append(request.options.imageResize) }
+            return try await Stand.write(request, context)
+        }])
+        let pdf = try write("in/a.pdf"), film = try write("in/a.mov"), photo = try write("in/a.heic")
+        manager.pending = [pdf]
+        XCTAssertFalse(manager.offersResize(for: try target("png")), "The PDF resolution sets the size of a page")
+        XCTAssertFalse(manager.offersResize(for: try target("compress")))
+        manager.pending = [film]
+        XCTAssertFalse(manager.offersResize(for: try target("gif")))
+        manager.pending = [photo]
+        XCTAssertTrue(manager.offersResize(for: try target("jpg")))
+        XCTAssertTrue(manager.offersResize(for: try target("compress")))
+        XCTAssertFalse(manager.offersResize(for: try target("half")), "It has a size of its own")
+        XCTAssertFalse(manager.offersResize(for: try target("pdf")))
+        manager.pending = [pdf, photo]
+        XCTAssertTrue(manager.offersResize(for: try target("png")))
+
+        // Chosen while a photo was waiting, then only the PDF was left.
+        manager.draftResize = .half
+        manager.pending = [pdf]; manager.targetID = "png"
+        manager.startPending()
+        try await settle { manager.history.count == 1 }
+        XCTAssertEqual(seen.value, [.original])
+    }
+
     @MainActor func testAfterAPageJobTheListKeepsFailedAndCancelledFilesAndTheDraftResets() async throws {
         let seen = Box<[String]>([])
         let stand = Stand(["png"]) { request, context in
@@ -542,6 +608,12 @@ final class ConverterManagerTests: XCTestCase {
         XCTAssertEqual(manager.history.first?.retryable().map(\.path), [linked.path])
         XCTAssertEqual(names(in: "docs"), ["linked"])
 
+        let tabbed = try write("docs/tab\there.txt")
+        manager.perform(.zip, on: [tabbed], origin: .page)
+        let refused = try XCTUnwrap(manager.activities.first)
+        try await settle("the refused zip") { activity(manager, refused.id)?.phase == .finished }
+        XCTAssertEqual(activity(manager, refused.id)?.problems.map(\.message), [UserMessage("Arşivde kullanılamayan ad veya yol: %@", detail: "tab\there.txt")])
+
         let secret = try write("locked/secret.txt"), locked = root.appendingPathComponent("locked/secret.zip")
         _ = try await ArchiveService(tool: sevenZip).create(files: [secret], at: locked, options: ArchiveOptions(), password: "pw", control: JobControl())
         var asked: [URL] = []
@@ -553,6 +625,27 @@ final class ConverterManagerTests: XCTestCase {
         XCTAssertEqual(activity(manager, extract.id)?.failed, 0)
         XCTAssertNil(activity(manager, extract.id)?.recordID)
         XCTAssertEqual(names(in: "locked"), ["secret.txt", "secret.zip"])
+    }
+
+    @MainActor func testOnlyTheFirstOfSeveralLockedArchivesIsOpenedAndTheOthersCountAsFailed() async throws {
+        try XCTSkipUnless(fm.isExecutableFile(atPath: sevenZip.path), "The bundled 7-Zip is missing")
+        let manager = makeManager([])
+        let secret = try write("locked/secret.txt")
+        let archives = ["a.zip", "b.zip", "c.zip"].map { root.appendingPathComponent("locked/" + $0) }
+        for archive in archives {
+            _ = try await ArchiveService(tool: sevenZip).create(files: [secret], at: archive, options: ArchiveOptions(), password: "pw", control: JobControl())
+        }
+        var asked: [URL] = []
+        manager.onOpenArchive = { asked.append($0) }
+        manager.perform(.extract, on: archives, origin: .donut(.zero))
+        let extract = try XCTUnwrap(manager.activities.first)
+        try await settle("the extraction") { activity(manager, extract.id)?.phase == .finished }
+        XCTAssertEqual(asked, [archives[0]])
+        let done = try XCTUnwrap(activity(manager, extract.id))
+        XCTAssertEqual(done.failed, 2)
+        XCTAssertEqual(done.problems, ["b.zip", "c.zip"].map { .init(name: $0, message: UserMessage("Arşiv parola korumalı."), failed: true) })
+        XCTAssertEqual(done.notices, [UserMessage("Arşiv parola korumalı; arşiv yöneticisinde açıldı.")])
+        XCTAssertEqual(manager.history.first?.retryable(), Array(archives.dropFirst()))
     }
 
     @MainActor func testTheModelOwnsAnInjectedConverter() {

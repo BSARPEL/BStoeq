@@ -194,6 +194,22 @@ public enum DonutToolbar {
     }
 }
 
+/// Whether resting on the slice that turns the ring over may turn it. However the ring was turned, the slice the
+/// pointer is then on may be that one again: the pointer has to have been elsewhere first.
+public struct DonutDwell: Equatable, Sendable {
+    private var armed = true
+    public init() {}
+
+    /// The pointer is over the flip slice or not; `entered` when it was over something else before.
+    /// True when the wait for turning the ring begins now.
+    public mutating func moved(onFlip: Bool, entered: Bool) -> Bool {
+        guard onFlip else { armed = true; return false }
+        return entered && armed
+    }
+    /// The ring was turned, by resting, scrolling or the keyboard.
+    public mutating func flipped() { armed = false }
+}
+
 /// Where the ring's slices are. Pure numbers, so the panel, the drawing and the tests agree.
 public struct DonutGeometry: Equatable, Sendable {
     public var count: Int

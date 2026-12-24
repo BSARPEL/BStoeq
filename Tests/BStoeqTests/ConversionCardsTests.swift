@@ -5,8 +5,8 @@ import BStoeqCore
 import ConvertCore
 @testable import BStoeq
 
-/// The card stack's decisions, fed with activities and a clock of the test's own. No panel is opened;
-/// the rendering test draws the cards off screen into a temporary folder.
+/// The card stack's decisions, fed with activities and a clock of the test's own. Only the panel's size test
+/// opens a panel, briefly; the rendering test draws the cards off screen into a temporary folder.
 final class ConversionCardsTests: XCTestCase {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
     private let turkish = Localizer(language: .turkish)
@@ -277,5 +277,68 @@ final class ConversionCardsTests: XCTestCase {
                 try data.write(to: URL(fileURLWithPath: target).appendingPathComponent("cards-\(appearance).png"))
             }
         }
+    }
+
+    /// The panel is reused while its content changes: it must grow with it, not vanish.
+    @MainActor func testThePanelFollowsItsContentWhenASecondCardJoins() async throws {
+        _ = NSApplication.shared
+        try XCTSkipIf(NSScreen.screens.isEmpty, "No display")
+        let suite = NSTemporaryDirectory() + "barlet-cards-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let base = try XCTUnwrap(DiskScanner.canonicalPath(FileManager.default.temporaryDirectory.path))
+        let folder = URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent("barlet-cards-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        root = folder
+        // Without an archive tool every ZIP fails at once, which is worth a card.
+        let manager = ConverterManager(defaults: defaults, detect: { ConversionEnvironment() }, converters: [], archiveTool: nil)
+        let model = AppModel(defaults: defaults, converter: manager)
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        let cards = ConversionCardsController(manager: manager, model: model, settingsVisible: { false })
+        defer { cards.stop() }
+        func fail(_ name: String) throws {
+            let file = folder.appendingPathComponent(name)
+            try Data("x".utf8).write(to: file)
+            manager.perform(.zip, on: [file], origin: .watch)
+        }
+        func panel(cards count: Int) async throws -> NSWindow {
+            let deadline = Date().addingTimeInterval(10)
+            while cards.shown.count < count, Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(cards.shown.count, count)
+            return try XCTUnwrap(NSApp.windows.first { !before.contains(ObjectIdentifier($0)) && $0.title == model.L("Dönüştürme durumu") })
+        }
+        try fail("a.txt")
+        let first = try await panel(cards: 1), height = first.frame.height
+        XCTAssertGreaterThan(height, 40)
+        try fail("b.txt")
+        let second = try await panel(cards: 2)
+        XCTAssertTrue(second === first)
+        let content = ConversionCardsController.Content(cards: manager.activities.map { .init(activity: $0, actions: [.retry, .close]) },
+                                                        language: model.localizer.language, appearance: model.preferences.appearance)
+        let fitting = NSHostingView(rootView: ConversionCardsController.StackView(content: content) { _ in }).fittingSize.height
+        XCTAssertGreaterThan(second.frame.height, height)
+        XCTAssertEqual(second.frame.height, ceil(fitting), accuracy: 1)
+    }
+
+    // MARK: The ring's status line
+
+    /// The reason ends with where to set the tool up: cut off, it says nothing useful.
+    @MainActor func testTheRingsReasonForAGreyedSliceFitsItsLinesInEveryLanguage() {
+        for language in [AppLanguage.turkish, .english, .german] {
+            for tool in ["ffmpeg", "cwebp"] {
+                let text = Localizer(language: language).text("Bu dönüştürme için %@ gerekli. Kurulum adımı Ayarlar → Dönüştürücü’de.", tool)
+                XCTAssertNotEqual(text, tool)
+                let line = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11)])
+                let framesetter = CTFramesetterCreateWithAttributedString(line)
+                let path = CGPath(rect: CGRect(x: 0, y: 0, width: DonutView.statusWidth, height: 1000), transform: nil)
+                let lines = CTFrameGetLines(CTFramesetterCreateFrame(framesetter, CFRange(), path, nil)) as NSArray
+                XCTAssertLessThanOrEqual(lines.count, DonutView.statusLines, text)
+            }
+        }
+        // Even with a note below it the pill stays inside the panel, clear of the ring.
+        let geometry = DonutGeometry(count: 0), line = ceil(NSFont.systemFont(ofSize: 11).boundingRectForFont.height)
+        let half = (CGFloat(DonutView.statusLines + 1) * line + 2 + 12) / 2, centre = geometry.outerRadius + geometry.margin + 20
+        XCTAssertLessThanOrEqual(centre + half, DonutView.side / 2)
+        XCTAssertGreaterThanOrEqual(centre - half, geometry.outerRadius)
     }
 }

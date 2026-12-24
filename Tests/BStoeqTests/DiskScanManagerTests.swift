@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import BStoeqCore
 @testable import BStoeq
@@ -212,6 +213,115 @@ final class DiskScanManagerTests: XCTestCase {
         manager.scan(DiskTarget(path: home.path, name: "Ev", kind: .home))
         try await settled(manager)
         XCTAssertEqual(manager.lock(for: try row(manager, "Documents")), .required)
+    }
+
+    /// The column view keeps the lists of the folders above the open one.
+    @MainActor func testColumnsKeepTheFoldersAboveAndSwitchBetweenNeighbours() async throws {
+        try write("arsiv/yedek.bin", bytes: 90_000)
+        let manager = makeManager()
+        manager.scan(target)
+        try await settled(manager)
+        let archive = try row(manager, "arsiv"), film = try row(manager, "film.mkv")
+        manager.open(try row(manager, "projeler"))
+        try await settled(manager)
+        manager.open(try row(manager, "eski"))
+        try await settled(manager)
+        XCTAssertEqual(manager.parents.map { $0.map(\.name) },
+                       [["projeler", "film.mkv", "arsiv", "Uygulama.app", "kucuk.txt"], ["eski", "notlar.txt"]])
+
+        // A neighbour two columns to the left takes the place of everything below it.
+        manager.open(archive, at: 0)
+        XCTAssertTrue(manager.rows.isEmpty)
+        try await settled(manager)
+        XCTAssertEqual(manager.currentPath, root.path + "/arsiv")
+        XCTAssertEqual(manager.rows.map(\.name), ["yedek.bin"])
+        XCTAssertEqual(manager.parents.count, 1)
+
+        // A row that is not listed at that depth opens and ticks nothing.
+        manager.open(try row(manager, "yedek.bin"), at: 0)
+        manager.toggle(try row(manager, "yedek.bin"), at: 0)
+        manager.open(archive, at: 7)
+        XCTAssertEqual(manager.trail.count, 2)
+
+        // Ticking in a column on the left makes it the open folder, with that tick.
+        manager.toggle(film, at: 0)
+        XCTAssertEqual(manager.trail.count, 1)
+        XCTAssertTrue(manager.selection.isEmpty, "Nothing is ticked before the folder was read again")
+        XCTAssertEqual(manager.recalled.count, 5)
+        try await settled(manager)
+        XCTAssertEqual(manager.selectedRows.map(\.name), ["film.mkv"])
+        XCTAssertTrue(manager.recalled.isEmpty)
+        XCTAssertTrue(manager.parents.isEmpty)
+        manager.close()
+        XCTAssertTrue(manager.parents.isEmpty)
+    }
+
+    @MainActor func testColumnsOnTheLeftFollowWhatWentToTheTrash() async throws {
+        let manager = makeManager()
+        manager.scan(target)
+        try await settled(manager)
+        let projects = try row(manager, "projeler"), app = try row(manager, "Uygulama.app")
+        manager.open(projects)
+        try await settled(manager)
+        manager.trash([try row(manager, "eski")])
+        try await settled(manager)
+
+        // Its largest folder gone, "projeler" no longer comes before the film and the app.
+        XCTAssertEqual(manager.parents.first?.prefix(2).map(\.name), ["film.mkv", "Uygulama.app"])
+        XCTAssertEqual(manager.parents.first?.first { $0.name == "projeler" }?.size, manager.currentSize)
+
+        // The folder itself changed with that move, but it is still the one measured.
+        manager.toggle(app, at: 0)
+        XCTAssertEqual(manager.trail.count, 2, "A protected item is not ticked from any column")
+        manager.toggle(projects, at: 0)
+        try await settled(manager)
+        XCTAssertEqual(manager.selectedRows.map(\.name), ["projeler"])
+    }
+
+    @MainActor func testATickInAColumnIsDroppedWhenTheItemWasReplaced() async throws {
+        let manager = makeManager()
+        manager.scan(target)
+        try await settled(manager)
+        let film = try row(manager, "film.mkv")
+        manager.open(try row(manager, "projeler"))
+        try await settled(manager)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("film.mkv"))
+        try write("film.mkv", bytes: 10_000)
+        manager.toggle(film, at: 0)
+        try await settled(manager)
+        XCTAssertTrue(manager.selection.isEmpty)
+    }
+
+    /// SwiftUI draws the columns that go away once more, with the shorter trail already in place.
+    @MainActor func testTheColumnViewSurvivesEveryWayOfShorteningTheTrail() async throws {
+        _ = NSApplication.shared
+        try write("a/b/c/d/e.bin", bytes: 5_000)
+        let suite = NSTemporaryDirectory() + "local.barlet.disk.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = makeManager()
+        let model = AppModel(defaults: defaults, disk: manager)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 460), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: DiskColumnsView(model: model, disk: manager) { _ in })
+        window.contentView = host
+        func draw() async throws {
+            for _ in 0..<4 {
+                host.layoutSubtreeIfNeeded(); host.displayIfNeeded()
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+        func descend() async throws {
+            if manager.phase != .finished { manager.scan(target) } else { manager.goUp(to: 0) }
+            try await settled(manager)
+            for name in ["a", "b", "c", "d"] { manager.open(try row(manager, name)); try await settled(manager); try await draw() }
+        }
+        try await descend(); manager.goUp(to: 2); try await draw(); try await settled(manager)
+        try await descend(); manager.toggle(manager.parents[1][0], at: 1); try await draw(); try await settled(manager)
+        try await descend(); manager.open(try XCTUnwrap(manager.parents[0].first { $0.name == "projeler" }), at: 0); try await draw(); try await settled(manager)
+        try await descend(); manager.scan(target); try await draw(); try await settled(manager)
+        try await descend(); manager.close(); try await draw()
+        XCTAssertTrue(manager.trail.isEmpty)
     }
 
     /// The previous folder's rows must not stay clickable while the next folder is read:
@@ -453,5 +563,26 @@ final class DiskScanManagerTests: XCTestCase {
         manager.scan(DiskTarget(path: root.path + "/yok", name: "Yok", kind: .folder))
         try await wait(manager) { $0.phase == .idle }
         XCTAssertEqual(manager.problem?.key, "Bu klasör taranamadı. BStoeq’in bu klasöre erişim izni olmayabilir.")
+    }
+
+    @MainActor func testSizesFollowTheLanguageOfTheApp() {
+        let expected: [(AppLanguage, String)] = [(.turkish, "1,5 GB"), (.english, "1.5 GB"), (.german, "1,5 GB")]
+        for (language, text) in expected {
+            XCTAssertEqual(DiskView.bytes(1_500_000_000, language: language).replacingOccurrences(of: "\u{A0}", with: " "), text)
+            XCTAssertTrue(DiskView.bytes(0, language: language).hasPrefix("0"), "Digits, not a word")
+        }
+    }
+
+    @MainActor func testWhatAScanLeftOutIsToldForAFolderOnly() async throws {
+        mounts.value = [root.appendingPathComponent("projeler/eski").path]
+        let manager = makeManager()
+        manager.scan(target)
+        try await settled(manager)
+        XCTAssertEqual(manager.skipped, 1)
+        let english = Localizer(language: .english)
+        XCTAssertEqual(DiskView.skippedNote(manager.skipped, of: manager.target, english),
+                       "Not in the total, kept only in the cloud or on another disk · 1 item")
+        XCTAssertNil(DiskView.skippedNote(0, of: manager.target, english))
+        XCTAssertNil(DiskView.skippedNote(3, of: DiskTarget(path: "/", name: "Mac", kind: .volume), english))
     }
 }

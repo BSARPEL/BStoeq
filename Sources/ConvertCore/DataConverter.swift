@@ -422,7 +422,8 @@ public struct DataConverter: Converter {
         }
     }
 
-    /// JSON as property list objects. A property list has no null.
+    /// JSON as property list objects. A property list has no null, and a number too large for a double has no
+    /// place in it either.
     private static func foundationValue(_ value: JSONValue) throws -> Any {
         switch value {
         case .object(let pairs):
@@ -433,7 +434,8 @@ public struct DataConverter: Converter {
         case .string(let text): return text
         case .number(let text):
             if let integer = Int64(text) { return NSNumber(value: integer) }
-            guard let double = Double(text) else { throw unreadable }
+            if let integer = UInt64(text) { return NSNumber(value: integer) }
+            guard let double = Double(text), double.isFinite else { throw ConversionFailure("Bu JSON plist’e dönüştürülemez.") }
             return NSNumber(value: double)
         case .bool(let flag): return NSNumber(value: flag)
         case .null: throw ConversionFailure("Bu JSON plist’e dönüştürülemez.")

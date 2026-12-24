@@ -205,4 +205,37 @@ final class AppUninstallTests: XCTestCase {
         let fresh = try self.plan("Swap")
         XCTAssertNil(AppUninstaller.inspect(fresh.app, among: [fresh.app], home: home.path, mountPoints: [], isCancelled: { true }))
     }
+
+    func testLeftoversCanBeTriedAgainOnlyWhileTheAppStaysAway() throws {
+        try makeApp("Radio", in: systemApps, id: "org.example.radio")
+        let support = URL(fileURLWithPath: try data("Application Support/org.example.radio/db")).deletingLastPathComponent().path
+        let caches = URL(fileURLWithPath: try data("Caches/org.example.radio/blob")).deletingLastPathComponent().path
+        let preferences = try data("Preferences/org.example.radio.plist")
+        let plan = try plan("Radio")
+        let all = Set(plan.leftovers.map(\.id))
+        XCTAssertEqual(all, [support, caches, preferences])
+        func retry(_ selection: Set<String>, running: RunningAppSnapshot = RunningAppSnapshot()) -> AppUninstallResult {
+            AppUninstaller.removeLeftovers(of: plan, selection: selection, home: home.path, applicationsRoot: systemApps.path,
+                                           mountPoints: { [] }, running: { running }, moveToTrash: { url in
+                try self.fm.moveItem(at: url, to: self.trash.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent))
+            })
+        }
+        XCTAssertEqual(retry(all).outcome, .changed, "The app is still installed")
+        XCTAssertEqual(uninstall(plan, all, deny: [support, caches, preferences]).failed.count, 3)
+
+        XCTAssertEqual(retry(all, running: RunningAppSnapshot(identifiers: ["org.example.radio"])).outcome, .running)
+        let reinstalled = try makeApp("Radio Neu", in: userApps, id: "org.example.Radio")
+        XCTAssertEqual(retry(all).outcome, .changed, "Installed again under another name")
+        XCTAssertTrue(all.allSatisfy(fm.fileExists(atPath:)))
+        try fm.removeItem(at: reinstalled)
+
+        // Replaced since the inspection, so it is no longer the item that was chosen.
+        try fm.moveItem(atPath: preferences, toPath: trash.appendingPathComponent("previous.plist").path)
+        try data("Preferences/org.example.radio.plist")
+        let result = retry([support, preferences])
+        XCTAssertEqual(result.outcome, .moved)
+        XCTAssertEqual(result.moved.map(\.path), [support])
+        XCTAssertEqual(result.skipped.map(\.path), [preferences])
+        XCTAssertTrue(fm.fileExists(atPath: caches))
+    }
 }

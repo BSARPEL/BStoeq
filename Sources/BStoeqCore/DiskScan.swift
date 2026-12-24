@@ -39,6 +39,15 @@ private enum DiskClock {
     }
 }
 
+/// What files with several hard links add to a folder's totals.
+private struct DiskLinks: Sendable {
+    var size: Int64 = 0
+    var files = 0
+
+    static func += (left: inout Self, right: Self) { left.size += right.size; left.files += right.files }
+    static func -= (left: inout Self, right: Self) { left.size -= right.size; left.files -= right.files }
+}
+
 /// One scanned folder. Files are not kept: a full disk holds millions of them, so a
 /// folder's own files are read again when it is opened (see `DiskListing`).
 ///
@@ -54,6 +63,12 @@ public final class DiskNode: @unchecked Sendable {
     /// The folder could not be opened: its size is unknown, not zero.
     public internal(set) var unreadable = false
     fileprivate var containsUnmeasuredItems = false
+    /// The part of the totals that hard-linked files make up.
+    fileprivate var linked = DiskLinks()
+    /// The part of `linked` that the folders above do not hold. Measured on its own, a
+    /// folder is charged for files the scan charged to another folder. Negative when
+    /// the folders above still hold files that this one no longer has.
+    fileprivate var uncounted = DiskLinks()
     /// When the walk entered this folder. Whatever changed later was not measured.
     fileprivate var measuredAt: Int64?
     /// The newest change among everything the walk saw; kept on the scanned root.
@@ -193,7 +208,7 @@ public enum DiskScanner {
                 guard let node = stack.popLast() else { continue }
                 if info != FTS_DP, !node.unreadable { node.unreadable = true; unreadable += 1 }
                 if let parent = stack.last {
-                    parent.size += node.size; parent.fileCount += node.fileCount
+                    parent.size += node.size; parent.fileCount += node.fileCount; parent.linked += node.linked
                     if node.unreadable || node.containsUnmeasuredItems { parent.containsUnmeasuredItems = true }
                 }
             case FTS_NS, FTS_NSOK:
@@ -217,6 +232,7 @@ public enum DiskScanner {
                    !linked.insert(DiskFileIdentity(status)).inserted { continue }
                 let bytes = Int64(status.st_blocks) * 512
                 folder.size += bytes; folder.fileCount += 1
+                if status.st_nlink > 1 { folder.linked += DiskLinks(size: bytes, files: 1) }
                 state.bytes += bytes; state.files += 1
             }
             visited += 1
@@ -235,7 +251,7 @@ public enum DiskScanner {
         if !stack.isEmpty { unreadable += 1 }
         while let node = stack.popLast() {
             node.containsUnmeasuredItems = true
-            if let parent = stack.last { parent.size += node.size; parent.fileCount += node.fileCount }
+            if let parent = stack.last { parent.size += node.size; parent.fileCount += node.fileCount; parent.linked += node.linked }
         }
         rootNode.latestChange = latestChange
         return DiskScanResult(root: rootNode, unreadable: unreadable, skipped: skipped)
@@ -282,6 +298,16 @@ public struct DiskRow: Identifiable, Sendable {
     public let cloudOnly: Bool
     /// A missing or incomplete scan cannot tell what moving the whole folder would affect.
     public var unmeasured: Bool { isDirectory && (node == nil || unreadable || node?.containsUnmeasuredItems == true) }
+
+    /// The same line with the totals its folder has now. A row copies them when it is
+    /// made, while the folder's own change as things below it go to the Trash.
+    var refreshed: DiskRow {
+        guard let node else { return self }
+        var row = DiskRow(name: name, path: path, isDirectory: isDirectory, size: node.size, fileCount: node.fileCount,
+                          unreadable: node.unreadable, node: node, linked: linked, cloudOnly: cloudOnly)
+        row.version = version
+        return row
+    }
 
     public func matches(_ other: DiskRow) -> Bool {
         path == other.path && version != nil && version == other.version
@@ -337,9 +363,28 @@ public enum DiskListing {
                               linked: item.linked, cloudOnly: item.cloudOnly)
             row.version = item.version
             return row
-        }.sorted {
-            let first = $0.size ?? -1, second = $1.size ?? -1
-            return first != second ? first > second : $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }.sorted(by: larger)
+    }
+
+    /// Rows made earlier, with the totals their folders have now and in the order those give.
+    public static func refreshed(_ rows: [DiskRow]) -> [DiskRow] { rows.map(\.refreshed).sorted(by: larger) }
+
+    private static func larger(_ first: DiskRow, _ second: DiskRow) -> Bool {
+        let one = first.size ?? -1, other = second.size ?? -1
+        return one != other ? one > other : first.name.localizedStandardCompare(second.name) == .orderedAscending
+    }
+}
+
+/// How heavy an item is at a glance; the browser colours sizes by it.
+public enum DiskMagnitude: CaseIterable, Sendable {
+    case small, medium, large, huge
+
+    public init(bytes: Int64) {
+        switch bytes {
+        case 10_000_000_000...: self = .huge
+        case 1_000_000_000...: self = .large
+        case 100_000_000...: self = .medium
+        default: self = .small
         }
     }
 }
@@ -371,18 +416,26 @@ public enum DiskTree {
         replacement.unreadable = fresh.unreadable
         replacement.containsUnmeasuredItems = fresh.containsUnmeasuredItems
         replacement.measuredAt = fresh.measuredAt
+        replacement.linked = fresh.linked
         return .changed(replacement)
     }
 
     /// Puts a new measurement of a folder in place of the scan's and carries the
-    /// difference to every folder above it. `ancestors` as in `remove`.
+    /// difference to every folder above it. `ancestors` as in `remove`. Hard-linked files
+    /// are left out of the difference: the scan may have charged them to another folder
+    /// already, and they would count twice above.
     public static func replace(_ row: DiskRow, with fresh: DiskNode, in ancestors: [DiskNode]) {
         guard let old = row.node, let parent = ancestors.last,
               let index = parent.children.firstIndex(where: { $0 === old }) else { return }
         parent.children[index] = fresh
+        let bytes = (fresh.size - fresh.linked.size) - (old.size - old.linked.size)
+        let files = (fresh.fileCount - fresh.linked.files) - (old.fileCount - old.linked.files)
+        fresh.uncounted = fresh.linked
+        fresh.uncounted -= old.linked
+        fresh.uncounted += old.uncounted
         for ancestor in ancestors {
-            ancestor.size = max(0, ancestor.size + fresh.size - old.size)
-            ancestor.fileCount = max(0, ancestor.fileCount + fresh.fileCount - old.fileCount)
+            ancestor.size = max(0, ancestor.size + bytes)
+            ancestor.fileCount = max(0, ancestor.fileCount + files)
             if fresh.unreadable || fresh.containsUnmeasuredItems { ancestor.containsUnmeasuredItems = true }
         }
     }
@@ -390,10 +443,13 @@ public enum DiskTree {
     /// Takes an item that left the open folder out of that folder's totals and of every
     /// folder above it. `ancestors` runs from the scanned root down to the open folder.
     public static func remove(_ row: DiskRow, from ancestors: [DiskNode]) {
-        let bytes: Int64, files: Int
+        var bytes: Int64, files: Int, links = DiskLinks()
         if let node = row.node {
             ancestors.last?.children.removeAll { $0 === node }
-            bytes = node.size; files = node.fileCount
+            // Only what the folders above hold for it can be taken off them.
+            links = node.linked
+            links -= node.uncounted
+            bytes = node.size - node.uncounted.size; files = node.fileCount - node.uncounted.files
         } else if !row.isDirectory, !row.linked, let size = row.size {
             // Files are not kept by the scan. One that arrived or changed after its
             // folder was read was never counted at this size: taking it off the totals
@@ -406,9 +462,17 @@ public enum DiskTree {
         } else {
             return
         }
-        for ancestor in ancestors {
+        for ancestor in ancestors.reversed() {
             ancestor.size = max(0, ancestor.size - bytes)
             ancestor.fileCount = max(0, ancestor.fileCount - files)
+            ancestor.linked -= links
+            // The same holds one level up for the hard-linked files of a folder that
+            // was measured on its own.
+            let unknown = DiskLinks(size: min(max(0, ancestor.uncounted.size), links.size),
+                                    files: min(max(0, ancestor.uncounted.files), links.files))
+            ancestor.uncounted -= unknown
+            links -= unknown
+            bytes -= unknown.size; files -= unknown.files
         }
     }
 }
@@ -441,6 +505,16 @@ public enum DiskSafety {
 
     private static func contains(_ folder: String, _ path: String) -> Bool {
         path == folder || path.hasPrefix(folder + "/")
+    }
+
+    /// Whether everything in this folder belongs to macOS or to BStoeq itself, so that
+    /// nothing below it may be moved. Narrower than `isProtected`, which also holds for
+    /// folders such as Documents whose contents the user may choose from.
+    static func isSealed(_ folder: String, ownBundle: String? = nil) -> Bool {
+        let path = normalized(folder)
+        if let ownBundle, contains(normalized(ownBundle), path) { return true }
+        // `/usr` leads to `/usr/local`, which is the user's.
+        return path != "/usr" && !contains("/usr/local", path) && systemTrees.contains { contains($0, path) }
     }
 
     public static func isProtected(_ path: String, home: String, volumes: Set<String> = [],

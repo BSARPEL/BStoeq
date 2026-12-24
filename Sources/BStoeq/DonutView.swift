@@ -49,8 +49,14 @@ struct DonutView: View {
 
     /// Room above the ring's band for the status pill, kept on both sides so the ring stays centred.
     static let pillSpace: CGFloat = 56
+    /// The status line may wrap: with the way to the setup step it does not fit on one line in every language.
+    static let statusLines = 2
+    private static let pillPadding: CGFloat = 12
     /// The panel's side.
     static var side: CGFloat { DonutGeometry(count: 0).extent + 2 * pillSpace }
+    private static var pillWidth: CGFloat { side - 24 }
+    /// The room one line of the status has.
+    static var statusWidth: CGFloat { pillWidth - 2 * pillPadding }
 
     private func L(_ key: String, _ arguments: CVarArg...) -> String { model.localizer.text(key, arguments: arguments) }
 
@@ -115,13 +121,13 @@ struct DonutView: View {
 
     private var pill: some View {
         VStack(spacing: 2) {
-            Text(verbatim: model.status).font(.system(size: 11)).lineLimit(1)
+            Text(verbatim: model.status).font(.system(size: 11)).lineLimit(Self.statusLines).multilineTextAlignment(.center)
             if let note = model.note {
                 Text(verbatim: note).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .frame(maxWidth: Self.side - 24)
+        .padding(.horizontal, Self.pillPadding).padding(.vertical, 6)
+        .frame(maxWidth: Self.pillWidth)
         .fixedSize(horizontal: false, vertical: true)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .combine)

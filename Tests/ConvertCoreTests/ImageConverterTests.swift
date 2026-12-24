@@ -314,6 +314,77 @@ final class ImageConverterTests: XCTestCase {
         XCTAssertEqual(pictures(in: half), 1, "no embedded thumbnail")
     }
 
+    func testAResolutionPerCentimetreStaysTheSameResolution() async throws {
+        // By hand, because ImageIO writes inches: a header, one directory, 118.11 as a fraction, white pixels.
+        func short(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF)] }
+        func long(_ value: Int) -> [UInt8] { short(value & 0xFFFF) + short(value >> 16) }
+        let fields: [(tag: Int, type: Int, value: Int)] = [(256, 4, 64), (257, 4, 48), (258, 3, 8), (259, 3, 1), (262, 3, 1), (273, 4, 166), (277, 3, 1), (278, 4, 48),
+                                                          (279, 4, 64 * 48), (282, 5, 158), (283, 5, 158), (296, 3, 3)]
+        var file: [UInt8] = Array("II".utf8) + short(42) + long(8) + short(fields.count)
+        for field in fields { file += short(field.tag) + short(field.type) + long(1) + long(field.value) }
+        file += long(0)
+        XCTAssertEqual(file.count, 158, "The fraction follows the directory, the pixels follow it")
+        file += long(11_811) + long(100) + [UInt8](repeating: 255, count: 64 * 48)
+        let scan = try fixture.write("scan.tiff", Data(file))
+        let source = try readBack(scan)
+        XCTAssertEqual(source.group(kCGImagePropertyTIFFDictionary)?[kCGImagePropertyTIFFResolutionUnit as String] as? Int, 3, "The fixture is in centimetres")
+        XCTAssertEqual(source.properties[kCGImagePropertyDPIWidth as String] as? Double ?? 0, 300, accuracy: 1)
+        for target in ["jpg", "png", "heic", "avif"] {
+            let back = try readBack(try await convert(scan, target, options: ConversionOptions(keepMetadata: true)))
+            XCTAssertEqual(back.properties[kCGImagePropertyDPIWidth as String] as? Double ?? 0, 300, accuracy: 1, target)
+            XCTAssertEqual(back.properties[kCGImagePropertyDPIHeight as String] as? Double ?? 0, 300, accuracy: 1, target)
+        }
+    }
+
+    // MARK: Pixel formats
+
+    /// Red, green, white and blue quarters (top left, top right, bottom left, bottom right) in any bitmap.
+    private func quarters(_ space: CGColorSpace, bits: Int, info: UInt32) throws -> CGImage {
+        let canvas = try XCTUnwrap(CGContext(data: nil, width: 200, height: 160, bitsPerComponent: bits, bytesPerRow: 0, space: space, bitmapInfo: info))
+        for (color, x, y) in [((1.0, 0.0, 0.0), 0, 80), ((0, 1, 0), 100, 80), ((1, 1, 1), 0, 0), ((0, 0, 1), 100, 0)] {
+            canvas.setFillColor(CGColor(srgbRed: color.0, green: color.1, blue: color.2, alpha: 1))
+            canvas.fill(CGRect(x: x, y: y, width: 100, height: 80))
+        }
+        return try XCTUnwrap(canvas.makeImage())
+    }
+
+    private func assertQuarters(_ url: URL, _ message: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let image = try readBack(url).image
+        XCTAssertEqual([image.width, image.height], [200, 160], message, file: file, line: line)
+        for (x, y, expected) in [(50, 40, [255, 0, 0]), (150, 40, [0, 255, 0]), (50, 120, [255, 255, 255]), (150, 120, [0, 0, 255])] {
+            let found = Array(pixel(image, x, y).prefix(3))
+            XCTAssertTrue(zip(found, expected).allSatisfy { abs($0 - $1) <= 25 }, "\(message) at \(x),\(y): \(found), not \(expected)", file: file, line: line)
+        }
+    }
+
+    func testPalettePicturesBecomeBMP() async throws {
+        var levels = [UInt8](repeating: 0, count: 200 * 160)
+        for y in 0..<160 { for x in 0..<200 { levels[y * 200 + x] = UInt8((y < 80 ? 0 : 2) + (x < 100 ? 0 : 1)) } }
+        let table: [UInt8] = [255, 0, 0, 0, 255, 0, 255, 255, 255, 0, 0, 255]
+        let space = try XCTUnwrap(CGColorSpace(indexedBaseSpace: srgb, last: 3, colorTable: table))
+        let image = try XCTUnwrap(CGImage(width: 200, height: 160, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: 200, space: space, bitmapInfo: [],
+                                          provider: try XCTUnwrap(CGDataProvider(data: Data(levels) as CFData)), decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        for (name, type) in [("palet.png", "public.png"), ("palet.tiff", "public.tiff")] {
+            let source = try save(name, type, [image])
+            XCTAssertEqual(try readBack(source).image.colorSpace?.model, .indexed, "\(name) has a palette")
+            for target in ["bmp", "jp2"] { try assertQuarters(try await convert(source, target), "\(name) to \(target)") }
+        }
+    }
+
+    func testDeepAndFloatingPointPicturesKeepTheirColoursAndPlaces() async throws {
+        let linear = try XCTUnwrap(CGColorSpace(name: CGColorSpace.extendedLinearSRGB)), p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let float = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+        let deep = CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+        let heic = try save("ten.heic", "public.heic", [try quarters(srgb, bits: 16, info: deep)])
+        XCTAssertEqual(try readBack(heic).image.bitsPerComponent, 10, "Ten bits in packed pixels")
+        let exr = try save("scene.exr", "com.ilm.openexr-image", [try quarters(linear, bits: 16, info: float)])
+        XCTAssertTrue(try readBack(exr).image.bitmapInfo.contains(.floatComponents))
+        let wide = try save("wide.png", "public.png", [try quarters(p3, bits: 8, info: CGImageAlphaInfo.noneSkipLast.rawValue)])
+        for (source, targets) in [(heic, ["jp2", "bmp"]), (exr, ["bmp", "jp2", "heic", "avif", "png"]), (wide, ["bmp", "jp2", "heic"])] {
+            for target in targets { try assertQuarters(try await convert(source, target), "\(source.lastPathComponent) to \(target)") }
+        }
+    }
+
     func testAnIconHoldsEverySquareSizeThePictureFillsOnATransparentCanvas() async throws {
         func sizes(_ url: URL) throws -> [Int] {
             let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
@@ -372,6 +443,53 @@ final class ImageConverterTests: XCTestCase {
         XCTAssertTrue(contains(stripped, "/DCTDecode"))
         XCTAssertTrue(isRed(pixel(try render(stripped), 162, 72)))
         XCTAssertLessThanOrEqual(Double(size(stripped)), Double(size(jpg)) * 1.1)
+    }
+
+    /// Phones and multi-picture files append further pictures to a JPEG, each with metadata of its own.
+    func testMetadataBehindThePictureStaysOutOfThePDF() async throws {
+        let photo = marked(400, 300, noisy: true)
+        let first = try save("first.jpg", "public.jpeg", [photo], phoneMetadata(orientation: 1))
+        let progressive = try save("progressive.jpg", "public.jpeg", [photo],
+                                   phoneMetadata(orientation: 1).merging([kCGImagePropertyJFIFDictionary as String: [kCGImagePropertyJFIFIsProgressive as String: true]]) { $1 })
+        XCTAssertTrue(contains(progressive, "BSTOEQLENS"))
+        for source in [first, progressive] {
+            let both = try fixture.write("both-\(source.lastPathComponent)", try Data(contentsOf: source) + Data(contentsOf: first))
+            let output = try await convert(both, "pdf", options: ConversionOptions(keepMetadata: false))
+            for text in ["BSTOEQLENS", "BStoeqMake"] { XCTAssertFalse(contains(output, text), "\(source.lastPathComponent) \(text)") }
+            XCTAssertTrue(contains(output, "/DCTDecode"))
+            let page = try render(output)
+            XCTAssertEqual([page.width, page.height], [96, 72])
+            XCTAssertTrue(isRed(pixel(page, 24, 18)) && isBlue(pixel(page, 72, 18)) && isBlue(pixel(page, 72, 54)), "\(source.lastPathComponent) is drawn whole")
+        }
+    }
+
+    func testAJPEGStreamIsFollowedToItsOwnEnd() throws {
+        func segment(_ marker: UInt8, _ body: [UInt8]) -> [UInt8] { [0xFF, marker, 0, UInt8(body.count + 2)] + body }
+        let start: [UInt8] = [0xFF, 0xD8], end: [UInt8] = [0xFF, 0xD9], exif = Array("Exif\0\0x".utf8)
+        let icc = segment(0xE2, Array("ICC_PROFILE\0".utf8)), index = segment(0xE2, Array("MPF\0x".utf8))
+        let scan = segment(0xDA, [1, 2, 3]) + [0x10, 0xFF, 0x00, 0x20, 0xFF, 0xD0, 0x30, 0xFF, 0xD7, 0x40]
+        let whole = start + segment(0xE1, exif) + icc + index + scan + segment(0xE1, exif) + segment(0xED, exif) + segment(0xC4, [9]) + scan + end
+        let kept = start + icc + scan + segment(0xC4, [9]) + scan
+        XCTAssertEqual(ImageConverter.withoutMetadata(Data(whole + start + segment(0xE1, exif) + end)).map(Array.init), kept + end)
+        XCTAssertEqual(ImageConverter.withoutMetadata(Data(whole.dropLast(2))).map(Array.init), kept, "A picture that breaks off is kept as far as it goes")
+        XCTAssertNil(ImageConverter.withoutMetadata(Data(start + icc)), "No picture in it")
+        XCTAssertNil(ImageConverter.withoutMetadata(Data("no picture".utf8)))
+    }
+
+    func testAPDFPageNeverExceedsWhatAPDFMayMeasure() async throws {
+        let coarse: [String: Any] = [kCGImagePropertyDPIWidth as String: 1, kCGImagePropertyDPIHeight as String: 1]
+        let sources = [try save("coarse.jpg", "public.jpeg", [marked(400, 200)], coarse), try save("coarse.png", "public.png", [marked(400, 200)], coarse),
+                       try save("turned.jpg", "public.jpeg", [marked(200, 400)], coarse.merging([kCGImagePropertyOrientation as String: 6]) { $1 })]
+        for source in sources {
+            let output = try await convert(source, "pdf"), pages = try pdfPages(output)
+            XCTAssertEqual(pages, [CGSize(width: 14_400, height: 7_200)], source.lastPathComponent)
+            // The picture fills the page: a small rendering has the marker where it belongs and no paper around it.
+            let page = try XCTUnwrap(CGPDFDocument(output as CFURL)?.page(at: 1)), canvas = context(144, 72)
+            canvas.scaleBy(x: 0.01, y: 0.01)
+            canvas.drawPDFPage(page)
+            let image = try XCTUnwrap(canvas.makeImage()), right = source.lastPathComponent == "turned.jpg"
+            XCTAssertTrue(isRed(pixel(image, right ? 140 : 4, 4)) && isBlue(pixel(image, right ? 4 : 140, 4)) && isBlue(pixel(image, 140, 68)), source.lastPathComponent)
+        }
     }
 
     func testEveryOtherOrientationOfAJPEGIsTurnedUprightOnThePage() async throws {
@@ -434,6 +552,28 @@ final class ImageConverterTests: XCTestCase {
         let still = try save("still.gif", "com.compuserve.gif", [photo(120, 80)])
         let half = try await convert(still, "half")
         XCTAssertEqual(try readBack(half).width, 60)
+    }
+
+    func testAStereoPairIsAStillPictureAndAnImageSequenceIsNot() async throws {
+        func view(left: Bool) -> [String: Any] {
+            [kCGImagePropertyGroups as String: [kCGImagePropertyGroupIndex as String: 0, kCGImagePropertyGroupType as String: kCGImagePropertyGroupTypeStereoPair,
+                                                (left ? kCGImagePropertyGroupImageIsLeftImage : kCGImagePropertyGroupImageIsRightImage) as String: true]]
+        }
+        let url = fixture.url("spatial.heic")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, "public.heic" as CFString, 2, nil))
+        for left in [true, false] { CGImageDestinationAddImage(destination, marked(400, 300), view(left: left) as CFDictionary) }
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        XCTAssertEqual(try readBack(url).count, 2)
+        for target in ["half", "compress"] {
+            let back = try readBack(try await convert(url, target))
+            XCTAssertEqual([back.width, back.height], target == "half" ? [200, 150] : [400, 300], target)
+        }
+        XCTAssertEqual(fixture.notes, [firstFrame, firstFrame], "The second view is not in the result, and that is said")
+
+        let sequence = try save("moving.heic", "public.heics", [photo(120, 80), marked(120, 80)],
+                                [kCGImagePropertyHEICSDictionary as String: [kCGImagePropertyHEICSDelayTime as String: 0.1]])
+        let error = try await failure(sequence, "half")
+        XCTAssertEqual(error as? ConversionSkip, ConversionSkip(animated))
     }
 
     func testDataThatIsNoPictureFailsAsUnreadable() async throws {
