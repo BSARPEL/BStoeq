@@ -2,7 +2,7 @@
 
 ## Çalışma ortamı
 
-Güncel kaynak kodu ve medya araçlarını kurmak için proje klasöründe `./scripts/install.sh` çalıştır. `./scripts/install.sh --release` ise GitHub’daki hazır sürümü indirir, beklenen SHA-256 değerini denetler ve tam Xcode kurulumu olmadan yükler. Geliştirme ve test için Apple Silicon üzerinde macOS 27 veya üstü ve Swift 6 ile macOS 27 SDK’sını içeren tam Xcode kurulumu gerekir. SwiftUI görünümleri Xcode ile gelen makro eklentilerini kullanır. Proje kökünden SwiftPM komutlarını çalıştırabilirsin. [GitHub’dan kurulum](README.tr.md#githubdan-kurulum)
+Güncel kaynak kodu ve medya araçlarını kurmak için proje klasöründe `./scripts/install.sh` çalıştır. `./scripts/install.sh --release` ise GitHub’daki hazır sürümü indirir, beklenen SHA-256 değerini denetler ve tam Xcode kurulumu olmadan yükler. Geliştirme ve test için Apple Silicon üzerinde macOS 27 veya üstü ve Swift 6 ile macOS 27 SDK’sını içeren tam Xcode kurulumu gerekir. SwiftUI görünümleri Xcode ile gelen makro eklentilerini kullanır. Proje kökünden SwiftPM komutlarını çalıştırabilirsin. [Kurulum kılavuzu](docs/INSTALL.tr.md)
 
 ```sh
 swift build
