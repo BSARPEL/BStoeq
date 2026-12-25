@@ -160,6 +160,7 @@ final class ToolboxSwitchTests: ToolboxTestCase {
         func height() -> CGFloat { NSHostingView(rootView: SwitchPage(box: box, tool: .presentation).frame(width: 600)).fittingSize.height }
         box.settings.focusOnShortcut = "aç"; box.toggle(.presentation); XCTAssertEqual(box.notice?.problem, true); XCTAssertTrue(box.on.contains(.presentation)); box.toggle(.presentation); let hint = height()
         box.settings.focusOffShortcut = "kapat"; box.notice = nil; box.toggle(.presentation); XCTAssertNil(box.notice); XCTAssertLessThan(height(), hint, "the page asks for the shortcuts although both are chosen")
+        try await wait("the shortcut") { !self.box.working.contains(.doNotDisturb) }
     }
     func testAPresentationThatBeginsAgainAtOnceIsSilentToo() async throws {
         box.settings.focusOnShortcut = "aç"; box.settings.focusOffShortcut = "kapat"; box.settings.presentationHidesDesktop = false; try await click(.doNotDisturb); switches.log = []
