@@ -13,6 +13,12 @@
 
 Sayfa, Erişilebilirlik ile Tam Disk Erişimi’nin durumunu kendiliğinden okur ve Sistem Ayarları’ndan döndüğünde yenilenir. Üç klasör için **Denetle** düğmesine bas; macOS o klasörü daha önce sormadıysa izin penceresini gösterir. Uygulama Yönetimi’nin durumunu macOS bildirmez; düğme ilgili Sistem Ayarları bölümünü açar.
 
+## Güncellemeden sonra
+
+macOS, hazır paketlere verilen izinleri tam olarak o sürüme bağlar. Güncellemeden sonra Erişilebilirlik ve Tam Disk Erişimi, anahtarları açık görünse de çalışmayabilir. **Sistem Ayarları → Gizlilik ve Güvenlik** altında BStoeq’i iki listeden de **–** ile çıkar, **+** ile yeniden ekle ve BStoeq’i yeniden başlat. Ayarların korunur.
+
+## İnternet kullanımı
+
 BStoeq yalnızca senin istediğin işler için internete çıkar: video ve müzik indirmeleri, görüntüsünü aldığın sayfa, Avrupa Merkez Bankası’nın döviz kurları ve e-posta hesabınla gönderilen uyarılar.
 
 [Kullanım kılavuzuna dön](../GUIDE.tr.md)

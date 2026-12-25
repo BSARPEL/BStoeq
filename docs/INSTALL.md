@@ -16,7 +16,7 @@ Each release offers the same app in three forms. Pick one; none of them needs Xc
 
 1. If you are updating, quit BStoeq from the menu bar first.
 2. Before opening the download, you can check it in Terminal, for example `shasum -a 256 ~/Downloads/BStoeq-macOS.dmg`, and compare the result with the SHA-256 on the [release page](https://github.com/BSARPEL/BStoeq/releases/latest).
-3. Open BStoeq from the **Applications** folder.
+3. Open BStoeq from the **Applications** folder. After an update it may need its [permissions](guide/permissions.md#after-an-update) again.
 
 > [!NOTE]
 > This package is signed locally (*ad hoc*) and is not notarized by Apple. macOS therefore stops it the first time and says that Apple could not verify it is free of malware. If you trust the source and have checked the SHA-256 digest, click **Done** and then choose **System Settings → Privacy & Security → Open Anyway**. If macOS says that the app is damaged instead, do not open it and download it again. [Apple’s guide to opening apps for the first time](https://support.apple.com/102445)

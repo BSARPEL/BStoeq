@@ -13,6 +13,12 @@ The **Settings → Permissions** page shows the macOS permissions BStoeq uses an
 
 The page reads the state of Accessibility and Full Disk Access by itself and refreshes when you come back from System Settings. For the three folders, press **Check**: if macOS has not asked about a folder before, it shows its permission prompt. macOS does not report the state of App Management; the button opens the matching section of System Settings.
 
+## After an update
+
+macOS ties the permissions of a ready-made package to that exact version. After an update, Accessibility and Full Disk Access can stop working although their switches are still on. Remove BStoeq from both lists under **System Settings → Privacy & Security** with **–**, add it again with **+** and restart BStoeq. Your settings are kept.
+
+## Going online
+
 BStoeq goes online only for what you ask for: video and music downloads, the page you capture, the exchange rates of the European Central Bank, and alerts sent through your mail account.
 
 [Back to the user guide](../GUIDE.md)
