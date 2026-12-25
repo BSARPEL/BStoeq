@@ -60,7 +60,7 @@ Pakete çift tıklayınca Yükleyici açılır. Yönetici parolasını ister ve 
 
 - **Elindeki bir kopyayı paketlemek için** onu betiğe ver. Örneğin yayımlanmış ZIP’in SHA-256 özetini denetledikten sonra `./scripts/package-installer.sh ~/Downloads/BStoeq-macOS.zip` çalıştır. Bir `BStoeq.app` paketi de verilebilir.
 - **Güncelleme yaparken** önce menü çubuğundaki simgeden BStoeq’ten çık. Uygulama hâlâ çalışıyorsa kurucu durur. Uygulamalar klasöründeki önceki kopya bütün olarak değiştirilir, ayarların korunur.
-- **Paket yalnızca uygulamayı içerir.** Video ve müzik indirmek için `yt-dlp` ile `ffmpeg` araçlarını sonradan ekle. [Video ve müzik indirme](../README.tr.md#video-ve-müzik-indirme)
+- **Paket yalnızca uygulamayı içerir.** Video ve müzik indirmek için `yt-dlp` ile `ffmpeg` araçlarını sonradan ekle. [Video ve müzik indirme](GUIDE.tr.md#video-ve-müzik-indirme)
 - **Paket imzasızdır.** İmzalamak için `BSTOEQ_INSTALLER_IDENTITY` değerini Anahtar Zinciri’ndeki bir *Developer ID Installer* sertifikası olarak ayarla. macOS, internetten indirilen imzasız bir paket için uyarı gösterir. Kaynağına güveniyorsan **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullanabilirsin.
 
 ## Kurulumu denetleme
