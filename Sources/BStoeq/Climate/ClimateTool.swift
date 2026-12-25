@@ -66,6 +66,8 @@ import SwiftUI
     /// Something changed while the helper had not answered yet.
     private var missed = false
     private var retry = Date.distantPast
+    /// When BStoeq last gave the fans back.
+    private var gaveBack = Date.distantPast
     private var log: ClimateLog?, lastLog = Date.distantPast, lastDrives = Date.distantPast
     private var observers: [NSObjectProtocol] = []
     private var activity: NSObjectProtocol?
@@ -115,8 +117,7 @@ import SwiftUI
     /// Only for somebody who has used it, and once for each reason: until then nobody misses the helper, and nagging does not bring it back.
     private func missHelper() {
         let reason = installation == .disabled ? "disabled" : installation == .outdated ? "outdated" : "missing"
-        guard installation != .ready else { defaults.removeObject(forKey: Self.helperNoticeKey); return }
-        guard settings.fans.mode != .system, installation != .missing || defaults.bool(forKey: Self.helperKey), defaults.string(forKey: Self.helperNoticeKey) != reason else { return }
+        guard installation != .ready, settings.fans.mode != .system, installation != .missing || defaults.bool(forKey: Self.helperKey), defaults.string(forKey: Self.helperNoticeKey) != reason else { return }
         defaults.set(reason, forKey: Self.helperNoticeKey)
         tell("fan", "Fanlar macOS’ta", installation == .disabled ? "Yardımcı program Sistem Ayarları’nda kapatılmış: Genel → Oturum Açma Öğeleri ve Genişletmeler." : "Fan denetimi için yardımcı programın yeniden kurulması gerekiyor.")
     }
@@ -206,10 +207,15 @@ import SwiftUI
     static let rivals = ["com.tunabellysoftware.tgpro": "TG Pro", "com.crystalidea.macsfancontrol": "Macs Fan Control", "eu.exelban.Stats": "Stats", "com.bjango.istatmenus": "iStat Menus"]
     static var rival: String? { NSWorkspace.shared.runningApplications.lazy.compactMap { $0.bundleIdentifier.flatMap { rivals[$0] } }.first }
 
+    /// Somebody else has the fans: they are still taken when macOS, which needs up to three seconds, has long had the time to take them back from BStoeq. A helper that does not answer may have them as well.
+    var takenByOthers: Bool { fanState == .idle && !silent && current && measuredAt.timeIntervalSince(gaveBack) > 5 && snapshot.fans.contains(where: \.forced) }
+
+    /// `holding` only means that the helper was asked. If it answered that it cannot have the fans, nothing goes back.
+    private func giveBack(at now: Date) { driver.release(); holding = false; if fanState != .busy, fanState != .refused { gaveBack = now } }
     private func letGo() {
         engine.reset(); activeRules = []; ramps = [:]
-        if holding { driver.release() }
-        holding = false; takeOver = false; fanState = .idle; overheated = false
+        if holding { giveBack(at: Steady.now) }
+        takeOver = false; fanState = .idle; overheated = false; silent = false
     }
     private func control(at now: Date) {
         let fans = snapshot.fans
@@ -217,9 +223,10 @@ import SwiftUI
         let wanted = settings.fans.wanted(fans: fans.map(\.id), climate: snapshot.climate, onBattery: onBattery, engine: &engine, at: now)
         if activeRules != engine.active { activeRules = engine.active }
         guard !wanted.isEmpty else {
-            if holding { driver.release(); holding = false }
+            if holding { giveBack(at: now) }
             ramps = [:]; takeOver = false
-            if fanState != .idle { fanState = .idle }; if overheated { overheated = false }
+            // Without a wish there is nothing the helper could fail to answer.
+            if fanState != .idle { fanState = .idle }; if overheated { overheated = false }; if silent { silent = false }
             return
         }
         guard installation == .ready, !installing, now >= retry else { return }
@@ -227,6 +234,8 @@ import SwiftUI
         var speeds = [Double](repeating: -1, count: (fans.map(\.id).max() ?? 0) + 1)
         // Whoever moves a slider wants to hear it.
         let over = settings.fans.mode == .manual ? 0 : settings.fans.gradual
+        // macOS needs some seconds to let go. Until then no fan moves, and the time to the new speed does not run.
+        if fanState != .holding { ramps = [:] }
         for fan in fans { if let percent = wanted[fan.id] {
             speeds[fan.id] = fan.speed(percent: ramps[fan.id, default: FanRamp()].speed(for: percent, current: fan.percent(speed: fan.speed), over: over, at: now))
         } }
@@ -236,7 +245,7 @@ import SwiftUI
             let answer = await driver.hold(speeds, force: force)
             asking = false
             // Switched back to macOS while the answer was on its way.
-            guard holding else { driver.release(); return }
+            guard holding else { giveBack(at: Steady.now); return }
             answered(answer, forced: force, at: Steady.now)
             if missed { control(at: Steady.now) }
         }
@@ -259,7 +268,11 @@ import SwiftUI
 
     func refreshInstallation() {
         let now = driver.installation
-        if now == .ready, !defaults.bool(forKey: Self.helperKey) { defaults.set(true, forKey: Self.helperKey) }
+        if now == .ready {
+            if !defaults.bool(forKey: Self.helperKey) { defaults.set(true, forKey: Self.helperKey) }
+            // Renewed: the next update is news again.
+            if defaults.object(forKey: Self.helperNoticeKey) != nil { defaults.removeObject(forKey: Self.helperNoticeKey) }
+        }
         guard now != installation else { return }
         installation = now; if now != .ready { letGo() }; schedule()
     }
@@ -301,13 +314,15 @@ import SwiftUI
         return box.L(id == 0 ? "Sol fan" : "Sağ fan")
     }
 
+    private func name(_ rule: FanRule) -> String { name(rule.trigger) + (rule.trigger == .always ? "" : " ≥ " + settings.degrees(rule.threshold)) }
+
     private func announce(at now: Date) {
         for alert in policy.check(settings.alerts, climate: snapshot.climate, rulesActive: activeRules.isEmpty ? false : fanState == .holding ? true : nil, at: now) + policy.stuck(snapshot.fans, held: fanState == .holding, at: now) {
             switch alert {
             case .sensor(let id, let value): tell("thermometer.high", "Mac çok sıcak", "%1$@: %2$@", name(id), settings.degrees(value), topic: "sensor")
             case .processor(let value): tell("thermometer.high", "Mac çok sıcak", "%1$@: %2$@", box.L("En sıcak işlemci çekirdeği"), settings.degrees(value), topic: "processor")
-            case .rulesOn: tell("fan", "Fan kuralı devrede", "En sıcak işlemci çekirdeği: %@", snapshot.climate.highestCPU.map { settings.degrees($0) } ?? "—", brief: true)
-            case .rulesOff: tell("fan", "Fan kuralı bitti", "Fanları yeniden macOS yönetiyor.", brief: true)
+            case .rulesOn: if let rule = settings.fans.rules(onBattery: onBattery).first(where: { $0.id == engine.leading }) { tell("fan", "Fan kuralı devrede", "%1$@: %2$@", name(rule), percent(settings.fans.mode == .rulesFull ? 100 : rule.percent), brief: true) }
+            case .rulesOff: tell("fan", "Fan kuralı bitti", "Şu an tutan kural yok.", brief: true)
             case .fan(let id): tell("exclamationmark.triangle", "Fan dönmüyor", "%@ istenen hıza çıkmıyor. Mac’i kapatıp servise danış.", name(fan: id), topic: "fan\(id)")
             }
         }

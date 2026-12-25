@@ -152,16 +152,19 @@ extension ClimateTool {
             FanNote(symbol: symbol, color: color, text: box.localizer.text(key, arguments: argument.map { [$0] } ?? []), important: important)
         }
         guard settings.fans.mode != .system, installation == .ready else { return nil }
-        if silent { return note("exclamationmark.triangle", .orange, "Yardımcı program yanıt vermiyor; fanları macOS yönetiyor. Seçenekler bölümünden yeniden kurabilirsin.") }
+        if silent { return note("exclamationmark.triangle", .orange, "Yardımcı program yanıt vermiyor. Seçenekler bölümünden yeniden kurabilirsin.") }
         if overheated { return note("flame", .red, "Mac çok sıcak: soğuyana kadar fanlar ayarına bakılmadan tam hızda döner.") }
         return switch fanState {
         case .taking: note("hourglass", .secondary, "macOS fanları bırakıyor. Bu yarım dakikayı bulabilir.")
         case .holding: note("checkmark.circle", .green, "Fanları BStoeq yönetiyor. BStoeq kapanır ya da takılırsa fanlar kendiliğinden macOS’a döner.", important: false)
         case .busy: Self.rival.map { note("exclamationmark.triangle", .orange, "Fanları şu an %@ yönetiyor. Orada fanları sisteme bırak ya da uygulamadan çık; BStoeq birazdan yeniden dener.", $0) }
             ?? note("exclamationmark.triangle", .orange, "Fanlar başka bir programın bıraktığı ayarda duruyor.")
-        case .refused: note("exclamationmark.triangle", .orange, "macOS fanları şimdi bırakmadı; fanları macOS yönetiyor. BStoeq birazdan yeniden dener.")
+        case .refused: note("exclamationmark.triangle", .orange, "macOS fanları şimdi bırakmadı. BStoeq birazdan yeniden dener.")
         case .releasing: note("hourglass", .secondary, "Fanlar macOS’a geri veriliyor.")
-        case .idle: settings.fans.mode == .rulesGradual || settings.fans.mode == .rulesFull ? note("moon.zzz", .secondary, "Şu an tutan kural yok; fanları macOS yönetiyor.", important: false) : nil
+        // That macOS has them is only true once none of them is taken any more. The card itself names another program.
+        case .idle where current && snapshot.fans.contains(where: \.forced):
+            !takenByOthers ? note("hourglass", .secondary, "Fanlar macOS’a geri veriliyor.") : Self.rival == nil ? note("exclamationmark.triangle", .orange, "Fanlar henüz macOS’a dönmedi.") : nil
+        case .idle: activeRules.isEmpty && (settings.fans.mode == .rulesGradual || settings.fans.mode == .rulesFull) ? note("moon.zzz", .secondary, "Şu an tutan kural yok; fanları macOS yönetiyor.", important: false) : nil
         }
     }
 }
@@ -186,8 +189,8 @@ private struct FanCard: View {
                         Text(fan.speed > 0 ? "\(Int(fan.speed)) rpm" : box.L("duruyor")).monospacedDigit().foregroundStyle(.secondary).frame(width: 74, alignment: .trailing)
                     }.help(box.L("%1$d – %2$d rpm", Int(fan.lowest), Int(fan.highest)))
                 }
-                if climate.fanState == .idle, climate.current, fans.allSatisfy({ $0.speed == 0 }) { Text(box.L("Mac serin olduğu için macOS fanları durdurmuş. Bu normaldir.")).font(.system(size: 10)).foregroundStyle(.secondary) }
-                if climate.fanState == .idle, fans.contains(where: \.forced), let rival = ClimateTool.rival { Text(box.L("Fanları şu an %@ yönetiyor.", rival)).font(.system(size: 10)).foregroundStyle(.secondary) }
+                if climate.fanState == .idle, climate.current, fans.allSatisfy({ $0.speed == 0 && !$0.forced }) { Text(box.L("Mac serin olduğu için macOS fanları durdurmuş. Bu normaldir.")).font(.system(size: 10)).foregroundStyle(.secondary) }
+                if climate.takenByOthers, let rival = ClimateTool.rival { Text(box.L("Fanları şu an %@ yönetiyor.", rival)).font(.system(size: 10)).foregroundStyle(.secondary) }
                 Divider()
                 if climate.installation == .ready { control } else { setup }
             }
@@ -538,6 +541,7 @@ private struct ClimateOptionsPage: View {
                 ToolSwitch(title: box.L("Kurallar fanları kademeli hızlandırsın"), detail: box.L("Her kuralın kendi hızı olur; kapalıyken tutan ilk kural fanları tam hıza çıkarır."),
                            isOn: Binding(get: { climate.settings.fans.gradualInsteadOfFull }, set: { climate.settings.fans.offer(gradual: $0) }))
                 row("Yeni hıza geçiş süresi") { Stepper(value: $climate.settings.fans.gradual, in: 1...120, step: 1) { Text(box.localizer.seconds(Int(climate.settings.fans.gradual))).monospacedDigit() }.fixedSize() }
+                Text(box.L("“Elle” seçiliyken hız hemen değişir.")).font(.system(size: 10)).foregroundStyle(.secondary)
                 Divider()
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -549,7 +553,7 @@ private struct ClimateOptionsPage: View {
                     Button(box.L(climate.installation == .missing ? "Kur…" : "Yeniden kur…")) { climate.installHelper() }.disabled(climate.installing)
                     if climate.installation != .missing { Button(box.L("Kaldır…")) { climate.removeHelper() }.disabled(climate.installing) }
                 }
-                Text(box.L("Fanlar uykuya geçerken her zaman macOS’a döner ve uyanınca geri alınır. İşlemci ya da grafik ortalaması 95 °C’yi aşarsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.")).font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(box.L("Mac uykuya geçerken fanlar her zaman macOS’a döner ve uyanınca geri alınır. Fanları BStoeq yönetirken işlemci ya da grafik ortalaması 95 °C’ye ulaşırsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.")).font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         HStack { Spacer(); Button(box.L("Bu sayfanın ayarlarını sıfırla")) { if box.confirm("Ayarlar sıfırlansın mı?", "Fan kuralları, uyarılar, menü çubuğu ve diğer sıcaklık ayarları ilk hâline döner.", "Sıfırla") { climate.settings = ClimateSettings(); box.settings.climateMenuShortcut = nil; box.settings.climatePageShortcut = nil } } }

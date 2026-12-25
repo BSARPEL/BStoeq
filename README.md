@@ -195,6 +195,8 @@ To change the fan speed, press **Install…** once. macOS allows this only to a 
 
 Under **Options** you can offer **Full speed** instead of Manual, and rules that go straight to full speed instead of graduated ones.
 
+Percentages count from the lowest speed of a fan to its highest. While BStoeq runs the fans they therefore always turn, even where macOS would let them stand still. If they should rest more often, choose **System** or delete the rules with the lowest thresholds.
+
 On these Macs macOS stops reacting to heat while another program holds the fans. The helper therefore has rules of its own: it accepts only speeds the fans are made for, goes to full speed when the average of the processor or the graphics reaches 95 °C, and gives the fans back to macOS when BStoeq quits or hangs and before the Mac sleeps. It takes orders only from the copy of BStoeq that installed it. After an update of the downloaded package, the page asks you to install the helper again. Use only one fan program at a time; if another one holds the fans, BStoeq says so and waits.
 
 The same page sends **alerts** on the screen and through your own mail account, writes a **CSV log**, and shows **diagnostics**: battery health, the last shutdown, sensors and fans that do not behave. Before you delete BStoeq, remove the helper under **Options → Remove…**.
