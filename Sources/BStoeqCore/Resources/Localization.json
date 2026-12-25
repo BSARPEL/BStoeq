@@ -5864,10 +5864,10 @@
     "en": "Who runs the fans?",
     "de": "Wer steuert die Lüfter?"
   },
-  "Yardımcı program yanıt vermiyor; fanları macOS yönetiyor. Seçenekler bölümünden yeniden kurabilirsin.": {
-    "tr": "Yardımcı program yanıt vermiyor; fanları macOS yönetiyor. Seçenekler bölümünden yeniden kurabilirsin.",
-    "en": "The helper does not answer; macOS is running the fans. You can install it again under Options.",
-    "de": "Das Hilfsprogramm antwortet nicht; macOS steuert die Lüfter. Unter „Optionen“ kannst du es neu installieren."
+  "Yardımcı program yanıt vermiyor. Seçenekler bölümünden yeniden kurabilirsin.": {
+    "tr": "Yardımcı program yanıt vermiyor. Seçenekler bölümünden yeniden kurabilirsin.",
+    "en": "The helper does not answer. You can install it again under Options.",
+    "de": "Das Hilfsprogramm antwortet nicht. Unter „Optionen“ kannst du es neu installieren."
   },
   "Mac çok sıcak: soğuyana kadar fanlar ayarına bakılmadan tam hızda döner.": {
     "tr": "Mac çok sıcak: soğuyana kadar fanlar ayarına bakılmadan tam hızda döner.",
@@ -5899,15 +5899,20 @@
     "en": "Take over the fans",
     "de": "Lüfter übernehmen"
   },
-  "macOS fanları şimdi bırakmadı; fanları macOS yönetiyor. BStoeq birazdan yeniden dener.": {
-    "tr": "macOS fanları şimdi bırakmadı; fanları macOS yönetiyor. BStoeq birazdan yeniden dener.",
-    "en": "macOS did not let go of the fans and is running them. BStoeq will try again shortly.",
-    "de": "macOS hat die Lüfter nicht freigegeben und steuert sie weiter. BStoeq versucht es bald noch einmal."
+  "macOS fanları şimdi bırakmadı. BStoeq birazdan yeniden dener.": {
+    "tr": "macOS fanları şimdi bırakmadı. BStoeq birazdan yeniden dener.",
+    "en": "macOS did not let go of the fans. BStoeq will try again shortly.",
+    "de": "macOS hat die Lüfter nicht freigegeben. BStoeq versucht es bald noch einmal."
   },
   "Fanlar macOS’a geri veriliyor.": {
     "tr": "Fanlar macOS’a geri veriliyor.",
     "en": "Handing the fans back to macOS.",
     "de": "Die Lüfter gehen zurück an macOS."
+  },
+  "Fanlar henüz macOS’a dönmedi.": {
+    "tr": "Fanlar henüz macOS’a dönmedi.",
+    "en": "The fans have not gone back to macOS yet.",
+    "de": "Die Lüfter sind noch nicht wieder bei macOS."
   },
   "Şu an tutan kural yok; fanları macOS yönetiyor.": {
     "tr": "Şu an tutan kural yok; fanları macOS yönetiyor.",
@@ -6324,6 +6329,11 @@
     "en": "Time to reach a new speed",
     "de": "Dauer bis zur neuen Drehzahl"
   },
+  "“Elle” seçiliyken hız hemen değişir.": {
+    "tr": "“Elle” seçiliyken hız hemen değişir.",
+    "en": "With “Manual” the speed changes at once.",
+    "de": "Bei „Manuell“ ändert sich die Drehzahl sofort."
+  },
   "Yardımcı program": {
     "tr": "Yardımcı program",
     "en": "Helper",
@@ -6349,10 +6359,10 @@
     "en": "Install again…",
     "de": "Neu installieren…"
   },
-  "Fanlar uykuya geçerken her zaman macOS’a döner ve uyanınca geri alınır. İşlemci ya da grafik ortalaması 95 °C’yi aşarsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.": {
-    "tr": "Fanlar uykuya geçerken her zaman macOS’a döner ve uyanınca geri alınır. İşlemci ya da grafik ortalaması 95 °C’yi aşarsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.",
-    "en": "When the Mac goes to sleep, the fans always return to macOS and are taken back after waking up. If the processor or graphics average exceeds 95 °C, the helper runs the fans at full speed on its own. Remove the helper here before you delete BStoeq.",
-    "de": "Vor dem Ruhezustand gehen die Lüfter immer zurück an macOS und werden nach dem Aufwachen wieder übernommen. Übersteigt das Mittel von Prozessor oder Grafik 95 °C, stellt das Hilfsprogramm die Lüfter von selbst auf volle Drehzahl. Entferne das Hilfsprogramm hier, bevor du BStoeq löschst."
+  "Mac uykuya geçerken fanlar her zaman macOS’a döner ve uyanınca geri alınır. Fanları BStoeq yönetirken işlemci ya da grafik ortalaması 95 °C’ye ulaşırsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.": {
+    "tr": "Mac uykuya geçerken fanlar her zaman macOS’a döner ve uyanınca geri alınır. Fanları BStoeq yönetirken işlemci ya da grafik ortalaması 95 °C’ye ulaşırsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.",
+    "en": "When the Mac goes to sleep, the fans always return to macOS and are taken back after waking up. If the processor or graphics average reaches 95 °C while BStoeq runs the fans, the helper switches them to full speed on its own. Remove the helper here before you delete BStoeq.",
+    "de": "Vor dem Ruhezustand gehen die Lüfter immer zurück an macOS und werden nach dem Aufwachen wieder übernommen. Erreicht das Mittel von Prozessor oder Grafik 95 °C, während BStoeq die Lüfter steuert, stellt das Hilfsprogramm sie von selbst auf volle Drehzahl. Entferne das Hilfsprogramm hier, bevor du BStoeq löschst."
   },
   "Bu sayfanın ayarlarını sıfırla": {
     "tr": "Bu sayfanın ayarlarını sıfırla",
@@ -6474,20 +6484,15 @@
     "en": "A fan rule applies",
     "de": "Eine Lüfterregel greift"
   },
-  "En sıcak işlemci çekirdeği: %@": {
-    "tr": "En sıcak işlemci çekirdeği: %@",
-    "en": "Hottest processor core: %@",
-    "de": "Heißester Prozessorkern: %@"
-  },
   "Fan kuralı bitti": {
     "tr": "Fan kuralı bitti",
     "en": "The fan rule has ended",
     "de": "Die Lüfterregel ist beendet"
   },
-  "Fanları yeniden macOS yönetiyor.": {
-    "tr": "Fanları yeniden macOS yönetiyor.",
-    "en": "macOS is running the fans again.",
-    "de": "macOS steuert die Lüfter wieder."
+  "Şu an tutan kural yok.": {
+    "tr": "Şu an tutan kural yok.",
+    "en": "No rule applies right now.",
+    "de": "Gerade trifft keine Regel zu."
   },
   "Fan dönmüyor": {
     "tr": "Fan dönmüyor",

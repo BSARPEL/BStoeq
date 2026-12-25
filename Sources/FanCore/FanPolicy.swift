@@ -89,6 +89,8 @@ public struct Climate: Equatable, Sendable {
 /// Decides which rules hold. It remembers the active ones, so that a temperature at the threshold does not switch the fans on and off.
 public struct FanRuleEngine: Sendable {
     public private(set) var active: Set<UUID> = []
+    /// The one behind the highest speed that counts right now.
+    public private(set) var leading: UUID?
     /// Since when an active rule has been below its threshold.
     private var below: [UUID: Date] = [:]
     /// Since when an active rule has been cool enough to end.
@@ -101,7 +103,7 @@ public struct FanRuleEngine: Sendable {
     /// For the first seconds below its threshold an active rule counts like before. After that it only keeps the fan from macOS until it ends:
     /// as soon as another one matches, that one names the speed.
     public mutating func decide(_ rules: [FanRule], fans: [Int], climate: Climate, fullSpeed: Bool, at now: Date) -> [Int: Double] {
-        var next = Set<UUID>(), below: [UUID: Date] = [:], cooling: [UUID: Date] = [:], missing: [UUID: Date] = [:], wanted: [Int: Double] = [:], late: [Int: Double] = [:]
+        var next = Set<UUID>(), below: [UUID: Date] = [:], cooling: [UUID: Date] = [:], missing: [UUID: Date] = [:], wanted: [Int: (percent: Double, rule: UUID)] = [:], late = wanted
         for rule in rules.map(\.normalized) {
             let goesOn = active.contains(rule.id)
             var ends = false
@@ -128,13 +130,16 @@ public struct FanRuleEngine: Sendable {
             next.insert(rule.id)
             let percent = fullSpeed ? 100 : rule.percent
             for fan in fans where rule.fan == nil || rule.fan == fan {
-                if ends { late[fan] = min(late[fan] ?? 100, percent) } else { wanted[fan] = max(wanted[fan] ?? 0, percent) }
+                if ends { if percent < late[fan]?.percent ?? .infinity { late[fan] = (percent, rule.id) } }
+                else if percent > wanted[fan]?.percent ?? -1 { wanted[fan] = (percent, rule.id) }
             }
         }
         active = next; self.below = below; self.cooling = cooling; self.missing = missing
-        return wanted.merging(late) { matching, _ in matching }
+        let result = wanted.merging(late) { matching, _ in matching }
+        leading = result.values.max { $0.percent < $1.percent }?.rule
+        return result.mapValues(\.percent)
     }
-    public mutating func reset() { active = []; below = [:]; cooling = [:]; missing = [:] }
+    public mutating func reset() { active = []; leading = nil; below = [:]; cooling = [:]; missing = [:] }
 }
 
 /// Moves a fan to a new speed evenly over the chosen time.

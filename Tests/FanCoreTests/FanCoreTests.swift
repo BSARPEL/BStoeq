@@ -216,6 +216,13 @@ final class FanPolicyTests: XCTestCase {
         for (hot, heat, percent) in [(80.0, 77.2, 90.0), (61, 57.5, 45), (85, 48, 25), (80, 80, 100)] { engine.reset(); _ = speed(hot, 0, curve); _ = speed(heat, 1, curve); XCTAssertEqual(speed(heat, 60, curve), percent, "\(heat)") }
     }
     private let curve = FanSettings.curve.map { FanRule(percent: $0.percent, threshold: $0.threshold) }
+    /// What the user is told: the rule whose speed counts, not one that only waits for its end.
+    func testTheRuleBehindTheSpeed() {
+        var engine = FanRuleEngine(); XCTAssertNil(engine.leading)
+        func rule(_ heat: Double, _ second: Double) -> Double? { let speed = engine.decide(curve, fans: [0, 1], climate: Climate(highestCPU: heat), fullSpeed: false, at: start + second)[0], rule = curve.first { $0.id == engine.leading }; XCTAssertEqual(rule?.percent, speed); return rule?.threshold }
+        XCTAssertEqual([(62, 0), (58, 1), (58, 15), (58, 16), (81, 20), (78, 21), (78, 36), (30, 40), (30, 55)].map { rule($0.0, $0.1) }, [60, 60, 60, 55, 80, 80, 75, 75, nil]); _ = rule(62, 60); engine.reset(); XCTAssertNil(engine.leading)
+        let own = [FanRule(fan: 1, percent: 90, trigger: .always), FanRule(percent: 20, trigger: .always)]; XCTAssertEqual(engine.decide(own, fans: [0, 1], climate: Climate(), fullSpeed: false, at: start), [0: 20, 1: 90]); XCTAssertEqual(engine.leading, own[0].id)
+    }
     /// Work comes in bursts. The fans must not swing with every one of them.
     func testBurstsOfWorkDoNotSwingTheFans() {
         var engine = FanRuleEngine(), seen: Set<Double> = []
@@ -383,6 +390,22 @@ final class ClimateFileTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: path); log.add([("a", 1), ("b", 2)], at: now); XCTAssertTrue(log.failed)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path); log.add([("a", 3), ("b", 4)], at: now); XCTAssertFalse(log.failed)
         XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map { $0.split(separator: ",").dropFirst().joined(separator: ",") }, ["a", "1.0", "a,b", "3.0,4.0"])
+    }
+    /// After a restart the rows go on under the names that stand there already.
+    func testARestartDoesNotRepeatTheNames() throws {
+        let now = Date(), file = ClimateLog(folder: folder, rotation: .never).url(at: now)
+        for (names, date) in [(["a"], "Date"), (["a"], "Date"), (["a", "b"], "Date"), (["a"], "Date"), (["a"], "Date"), (["a"], "Datum")] {
+            let log = ClimateLog(folder: folder, rotation: .never); log.titles.date = date; for value in [1.0, 2] { log.add(names.map { ($0, value) }, at: now) }; XCTAssertFalse(log.failed)
+        }
+        let text = try String(contentsOf: file, encoding: .utf8); XCTAssertEqual(text.split(separator: "\n").filter { !$0.hasPrefix("2") }, ["Date,a", "Date,a,b", "Date,a", "Datum,a"]); XCTAssertEqual(text.split(separator: "\n").count, 16)
+        XCTAssertEqual(ClimateLog.names(in: file), "Datum,a\n"); XCTAssertNotEqual(ClimateLog.names(in: file, reach: 30), "Datum,a\n", "too far back: then they are written once more"); XCTAssertNil(ClimateLog.names(in: folder.appendingPathComponent("none")))
+    }
+    func testAnOpenLastLineIsClosedFirst() throws {
+        let now = Date(), file = ClimateLog(folder: folder, rotation: .never).url(at: now); try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (before, lines) in [("Date,a\n2026-01-01 00:00:00,1.0", 3), ("Date,a", 3), ("", 2)] {
+            try Data(before.utf8).write(to: file); ClimateLog(folder: folder, rotation: .never).add([("a", 2)], at: now)
+            let text = try String(contentsOf: file, encoding: .utf8); XCTAssertEqual(text.split(separator: "\n").count, lines, text); XCTAssertTrue(text.hasPrefix(before + (before.isEmpty ? "" : "\n"))); XCTAssertTrue(text.hasSuffix(",2.0\n"))
+        }
     }
     func testAnAlertComesFirst() throws {
         let log = ClimateLog(folder: folder, rotation: .never), now = Date(); log.alert("hot", at: now); log.add([("a", 1)], alert: "", at: now)

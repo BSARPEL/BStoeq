@@ -33,12 +33,12 @@ final class ClimateToolTests: ToolboxTestCase {
     private var climate: ClimateTool { box.climate }
     /// The moment the test runs: XCTest makes all of them at once, long before the last one begins.
     private lazy var start = Date()
-    private func snapshot(_ heat: Double, speed: Double = 1300) -> ClimateReader.Snapshot {
-        var result = ClimateReader.Snapshot(); result.fans = [Fan(id: 0, speed: speed, lowest: 1000, highest: 5000), Fan(id: 1, speed: speed, lowest: 1000, highest: 5000)]
+    private func snapshot(_ heat: Double, speed: Double = 1300, taken: Bool = false) -> ClimateReader.Snapshot {
+        var result = ClimateReader.Snapshot(); result.fans = [0, 1].map { Fan(id: $0, speed: speed, lowest: 1000, highest: 5000, forced: taken) }
         result.sensors = ["Tp04": heat, "TB0T": 30]; result.climate = Climate(sensors: result.sensors, averageCPU: heat - 10, highestCPU: heat, averageGPU: 40); return result
     }
-    private func feed(_ heat: Double, after seconds: Double) async throws {
-        climate.take(snapshot(heat), at: start + seconds); try await Task.sleep(nanoseconds: 40_000_000)
+    private func feed(_ heat: Double, after seconds: Double, taken: Bool = false) async throws {
+        climate.take(snapshot(heat, taken: taken), at: start + seconds); try await Task.sleep(nanoseconds: 40_000_000)
     }
 
     /// The rules are on from the start, but only the helper can reach the fans, and only the user can install it.
@@ -52,6 +52,7 @@ final class ClimateToolTests: ToolboxTestCase {
     func testASwitchedOffHelperIsMentionedOnce() async throws {
         fans.installation = .disabled; box.start(); XCTAssertEqual(box.time.alerts.count, 1); XCTAssertTrue(box.time.alerts[0].name.contains("Sistem Ayarları")); box.stop(); box = make(); box.start(); XCTAssertTrue(box.time.alerts.isEmpty)
         box.stop(); fans.installation = .ready; box = make(); box.start(); box.stop(); fans.installation = .outdated; box = make(); box.start(); XCTAssertEqual(box.time.alerts.count, 1, "something new")
+        climate.installHelper(); try await wait("install") { !self.climate.installing }; box.stop(); fans.installation = .outdated; box = make(); box.start(); XCTAssertEqual(box.time.alerts.count, 1, "the next update")
     }
     func testACancelledRemovalChangesNothing() async throws {
         box.start(); climate.settings.fans.gradual = 1; climate.settings.fans.mode = .maximum; try await feed(50, after: 0); fans.cancels = true; climate.removeHelper(); XCTAssertEqual(fans.log.last, "release"); try await wait("cancel") { !self.climate.installing }
@@ -88,6 +89,11 @@ final class ClimateToolTests: ToolboxTestCase {
     func testSpeedRisesGradually() async throws {
         box.start(); climate.settings.fans.gradual = 10; climate.settings.fans.mode = .maximum
         try await feed(50, after: 0); XCTAssertEqual(fans.log.last, "hold 1300 1300"); try await feed(50, after: 5); XCTAssertEqual(fans.log.last, "hold 3150 3150"); try await feed(50, after: 20); XCTAssertEqual(fans.log.last, "hold 5000 5000")
+    }
+    /// macOS needs some seconds to let go of the fans. They rise after that, not in one jump at its end.
+    func testTheRiseWaitsUntilTheFansObey() async throws {
+        box.start(); fans.answer = (.taking, false); climate.settings.fans.mode = .maximum; for second in [0.0, 4, 8] { try await feed(50, after: second); XCTAssertEqual(fans.log.last, "hold 1300 1300") }
+        fans.answer = (.holding, false); for (second, speed) in [(9.0, 1300), (14, 3150), (30, 5000)] { try await feed(50, after: second); XCTAssertEqual(fans.log.last, "hold \(speed) \(speed)") }
     }
     func testByHandMeansFullSpeedUntilSomebodyMovesASlider() async throws {
         box.start(); climate.settings.fans.gradual = 1; try await feed(40, after: 0); climate.settings.fans.mode = .manual; try await feed(40, after: 1); try await feed(40, after: 20); XCTAssertEqual(fans.log.last, "hold 5000 5000")
@@ -130,6 +136,14 @@ final class ClimateToolTests: ToolboxTestCase {
         let count = fans.log.count; for second in [2.0, 4, 6] { try await feed(50, after: second) }; XCTAssertEqual(fans.log.count, count)
         try await tell(NSWorkspace.sessionDidBecomeActiveNotification); try await feed(50, after: 8); XCTAssertEqual(fans.log.count, count + 1); XCTAssertEqual(climate.fanState, .holding)
     }
+    /// The fans go back before the Mac sleeps. BStoeq takes them again when the first readings after waking up can be trusted.
+    func testSleepAndWakingUp() async throws {
+        func tell(_ name: Notification.Name) async throws { NSWorkspace.shared.notificationCenter.post(name: name, object: NSWorkspace.shared); try await Task.sleep(nanoseconds: 40_000_000) }
+        box.start(); climate.settings.fans.mode = .maximum; try await feed(50, after: 0, taken: true); XCTAssertEqual(climate.fanState, .holding); XCTAssertTrue(climate.current)
+        try await tell(NSWorkspace.willSleepNotification); XCTAssertEqual(fans.log.last, "release"); XCTAssertEqual(climate.fanState, .idle); XCTAssertFalse(climate.current, "what was measured before says nothing after it")
+        let count = fans.log.count; try await feed(50, after: 1); try await tell(NSWorkspace.didWakeNotification); try await feed(50, after: 3); XCTAssertEqual(fans.log.count, count, "too early")
+        try await feed(50, after: 20); XCTAssertEqual(fans.log.count, count + 1); XCTAssertEqual(climate.fanState, .holding)
+    }
     /// The controller says nothing when BStoeq starts, and a moment later everything.
     func testSensorsThatAnswerLate() async throws {
         let late = StandInSensors(["FNum": 1, "F0Ac": 2000, "F0Mn": 1300, "F0Mx": 5300, "Tp04": 90, "Tp05": 91, "TB0T": 30, "TV0s": 44]); late.silent = true; smc = late
@@ -148,6 +162,20 @@ final class ClimateToolTests: ToolboxTestCase {
     func testASilentHelper() async throws {
         box.start(); fans.answer = nil; climate.settings.fans.mode = .maximum; try await feed(50, after: 0); XCTAssertTrue(climate.silent); XCTAssertEqual(climate.fanState, .idle)
         fans.answer = (.holding, true); try await feed(50, after: 10); XCTAssertFalse(climate.silent); XCTAssertTrue(climate.overheated)
+    }
+    /// The page says that macOS has the fans only when it is true, and blames nobody for what BStoeq has just let go.
+    func testWhoHasTheFans() async throws {
+        let resting = "Şu an tutan kural yok; fanları macOS yönetiyor."
+        box.start(); climate.settings.fans.adapterRules = [FanRule(percent: 40, threshold: 70)]; climate.settings.fans.batteryRules = climate.settings.fans.adapterRules
+        try await feed(80, after: 0, taken: true); XCTAssertEqual(climate.fanState, .holding); XCTAssertFalse(climate.takenByOthers)
+        try await feed(50, after: 2, taken: true); try await feed(50, after: 20, taken: true); XCTAssertEqual(fans.log.last, "release"); XCTAssertEqual(climate.fanNote?.text, "Fanlar macOS’a geri veriliyor."); XCTAssertFalse(climate.takenByOthers)
+        try await feed(50, after: 22); XCTAssertEqual(climate.fanNote?.text, resting)
+        try await feed(50, after: 24, taken: true); XCTAssertFalse(climate.takenByOthers); try await feed(50, after: 26, taken: true); XCTAssertTrue(climate.takenByOthers); XCTAssertEqual(climate.fanNote?.text, ClimateTool.rival == nil ? "Fanlar henüz macOS’a dönmedi." : nil)
+        fans.answer = nil; try await feed(80, after: 40, taken: true); XCTAssertTrue(climate.silent); XCTAssertEqual(climate.fanNote?.text, "Yardımcı program yanıt vermiyor. Seçenekler bölümünden yeniden kurabilirsin."); XCTAssertFalse(climate.takenByOthers, "the helper may have them")
+        try await feed(50, after: 42); XCTAssertTrue(climate.silent); try await feed(50, after: 60); XCTAssertFalse(climate.silent, "nothing is asked any more"); XCTAssertEqual(climate.fanNote?.text, resting)
+        // Another program has them all the time.
+        fans.answer = (.busy, false); try await feed(80, after: 100, taken: true); XCTAssertEqual(climate.fanState, .busy); try await feed(50, after: 102, taken: true); try await feed(50, after: 120, taken: true); XCTAssertEqual(climate.fanState, .idle); XCTAssertTrue(climate.takenByOthers, "nothing went back")
+        climate.installHelper(); climate.take(snapshot(80), at: start + 140); XCTAssertTrue(climate.installing); XCTAssertEqual(climate.activeRules.count, 1); XCTAssertNil(climate.fanNote, "a rule holds, but nobody can act on it yet"); try await wait("install") { !self.climate.installing }
     }
     func testQuittingGivesTheFansBack() async throws {
         box.start(); climate.settings.fans.mode = .maximum; try await feed(50, after: 0); box.stop(); XCTAssertEqual(fans.log.last, "release")
@@ -186,7 +214,9 @@ final class ClimateToolTests: ToolboxTestCase {
     func testAnotherModeIsNoEndOfARule() async throws {
         box.start(); climate.settings.alerts.rules = true; climate.settings.alerts.sound = false; climate.settings.fans.adapterRules = [FanRule(percent: 40, threshold: 70)]; climate.settings.fans.batteryRules = climate.settings.fans.adapterRules
         climate.settings.fans.mode = .rulesGradual; for second in [0.0, 2, 4] { try await feed(80, after: second) }; XCTAssertEqual(box.time.alerts.map(\.titleKey), ["Fan kuralı devrede"])
+        XCTAssertEqual(box.time.alerts.first?.name, "En sıcak işlemci çekirdeği ≥ 70 °C: %40", "the rule itself, not what is measured seconds later")
         climate.settings.fans.mode = .maximum; try await feed(80, after: 6); try await feed(80, after: 8); XCTAssertEqual(box.time.alerts.map(\.titleKey), ["Fan kuralı devrede"])
+        climate.settings.fans.mode = .rulesGradual; for (heat, second) in [(80.0, 800.0), (80, 802), (50, 804), (50, 820)] { try await feed(heat, after: second) }; XCTAssertEqual(box.time.alerts.filter { $0.titleKey == "Fan kuralı bitti" }.map(\.name), ["Şu an tutan kural yok."])
     }
     /// The page of a closed window is still there, but nobody looks at it.
     func testAClosedWindowMeasuresNothing() async throws {
