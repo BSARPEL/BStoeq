@@ -15,8 +15,8 @@ Paste a YouTube video or playlist link under **Settings → Downloads**. Choose 
 brew install yt-dlp ffmpeg
 ```
 
-Download only what you are allowed to save: your own videos, freely licensed ones or ones you have permission for. The terms of the site you download from apply.
-
 After installing, press **Settings → Downloads → Check again**. With only `yt-dlp` installed, the app can download videos whose audio and picture are already merged, or ready-made audio files. Converting to MP3 and merging separate audio and video streams need `ffmpeg`.
+
+Download only what you are allowed to save: your own videos, freely licensed ones or ones you have permission for. The terms of the site you download from apply.
 
 Next page: [Toolbox](toolbox.md)

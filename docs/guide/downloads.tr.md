@@ -15,8 +15,8 @@
 brew install yt-dlp ffmpeg
 ```
 
-Yalnızca kaydetmeye hakkın olanı indir: kendi videoların, serbest lisanslı olanlar ya da izin aldıkların. İndirdiğin sitenin koşulları geçerlidir.
-
 Kurulumdan sonra **Ayarlar → İndirmeler → Yeniden denetle** düğmesine bas. Yalnızca `yt-dlp` kuruluysa uygulama, ses ve görüntüsü birleştirilmiş videoları veya hazır ses dosyalarını indirebilir. MP3 dönüşümü ve ayrı ses ile görüntü akışlarını birleştirmek için `ffmpeg` gerekir.
+
+Yalnızca kaydetmeye hakkın olanı indir: kendi videoların, serbest lisanslı olanlar ya da izin aldıkların. İndirdiğin sitenin koşulları geçerlidir.
 
 Sonraki sayfa: [Araç kutusu](toolbox.tr.md)
