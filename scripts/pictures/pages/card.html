@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A card of the README: ?name=menubar…fans</title>
+<link rel="stylesheet" href="look.css">
+<style>
+/* 416 × 318 with a clear margin of 5 at the sides and 4 above and below, so that two cards stand side by side on the page */
+.stage { left: 5px; top: 4px; width: 406px; height: 310px; border-radius: 18px }
+h3 { position: absolute; left: 24px; top: 20px; right: 20px; font: 600 19px/24px "Avenir Next"; letter-spacing: -.005em; color: var(--ink) }
+p { position: absolute; left: 24px; top: 47px; right: 22px; font: 500 13.5px/19px "Avenir Next"; color: var(--soft) }
+:root {
+  --lift: 0 1px 2px rgba(40, 24, 100, .10), 0 8px 18px rgba(52, 34, 130, .13), 0 18px 40px rgba(52, 34, 130, .14);
+  --drop: drop-shadow(0 1px 1px rgba(40, 24, 100, .12)) drop-shadow(0 8px 12px rgba(52, 34, 130, .15)) drop-shadow(0 16px 26px rgba(52, 34, 130, .13));
+  --bar: rgba(255, 255, 255, .72); --mark: #6e57d6; --pill: rgba(110, 87, 214, .18);
+}
+:root.dark {
+  --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 22px rgba(0, 0, 0, .34), 0 22px 44px rgba(0, 0, 0, .36);
+  --drop: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)) drop-shadow(0 8px 14px rgba(0, 0, 0, .34));
+  --bar: rgba(255, 255, 255, .07); --mark: #a994ff; --pill: rgba(150, 128, 255, .26);
+}
+.piece { position: absolute; background-repeat: no-repeat; border-radius: 12px; box-shadow: var(--lift) }
+.piece::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line) }
+.bar { top: 112px; height: 30px; background: var(--bar); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge) }
+.bar svg { top: 6px; height: 18px; stroke-width: 1.7 }
+.bar b { font: 500 13px/29px -apple-system, system-ui }
+</style>
+<script src="parts.js"></script>
+<body><script>
+// Title and text of each card, first in English, then in Turkish. README.md and README.tr.md describe the cards with the same words (alt).
+const words = {
+  menubar: [['Menu bar', 'Decide which icons stay in sight. The hidden ones are a click or ⌥⌘B away.'],
+    ['Menü çubuğu', 'Hangi simgelerin göz önünde kalacağını seç. Gizliler bir tık ya da ⌥⌘B uzakta.']],
+  converter: [['Converting files', 'Press Option while you drag files and drop them on a format: images, PDF, documents, video, audio.'],
+    ['Dosya dönüştürme', 'Dosyaları sürüklerken Option’a bas, bir biçime bırak: görüntü, PDF, belge, video, ses.']],
+  archives: [['Archives', 'Open, preview, test and extract ZIP, 7z, RAR and TAR. Create ZIP, 7z and TAR.'],
+    ['Arşivler', 'ZIP, 7z, RAR ve TAR arşivlerini aç, önizle, test et, çıkart.<br>ZIP, 7z ve TAR oluştur.']],
+  disk: [['Disk space and cleanup', 'See what fills a disk or a folder and clear old caches, logs and installers.'],
+    ['Disk alanı ve temizlik', 'Bir diski ya da klasörü neyin doldurduğunu gör; eski önbellek, günlük ve kurulum dosyalarını temizle.']],
+  duplicates: [['Duplicate files and uninstalling apps', 'Find files with exactly the same content. Remove an app together with its data.'],
+    ['Kopya dosyalar ve uygulama kaldırma', 'İçeriği birebir aynı dosyaları bul. Uygulamayı verileriyle birlikte kaldır.']],
+  downloads: [['Downloading video and music', 'Save a YouTube video or playlist you have the right to download, as video, MP3 or M4A.'],
+    ['Video ve müzik indirme', 'İndirmeye hakkın olan bir YouTube videosunu ya da oynatma listesini video, MP3 veya M4A olarak kaydet.']],
+  toolbox: [['Toolbox', '56 small tools: screen recording, clipboard history, window layouts, timers, text recognition.'],
+    ['Araç kutusu', '56 küçük araç: ekran kaydı, pano geçmişi, pencere düzeni, zamanlayıcılar, metin tanıma.']],
+  fans: [['Temperature and fans', 'Temperatures and fan speed in the menu bar. Run the fans yourself or by rules.'],
+    ['Sıcaklık ve fan', 'Sıcaklıklar ve fan hızı menü çubuğunda. Fanları elle ya da kurallarla yönet.']]
+}
+
+// A part of a page: its upper left corner and its width in the app's points, drawn at scale `k`
+const part = (page, x, y, width, k) => box({ left: 24, top: 112, width: width * k, height: 300 * k, 'background-image': `url(${shot('window-' + page)})`,
+  'background-size': `${1060 * k}px auto`, 'background-position': `${-x * k}px ${-y * k}px` }, '', 'piece')
+
+const pieces = {
+  menubar: () => box({}, box({ position: 'absolute', left: 168, top: 3, width: 32, height: 22, 'border-radius': 7, background: 'var(--pill)' }) + figure('half', 174, 1, 'var(--mark)')
+      + figure('cloud', 212) + figure('lines', 244) + figure('sun', 276) + figure('battery', 310) + '<b style="left:349px">10:30</b>', 'bar')
+    + box({ position: 'absolute', left: 21, top: 153, width: 364, height: 128.8, background: `url(${shot('panel')}) no-repeat`, 'background-size': '100% 100%', filter: 'var(--drop)' }),
+  converter: () => ring(51, 112, 1.0857, 'var(--lift)', 304) + photos(199, 178, .93),
+  archives: () => part('archives', 8, 104, 520, .925),
+  disk: () => part('disk', 237.7, 228.7, 520, 1.015),
+  duplicates: () => part('duplicates', 237.7, 245.7, 520, 1),
+  downloads: () => part('downloads', 237.7, 513.7, 560, .965),
+  toolbox: () => part('toolbox', 226, 456, 560, .872),
+  fans: () => box({ position: 'absolute', left: 13.4, top: 98, width: 370 * 1.025, height: 300, background: `url(${shot('fanmenu')}) no-repeat`, 'background-size': `${370 * 1.025}px auto`, 'background-position': `0 ${-10 * 1.025}px` })
+}
+
+const name = asked.get('name'), [title, text] = words[name][turkish ? 1 : 0]
+document.body.innerHTML = box({}, `<h3>${title}</h3><p>${text}</p>${pieces[name]()}`, 'stage')
+finish()
+</script>

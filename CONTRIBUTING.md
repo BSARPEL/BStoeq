@@ -24,6 +24,7 @@ Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu �
 - `scripts/package-dmg.sh` uygulamayı, Uygulamalar klasörüne giden bir kısayolla birlikte sürükle-bırak kurulum için bir disk görüntüsüne (`.dmg`) yerleştirir; `package-installer.sh` gibi hazır bir `BStoeq.app` veya `BStoeq-macOS.zip` da alabilir.
 - `scripts/package-installer.sh` uygulamayı bir macOS kurucu paketine (`.pkg`) yerleştirir. `scripts/installer` klasöründeki `preinstall` ve `postinstall` betikleri kurulum sırasında yönetici yetkisiyle çalışır.
 - `docs/guide` uygulamanın her bölümü için biri İngilizce, biri Türkçe (`.tr.md`) iki kılavuz sayfası içerir; `docs/GUIDE.md` ve `docs/GUIDE.tr.md` bu sayfaların listesidir. İki dil birlikte güncellenir. `docs/images` görselleri her dil için açık ve koyu görünümde tutar.
+- `scripts/pictures` bu görselleri çizer. `stage` klasöründeki kod uygulamanın sayfalarını örnek verilerle doldurur, `pages` klasöründeki sayfalar da çıkan ham resimleri README ve kılavuz görsellerine dönüştürür. [Sayfa görselleri](#sayfa-görselleri)
 - `scripts/build.sh` dağıtım paketini oluşturur ve `scripts/icon.swift` simgelerini üretir. Elle test için `scripts/TestFixture.swift` geçici bir menü çubuğu simgesi oluşturur. `scripts/engine-probe.m` menü çubuğu sistem arayüzünün etkinleştirilip serbest bırakılabildiğini denetler.
 
 ## Değişiklikleri doğrulama
@@ -36,6 +37,24 @@ swift test --filter ArchiveCoreTests
 ```
 
 Dosya taşıma, çıkartma veya temizleme davranışlarını test ederken geçici bir klasörde deneme verileri oluştur. Mevcut testler temizleme işlemlerinde geçici bir Çöp Sepeti kullanır. Yeni bir arayüz metni eklersen ilgili dil kaynağına Türkçe, İngilizce ve Almanca karşılıklarını ekle. Bir değişikliği paylaşırken hangi kullanım senaryosunu etkilediğini, nasıl tekrarlanabildiğini ve hangi kontrolleri çalıştırdığını belirt.
+
+## Sayfa görselleri
+
+README ve kılavuz görselleri ekran görüntüsü alınarak değil, uygulamanın kendi sayfaları örnek verilerle çizilerek hazırlanır. Bir sayfanın görünümü değiştiğinde aşağıdaki komut bütün görselleri yeniden çizer. `docs/images` klasöründe yalnızca görünümü değişenleri yeniler ve adlarını yazar; gözle ayırt edilemeyecek kadar küçük farkları atlar.
+
+```sh
+./scripts/pictures/make.sh
+```
+
+- Tam Xcode kurulumu, Google Chrome ve `cwebp` aracı (`brew install webp`) gerekir. Diskte en az 25 GB boş alan olmalıdır: örnek dosyalar kısa bir süre yer ayırır, içlerine veri yazılmaz.
+- Uygulamanın kodu yalnızca `.build/pictures` içindeki bir kopyada değiştirilir. Git bu klasörü yok sayar, istediğinde silebilirsin. Görsellere gerçek menü çubuğundan, dosyalardan, uygulamalardan veya algılayıcılardan bir şey girmez.
+- macOS menüleri yalnızca açıkken çizdiği için sıcaklık menüsü birkaç kez kısa süreliğine ekranda açılır. Bu sırada ekran açık ve kilitsiz olmalıdır.
+- Yalnızca `scripts/pictures/pages` klasöründeki bir metin, renk ya da yerleşim değiştiyse `./scripts/pictures/make.sh --pages` son çizilen sayfaları kullanır ve daha kısa sürer. Tek bir görsel için `./scripts/pictures/draw.sh card-toolbox-tr-light` yeterlidir. Kartların cümleleri `README.md` ve `README.tr.md` içinde görsel açıklaması (`alt`) olarak da durur; bir cümleyi değiştirirsen orada da değiştir.
+- Kılavuza yeni bir sayfanın görselini eklemek için sayfayı `stage/StagePictures.swift` içindeki bir testle çiz, adını ve görselde biteceği yeri `draw.sh` başındaki `ends` listesine yaz, sonra görseli iki dildeki kılavuz sayfasına yerleştir.
+- Uygulama kodunda `scripts/pictures/prepare.py` betiğinin aradığı bir metin değiştiyse komut durur, dosyanın adını ve aradığı metni yazar. O metni betikte de güncelle.
+- Görsellere başka ürünlerin logosunu, simgesini veya ekran görüntüsünü ekleme. Örnek uygulamalar ve simgeleri `scripts/pictures/stage/SampleApps.swift` içinde çizilir.
+
+Paylaşılan bağlantılarda görünen `docs/images/social-preview.png` GitHub’a kendiliğinden yüklenmez. Değiştiğinde deponun **Settings → General → Social preview** bölümünden elle yükle.
 
 ## Paketleme ve imzalama
 
