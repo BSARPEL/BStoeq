@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-en-dark.webp">
-    <img src="docs/images/hero-en-light.webp" alt="BStoeq, one menu bar app instead of many" width="100%">
+    <img src="docs/images/hero-en-light.webp" alt="BStoeq, one menu bar app instead of many" width="838">
   </picture>
 </p>
 

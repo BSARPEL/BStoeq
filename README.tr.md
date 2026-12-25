@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-tr-dark.webp">
-    <img src="docs/images/hero-tr-light.webp" alt="BStoeq, birçok uygulama yerine tek menü çubuğu uygulaması" width="100%">
+    <img src="docs/images/hero-tr-light.webp" alt="BStoeq, birçok uygulama yerine tek menü çubuğu uygulaması" width="838">
   </picture>
 </p>
 
@@ -57,7 +57,7 @@ Her sürümde aynı uygulama üç biçimde sunulur. Birini seç; hiçbiri için 
 
 - **Dosyaların Mac’inde kalır.** BStoeq yalnızca senin istediğin işler için internete çıkar: indirmeler ve araçları, görüntüsünü aldığın sayfa, Avrupa Merkez Bankası’nın döviz kurları ve e-posta hesabınla gönderilen uyarılar.
 - **Neyin gideceğine sen karar verirsin.** Temizlik, kopya dosyalar ve uygulama kaldırma önce bulduklarını gösterir; yalnızca onayladıkların Çöp Sepeti’ne gider.
-- **İzinlerin hepsi isteğe bağlıdır.** Simgeleri gizlemek için hiçbiri gerekmez. [Hangi izin ne işe yarar](docs/GUIDE.tr.md#izinler)
+- **İzinlerin hepsi isteğe bağlıdır.** Simgeleri gizlemek için hiçbiri gerekmez. [Hangi izin ne işe yarar](docs/GUIDE.tr.md#macos-izinleri)
 - **Fanlar macOS’a geri döner:** BStoeq kapanınca, takılınca ve Mac uyumadan önce.
 
 ## Proje

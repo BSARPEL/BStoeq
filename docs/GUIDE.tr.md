@@ -12,7 +12,7 @@ BStoeq’in yaptığı her şey, sayfa sayfa. Ayarlar, menü çubuğundaki simge
 [Video ve müzik indirme](#video-ve-müzik-indirme) ·
 [Araç kutusu](#araç-kutusu) ·
 [Sıcaklık ve fan](#sıcaklık-ve-fan) ·
-[İzinler](#izinler)
+[macOS izinleri](#macos-izinleri)
 
 ## Menü çubuğu
 
@@ -186,7 +186,7 @@ Bu Mac’lerde fanları başka bir program tuttuğu sürece macOS ısınmaya tep
 
 Aynı sayfa ekranda ve kendi e-posta hesabın üzerinden **uyarı** verir, **CSV kaydı** tutar ve **tanılama** gösterir: pil sağlığı, son kapanış, düzgün çalışmayan algılayıcı ve fanlar. BStoeq’i silmeden önce **Seçenekler → Kaldır…** ile yardımcı programı kaldır.
 
-## İzinler
+## macOS izinleri
 
 **Ayarlar → İzinler** sayfası BStoeq’in kullandığı macOS izinlerini ve her birinin durumunu gösterir. İzinlerin hepsi isteğe bağlıdır. Simgeleri gizlemek için hiçbiri gerekmez.
 
