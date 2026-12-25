@@ -9,7 +9,11 @@
   </picture>
 </p>
 
-**Ayarlar → Menü çubuğu** bölümünde hangi uygulama simgelerinin görünür, gizli veya sürekli gizli kalacağını seç. Gizli öğeleri menü çubuğunda, alt panelde veya aramalı listede açabilirsin. Başka uygulamaların simgelerini sürükleyerek sıralamak veya panelden menülerini açmak istiyorsan **Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik** bölümünde **BStoeq**’i etkinleştir.
+**Ayarlar → Menü çubuğu** bölümünde hangi uygulama simgelerinin görünür, gizli veya daima gizli kalacağını seç. Başka uygulamaların simgelerini sürükleyerek sıralamak veya panelden menülerini açmak istiyorsan **Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik** bölümünde **BStoeq**’i etkinleştir.
+
+## Gösterme ve gizleme
+
+BStoeq simgesine tıklayınca gizli simgeler açılır. Nerede açılacaklarını **Ayarlar → Davranış** bölümünde seçersin: menü çubuğunda, onun altındaki çubukta ya da aramalı listede. Beş saniye sonra ya da başka bir yere tıkladığında yeniden gizlenirler; süreyi değiştirebilir veya ikisini de kapatabilirsin. İki seçenek başta kapalıdır: **Üzerine gelince göster**, imleç BStoeq simgesinin üzerinde durunca gizli simgeleri açar; **Etkin uygulamayı göster**, gizli bir uygulamayı kullandığın sürece simgesini gösterir. **Daima gizli** grubundaki simgeler yalnızca **Tümünü göster** ile görünür.
 
 ## Klavye kısayolları
 
@@ -21,5 +25,9 @@
     <img src="../images/guide-shortcuts-tr-light.webp" alt="BStoeq ayarlarındaki Kısayollar sayfası: varsayılan kısayollar ve tüm simgeleri geri getiren kısayol." width="100%">
   </picture>
 </p>
+
+## Dil, görünüm ve yedek
+
+**Ayarlar → Genel** bölümünde uygulamanın dilini (Türkçe, İngilizce, Almanca ya da sisteminin dili), açık veya koyu görünümü ve BStoeq’in menü çubuğundaki simgesini seçersin. **Dışa aktar…** gruplarını ve tercihlerini bir dosyaya kaydeder, **İçe aktar…** onları örneğin başka bir Mac’te geri yükler. Araç kutusu ile sıcaklık ve fan ayarları buna dahil değildir.
 
 Sonraki sayfa: [Dosya dönüştürme](converting-files.tr.md)

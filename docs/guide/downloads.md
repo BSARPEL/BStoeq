@@ -9,7 +9,7 @@
   </picture>
 </p>
 
-Paste a YouTube video or playlist link under **Settings → Downloads**. Choose the resolution for video, MP3 or M4A for audio, and the folder to save to. Downloads use the local `yt-dlp` tool; audio conversion and stream merging use `ffmpeg`. The automatic setup installs both. If you installed by hand and use Homebrew, add the tools with this command.
+Paste a YouTube video or playlist link under **Settings → Downloads**. Choose the resolution for video, MP3 or M4A for audio, and the folder to save to. Downloads use the local `yt-dlp` tool; audio conversion and stream merging use `ffmpeg`. The [automatic setup](../INSTALL.md#automatic-setup) installs both. If you installed by hand and use Homebrew, add the tools with this command.
 
 ```sh
 brew install yt-dlp ffmpeg

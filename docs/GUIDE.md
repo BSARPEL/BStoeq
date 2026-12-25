@@ -2,12 +2,12 @@
 
 [← README](../README.md) · [Setup guide](INSTALL.md) · **English** / [Türkçe](GUIDE.tr.md)
 
-What BStoeq does, page by page. The settings open when you right-click the icon in the menu bar and choose **BStoeq Settings…**.
+What BStoeq can do, page by page. The settings open when you right-click the icon in the menu bar and choose **BStoeq Settings…**.
 
 | Page | What it covers |
 |---|---|
-| [**Menu bar**](guide/menu-bar.md) | Choose which icons stay visible, hidden or always hidden, and open the hidden ones in the bar, a panel or a searchable list. Keyboard shortcuts. |
-| [**Converting files**](guide/converting-files.md) | Hold Option while dragging files and drop them on a format. Images, PDF, documents, spreadsheets, video, audio and subtitles. |
+| [**Menu bar**](guide/menu-bar.md) | Choose which icons stay visible, hidden or always hidden, and open the hidden ones in the bar, a panel or a searchable list. Keyboard shortcuts, language, appearance and backup. |
+| [**Converting files**](guide/converting-files.md) | Press Option while dragging files and drop them on a format. Images, PDF, documents, spreadsheets, video, audio and subtitles. |
 | [**Archives**](guide/archives.md) | Open, preview, test and extract archives. Create ZIP, 7z and TAR, with AES-256 encryption for ZIP and 7z. |
 | [**Disk space and cleanup**](guide/disk-space-and-cleanup.md) | Scan a disk or folder, walk through it as a list or in columns, and clear old caches, logs and installers. |
 | [**Duplicate files and uninstalling apps**](guide/duplicates-and-uninstalling.md) | Find files with exactly the same content. Remove an app together with the data it left in your Library. |

@@ -18,7 +18,7 @@ Her sürümde aynı uygulama üç biçimde sunulur. Birini seç; hiçbiri için 
 2. İndirdiğin dosyayı açmadan önce Terminal’de denetleyebilirsin, örneğin `shasum -a 256 ~/Downloads/BStoeq-macOS.dmg`; çıkan değeri [sürüm sayfasındaki](https://github.com/BSARPEL/BStoeq/releases/latest) SHA-256 ile karşılaştır.
 3. BStoeq’i **Uygulamalar** klasöründen aç.
 
-> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. İlk açılışta yalnızca geliştiricinin doğrulanamadığı uyarısı çıkarsa, kaynağa güveniyor ve SHA-256 özetini doğruladıysan **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullanabilirsin. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
+> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. Bu yüzden macOS ilk açılışta onu durdurur ve Apple’ın kötü amaçlı yazılım içermediğini doğrulayamadığını söyler. Kaynağa güveniyor ve SHA-256 özetini doğruladıysan **Bitti**’ye bas, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan. macOS bunun yerine uygulamanın hasar gördüğünü söylerse açma, yeniden indir. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
 
 ## Otomatik kurulum
 

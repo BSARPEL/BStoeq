@@ -5,11 +5,11 @@
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/guide-disk-en-dark.webp">
-    <img src="../images/guide-disk-en-light.webp" alt="The Disk space page in columns: a sample folder, the projects in it and the files of one project side by side, with sizes from 1 GB in orange and one file selected." width="100%">
+    <img src="../images/guide-disk-en-light.webp" alt="The Disk space page in columns: a sample folder, the projects in it and the files of one project side by side, with sizes from 1 GB in orange and from 10 GB in red, and one file selected." width="100%">
   </picture>
 </p>
 
-Under **Settings → Disk space**, scan a disk, your home folder or a folder you choose. Results are ordered by the space they take on disk. Open folders to see which files use the space. The buttons above the results switch between a **list** and **columns**. In columns, every folder on the way stays on screen, so you can open a neighbour or tick a folder without going back. Sizes from 1 GB are shown in orange and from 10 GB in red.
+Under **Settings → Disk space**, scan a disk, your home folder or a folder you choose. Results are ordered by the space they take on disk. Open folders to see which files use the space. The buttons above the results switch between a **list** and **columns**. In columns, every folder on the way stays on screen, so you can open a neighbor or tick a folder without going back. Sizes from 1 GB are shown in orange and from 10 GB in red.
 
 <p>
   <picture>

@@ -2,11 +2,11 @@
 
 [← README](../README.tr.md) · [Kurulum kılavuzu](INSTALL.tr.md) · [English](GUIDE.md) / **Türkçe**
 
-BStoeq’in yaptıkları, sayfa sayfa. Ayarlar, menü çubuğundaki simgeye sağ tıklayıp **BStoeq ayarları…** seçeneğini seçince açılır.
+BStoeq’in neler yapabildiği, sayfa sayfa. Ayarlar, menü çubuğundaki simgeye sağ tıklayıp **BStoeq ayarları…** seçeneğini seçince açılır.
 
 | Sayfa | İçinde ne var |
 |---|---|
-| [**Menü çubuğu**](guide/menu-bar.tr.md) | Hangi simgelerin görünür, gizli veya sürekli gizli kalacağını seç; gizlileri çubukta, panelde veya aramalı listede aç. Klavye kısayolları. |
+| [**Menü çubuğu**](guide/menu-bar.tr.md) | Hangi simgelerin görünür, gizli veya daima gizli kalacağını seç; gizlileri çubukta, panelde veya aramalı listede aç. Klavye kısayolları, dil, görünüm ve yedek. |
 | [**Dosya dönüştürme**](guide/converting-files.tr.md) | Dosyaları sürüklerken Option’a bas ve bir biçimin üzerine bırak. Görüntü, PDF, belge, tablo, video, ses ve altyazı. |
 | [**Arşivler**](guide/archives.tr.md) | Arşivleri aç, önizle, test et ve çıkart. ZIP, 7z ve TAR oluştur; ZIP ve 7z’yi AES-256 ile şifrele. |
 | [**Disk alanı ve temizlik**](guide/disk-space-and-cleanup.tr.md) | Bir diski veya klasörü tara, sonuçlarda liste ya da sütunlarla gezin; eski önbellek, günlük ve kurulum dosyalarını temizle. |

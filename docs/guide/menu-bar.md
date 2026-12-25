@@ -9,7 +9,11 @@
   </picture>
 </p>
 
-Under **Settings → Menu bar**, choose which app icons stay visible, hidden or always hidden. You can open hidden items in the menu bar, in a panel below it or in a searchable list. To reorder other apps’ icons by dragging, or to open their menus from the panel, enable **BStoeq** under **System Settings → Privacy & Security → Accessibility**.
+Under **Settings → Menu bar**, choose which app icons stay visible, hidden or always hidden. To reorder other apps’ icons by dragging, or to open their menus from the panel, enable **BStoeq** under **System Settings → Privacy & Security → Accessibility**.
+
+## Showing and hiding
+
+A click on BStoeq’s icon opens the hidden icons. Under **Settings → Behavior** you choose where: in the menu bar, in a bar below it or in a searchable list. They hide again after five seconds or when you click elsewhere; you can change the time or switch both off. Two more options are off at first: **Reveal on hover** opens the hidden icons when the pointer rests on BStoeq’s icon, and **Show the active app** shows the icon of a hidden app while you use that app. Icons in the **Always hidden** group appear only with **Show all**.
 
 ## Keyboard shortcuts
 
@@ -21,5 +25,9 @@ Under **Settings → Menu bar**, choose which app icons stay visible, hidden or 
     <img src="../images/guide-shortcuts-en-light.webp" alt="The Shortcuts page in BStoeq’s settings with the default shortcuts and the one that brings back every icon." width="100%">
   </picture>
 </p>
+
+## Language, appearance and backup
+
+Under **Settings → General** you choose the language of the app (English, German, Turkish or the one of your system), a light or dark appearance and BStoeq’s icon in the menu bar. **Export…** saves your groups and preferences to a file, **Import…** reads them, for example on another Mac. The settings of the toolbox and of temperature and fans are not included.
 
 Next page: [Converting files](converting-files.md)

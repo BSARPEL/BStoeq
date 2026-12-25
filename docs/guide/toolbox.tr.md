@@ -2,7 +2,7 @@
 
 [← Kullanım kılavuzu](../GUIDE.tr.md) · [English](toolbox.md) / **Türkçe**
 
-> 2.3.1 sürümünden daha yeni. Sonraki sürümü beklemeden kullanmak için [kaynaktan kur](../INSTALL.tr.md#otomatik-kurulum).
+> Bu sayfa 2.3.1 sürümünden yeni olduğu için hazır pakette henüz yok. Sonraki sürümü beklemeden kullanmak için [kaynaktan kur](../INSTALL.tr.md#otomatik-kurulum).
 
 <p>
   <picture>
@@ -14,7 +14,7 @@
 **Ayarlar → Araç kutusu** 56 küçük aracı bir sayfada toplar; hepsi, BStoeq simgesine sağ tıklayınca açılan menüde de vardır. Karta tıklamak aracı açar, çalıştırır veya sayfasına götürür. Yıldız, sık kullandıklarını en üstte tutar. BStoeq simgesinin yanında süren zamanlayıcı, işlemci yükü, bellek, ağ hızı veya bir dünya saati gösterilebilir.
 
 - **Kayıt:** alan, pencere veya ekran görüntüsü; alan, pencere, ekran veya ses kaydı; bir web sayfasının tamamını resim ya da PDF olarak alma.
-- **Üretkenlik:** alarm, dünya saati, kronometre, masaüstünü göster, metin dönüştür, metin tanı, mola zamanı, pano geçmişi, pencereye odaklan, rahatsız etme, sunum modu, tarihe geri sayım, toplu aç, uyku zamanlayıcısı, zamanlayıcı.
+- **Üretkenlik:** alarm, dünya saati, kronometre, masaüstünü göster, metin dönüştür, metin tanı, mola zamanı, pano geçmişi, pencereye odaklan, rahatsız etme, sunum modu, tarihe geri sayım, toplu aç, uyku zamanlayıcısı, zamanlayıcı; menü çubuğu sayfasına geçiş.
 - **Günlük işler:** kısayollu ve kenara yapışan pencere yöneticisi, birim ve döviz çevirici, barkod oluşturma ve okuma, uyumasın, gizli dosyalar; arşiv, kopya dosya ve uygulama kaldırma sayfalarına geçiş.
 - **Gizlilik:** diskleri çıkar, dosya şifrele, ekranı kilitle, masaüstünü gizle, mikrofonu kapat, sağlama toplamı.
 - **Medya:** videodan GIF, kamerayla fotoğraf ve video; indirme ve dönüştürme sayfalarına geçiş.

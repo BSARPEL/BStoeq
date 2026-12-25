@@ -19,7 +19,7 @@ Each release offers the same app in three forms. Pick one; none of them needs Xc
 3. Open BStoeq from the **Applications** folder.
 
 > [!NOTE]
-> This package is signed locally (*ad hoc*) and is not notarized by Apple. If the first launch only warns that the developer cannot be verified, and you trust the source and have checked the SHA-256 digest, you can use **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide to opening apps for the first time](https://support.apple.com/102445)
+> This package is signed locally (*ad hoc*) and is not notarized by Apple. macOS therefore stops it the first time and says that Apple could not verify it is free of malware. If you trust the source and have checked the SHA-256 digest, click **Done** and then choose **System Settings → Privacy & Security → Open Anyway**. If macOS says that the app is damaged instead, do not open it and download it again. [Apple’s guide to opening apps for the first time](https://support.apple.com/102445)
 
 ## Automatic setup
 
@@ -63,7 +63,7 @@ To build the package yourself, install the full Xcode app with the Swift 6 toolc
 BSTOEQ_SIGNING_IDENTITY=- ./scripts/build.sh && open -R dist/BStoeq-macOS.zip
 ```
 
-A local signature needs no developer certificate. If macOS cannot verify the developer of a ready-made app you downloaded from the internet, check where the package came from. You can build your own copy from this repository. [Apple’s guide to app security](https://support.apple.com/102445)
+A local signature needs no developer certificate. If macOS cannot verify a ready-made app you downloaded from the internet, check where the package came from. You can build your own copy from this repository. [Apple’s guide to app security](https://support.apple.com/102445)
 
 ## Building an installer package
 
