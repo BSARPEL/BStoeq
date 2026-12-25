@@ -9,7 +9,7 @@
   </picture>
 </p>
 
-**Ayarlar → Menü çubuğu** bölümünde hangi uygulama simgelerinin görünür, gizli veya daima gizli kalacağını seç. Başka uygulamaların simgelerini sürükleyerek sıralamak veya panelden menülerini açmak istiyorsan **Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik** bölümünde **BStoeq**’i etkinleştir.
+**Ayarlar → Menü çubuğu** bölümünde hangi uygulama simgelerinin görünür, gizli veya daima gizli kalacağını seç. Başka uygulamaların simgelerini sürükleyerek sıralamak veya menülerini BStoeq’ten açmak istiyorsan **Sistem Ayarları → Gizlilik ve Güvenlik → Erişilebilirlik** bölümünde **BStoeq**’i etkinleştir.
 
 ## Gösterme ve gizleme
 

@@ -9,7 +9,7 @@
   </picture>
 </p>
 
-Under **Settings → Menu bar**, choose which app icons stay visible, hidden or always hidden. To reorder other apps’ icons by dragging, or to open their menus from the panel, enable **BStoeq** under **System Settings → Privacy & Security → Accessibility**.
+Under **Settings → Menu bar**, choose which app icons stay visible, hidden or always hidden. To reorder other apps’ icons by dragging, or to open their menus from BStoeq, enable **BStoeq** under **System Settings → Privacy & Security → Accessibility**.
 
 ## Showing and hiding
 
@@ -28,6 +28,6 @@ A click on BStoeq’s icon opens the hidden icons. Under **Settings → Behavior
 
 ## Language, appearance and backup
 
-Under **Settings → General** you choose the language of the app (English, German, Turkish or the one of your system), a light or dark appearance and BStoeq’s icon in the menu bar. **Export…** saves your groups and preferences to a file, **Import…** reads them, for example on another Mac. The settings of the toolbox and of temperature and fans are not included.
+Under **Settings → General** you choose the language of the app (English, German, Turkish or the one of your system), a light or dark appearance and BStoeq’s icon in the menu bar. **Export…** saves your groups and preferences to a file, and **Import…** reads them back in, for example on another Mac. The settings of the toolbox and of temperature and fans are not included.
 
 Next page: [Converting files](converting-files.md)
