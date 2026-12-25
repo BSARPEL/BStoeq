@@ -9,7 +9,7 @@ swift build
 swift test
 ```
 
-Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu çalıştır. `dist/BStoeq-macOS.zip` içindeki uygulamayı **Uygulamalar** klasörüne kur ve oradan aç. Paketleme betiği derlenmiş arşiv motorunu, çalışma zamanında kullanılan kaynak paketlerini, çevirileri ve lisansları uygulamaya ekler. [Kurulum ve ilk açılış](README.tr.md#githubdan-kurulum)
+Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu çalıştır. `dist/BStoeq-macOS.zip` içindeki uygulamayı **Uygulamalar** klasörüne kur ve oradan aç. Paketleme betiği derlenmiş arşiv motorunu, çalışma zamanında kullanılan kaynak paketlerini, çevirileri ve lisansları uygulamaya ekler. [Kurulum ve ilk açılış](docs/INSTALL.tr.md#hazır-uygulama)
 
 ## Kaynak düzeni
 
