@@ -18,7 +18,7 @@ Her sürümde aynı uygulama üç biçimde sunulur. Birini seç; hiçbiri için 
 2. İndirdiğin dosyayı açmadan önce Terminal’de denetleyebilirsin, örneğin `shasum -a 256 ~/Downloads/BStoeq-macOS.dmg`; çıkan değeri [sürüm sayfasındaki](https://github.com/BSARPEL/BStoeq/releases/latest) SHA-256 ile karşılaştır.
 3. BStoeq’i **Uygulamalar** klasöründen aç. Güncellemeden sonra [izinleri](guide/permissions.tr.md#güncellemeden-sonra) yeniden vermen gerekebilir.
 
-> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. Bu yüzden macOS ilk açılışta onu durdurur ve Apple’ın kötü amaçlı yazılım içermediğini doğrulayamadığını söyler. Kaynağa güveniyor ve SHA-256 özetini doğruladıysan **Bitti**’ye bas, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan. macOS bunun yerine uygulamanın hasar gördüğünü söylerse açma, yeniden indir. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
+> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. Bu yüzden macOS ilk açılışta onu durdurur ve Apple’ın, BStoeq’in kötü amaçlı yazılım içermediğini doğrulayamadığını söyler. Kaynağa güveniyor ve SHA-256 özetini doğruladıysan **Bitti**’ye bas, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan. macOS bunun yerine uygulamanın hasar gördüğünü söylerse açma, yeniden indir. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
 
 ## Otomatik kurulum
 
@@ -40,7 +40,7 @@ cd BStoeq
 
 Betiği kendi kullanıcı hesabından çalıştır ve kurulum sırasında Terminal’i açık tut. Mevcut bir BStoeq kopyasını güncelliyorsan önce menü çubuğundaki simgeden uygulamadan çık.
 
-- **Homebrew** yalnızca eksik bir paketi kurmak için gerekir. Mac’inde yoksa betik resmî Homebrew kurucusunu indirir. Bu kurucu gerekli Apple Komut Satırı Araçlarını da yükler. Terminal’de onay veya yönetici parolası istenebilir. [Homebrew’un kurulum belgeleri](https://docs.brew.sh/Installation)
+- **Homebrew** yalnızca eksik bir paketi kurmak için gerekir. Mac’inde yoksa betik resmî Homebrew kurucusunu indirir. Bu kurucu, gerekli Apple Komut Satırı Araçları’nı da yükler. Terminal’de onay veya yönetici parolası istenebilir. [Homebrew’un kurulum belgeleri](https://docs.brew.sh/Installation)
 - **Kaynaktan kurulumda uygun Xcode bulunamazsa** betik Homebrew üzerinden `mas` aracını yükler ve Mac App Store’dan Xcode’u edinmeyi veya güncellemeyi dener. App Store açılırsa Apple hesabınla orada oturum aç, Xcode’un indirilmesini tamamla ve proje klasöründe `./scripts/install.sh` komutunu tekrarla. Xcode ilk kullanım bileşenleri veya lisans onayı istiyorsa açılan Xcode penceresindeki adımları tamamla. [mas ile App Store kurulumu](https://github.com/mas-cli/mas#commands)
 - **Medya indirmeleri için** kurucu, uygulamanın erişebildiği mevcut araçları kullanır. Eksikse YouTube bağlantıları için `yt-dlp` ve JavaScript çalışma ortamı `deno`, ses ve video işlemleri için `ffmpeg` ile `ffprobe` kurulur. [Homebrew yt-dlp paketi](https://formulae.brew.sh/formula/yt-dlp)
 
@@ -62,7 +62,7 @@ Paketi kendin oluşturmak için Swift 6 araç zincirini ve macOS 27 SDK’sını
 BSTOEQ_SIGNING_IDENTITY=- ./scripts/build.sh && open -R dist/BStoeq-macOS.zip
 ```
 
-Yerel imza için geliştirici sertifikası gerekmez. macOS internetten indirdiğin hazır bir uygulamanın geliştiricisini doğrulayamazsa paketin kaynağını kontrol et. Kendi kopyanı bu depodan derleyebilirsin. [Apple’ın uygulama güvenliği kılavuzu](https://support.apple.com/tr-tr/102445)
+Yerel imza için geliştirici sertifikası gerekmez. macOS, internetten indirdiğin hazır bir uygulamayı doğrulayamazsa paketin kaynağını kontrol et. Kendi kopyanı bu depodan derleyebilirsin. [Apple’ın uygulama güvenliği kılavuzu](https://support.apple.com/tr-tr/102445)
 
 ## Kurucu paketi oluşturma
 

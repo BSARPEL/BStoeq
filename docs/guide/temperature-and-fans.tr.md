@@ -32,7 +32,7 @@ Fan hızını değiştirmek için bir kez **Kur…** düğmesine bas. macOS fan 
 
 Yüzdeler fanın en düşük hızından en yüksek hızına doğru sayılır. Bu yüzden BStoeq yönetirken fanlar hep döner, macOS’un onları durduracağı anlarda bile. Daha sık durmalarını istersen **Sistem**’i seç ya da eşiği en düşük kuralları sil.
 
-Fanları başka bir program tuttuğu sürece macOS ısınmaya tepki vermez. Bu yüzden yardımcı programın kendi kuralları vardır: yalnızca fanın kaldırabildiği hızları kabul eder, işlemci ya da grafik ortalaması 95&nbsp;°C’ye ulaşınca tam hıza çıkar; BStoeq kapanınca, takılınca ve Mac uyumadan önce fanları macOS’a geri verir. Yalnızca onu kuran BStoeq kopyasının sözünü dinler. İndirilen paketi güncelledikten sonra sayfa, yardımcı programı yeniden kurmanı ister. Aynı anda tek bir fan programı kullan; fanları başka biri tutuyorsa BStoeq bunu söyler ve bekler.
+Fanları başka bir program tuttuğu sürece macOS ısınmaya tepki vermez. Bu yüzden yardımcı programın kendi kuralları vardır: yalnızca fanın kaldırabildiği hızları kabul eder, işlemci ya da grafik ortalaması 95&nbsp;°C’ye ulaşınca tam hıza çıkar; BStoeq kapanınca, takılınca ve Mac uyumadan önce fanları macOS’a geri verir. Yalnızca onu kuran BStoeq kopyasının sözünü dinler. İndirilen paketi güncelledikten sonra sayfa, yardımcı programı yeniden kurmanı ister. Aynı anda tek bir fan programı kullan; fanları başka bir program tutuyorsa BStoeq bunu söyler ve bekler.
 
 Aynı sayfa ekranda ve kendi e-posta hesabın üzerinden **uyarı** verir, **CSV kaydı** tutar ve **tanılama** gösterir: pil sağlığı, son kapanış, düzgün çalışmayan algılayıcı ve fanlar. BStoeq’i silmeden önce **Seçenekler → Kaldır…** ile yardımcı programı kaldır.
 

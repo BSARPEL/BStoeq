@@ -41,7 +41,7 @@ BStoeq için **Apple Silicon işlemcili bir Mac ve macOS 27.0 veya üstü** gere
 2. İndirdiğin dosyayı aç ve **BStoeq**’i yanındaki **Applications** (Uygulamalar) klasörüne sürükle.
 3. BStoeq’i **Uygulamalar** klasöründen aç.
 
-> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. Bu yüzden macOS ilk açılışta onu durdurur ve Apple’ın kötü amaçlı yazılım içermediğini doğrulayamadığını söyler. Kaynağa güveniyor ve [indirdiğin dosyayı denetlediysen](docs/INSTALL.tr.md#hazır-uygulama) **Bitti**’ye bas, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
+> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. Bu yüzden macOS ilk açılışta onu durdurur ve Apple’ın, BStoeq’in kötü amaçlı yazılım içermediğini doğrulayamadığını söyler. Kaynağa güveniyor ve [indirdiğin dosyayı denetlediysen](docs/INSTALL.tr.md#hazır-uygulama) **Bitti**’ye bas, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
 
 Bir kurucu paket ve ZIP dosyası da var. Video ve müzik indirmek için ayrıca uygulamayla gelmeyen iki araç gerekir: `yt-dlp` ve `ffmpeg`. [Kurulum kılavuzu](docs/INSTALL.tr.md) öteki paketleri, bu araçları ve kaynaktan derlemeyi anlatır.
 

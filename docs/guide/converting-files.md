@@ -9,7 +9,7 @@
   </picture>
 </p>
 
-Press **Option** after you start dragging files in Finder: a ring of formats opens at the pointer. Drop the files on a slice and the converted copies are saved next to the originals. Scroll, or rest on **More**, to turn the ring to its other side with more formats and tools: for photos, remove background, text recognition (OCR), WebP, AVIF and TIFF. Drop in the middle to cancel. You can switch the ring off, use Shift instead or allow drags from every app under **Settings → Converter**; the menu you get by right-clicking BStoeq’s icon also has **Convert while dragging**.
+Press **Option** after you start dragging files in Finder: a ring of formats opens at the pointer. Drop the files on a slice and the converted copies are saved next to the originals. Scroll, or rest on **More**, to turn the ring to its other side with more formats and tools: for photos, background removal, text recognition (OCR), WebP, AVIF and TIFF. Drop in the middle to cancel. You can switch the ring off, use Shift instead or allow drags from every app under **Settings → Converter**; the menu you get by right-clicking BStoeq’s icon also has **Convert while dragging**.
 
 The **Converter** page takes files by drag and drop or **Choose files…**, lists every target that fits them, and shows running and recent conversions. A conversion can be undone: its results go to the Trash as long as you have not changed them. In Finder, right-click files and choose **Services → Convert with BStoeq…** to open them on this page. **Watched folders** convert every new file that lands in a folder; the results are saved in a “Converted” folder inside it.
 
