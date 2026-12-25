@@ -1,0 +1,36 @@
+/* Ground, shadow and text colors shared by the pictures, light and dark */
+:root {
+  --ground: linear-gradient(180deg, #f5f2ff 0%, #e7e1fb 100%);
+  --edge: rgba(86, 62, 190, .12);
+  --line: rgba(30, 20, 70, .16);
+  --shadow: 0 1px 2px rgba(40, 24, 100, .10), 0 10px 24px rgba(52, 34, 130, .13), 0 30px 60px rgba(52, 34, 130, .16);
+  --ink: #1d1830;
+  --soft: #5b5475;
+}
+:root.dark {
+  --ground: linear-gradient(180deg, #221b3d 0%, #151126 100%);
+  --edge: rgba(255, 255, 255, .07);
+  --line: rgba(255, 255, 255, .14);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 26px rgba(0, 0, 0, .36), 0 34px 70px rgba(0, 0, 0, .42);
+  --ink: #f4f1ff;
+  --soft: #b3abcf;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { background: transparent; overflow: hidden }
+
+.stage { position: absolute; overflow: hidden; background: var(--ground) }
+.stage::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--edge); pointer-events: none; z-index: 50 }
+
+/* A window of the app with its three buttons. --s is its scale; width and height are in the app's own points. */
+.window { position: absolute; border-radius: calc(16px * var(--s)); box-shadow: var(--shadow); background-size: 100% auto; background-repeat: no-repeat }
+.window::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line) }
+.window i { position: absolute; top: calc(9px * var(--s)); width: calc(14px * var(--s)); height: calc(14px * var(--s)); border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .16) }
+.window i:nth-child(1) { left: calc(9px * var(--s)); background: #ff5f57 }
+.window i:nth-child(2) { left: calc(32px * var(--s)); background: #febc2e }
+.window i:nth-child(3) { left: calc(55px * var(--s)); background: #28c840 }
+
+/* The menu bar of the cards and the guide */
+.bar { position: absolute; left: 0; right: 0 }
+.bar svg { position: absolute; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; color: var(--ink) }
+.bar b { position: absolute; color: var(--ink) }

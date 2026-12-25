@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A picture of the guide: ?name=menu…climate, ring or fanmenu&amp;height=…</title>
+<link rel="stylesheet" href="look.css">
+<style>
+.stage { left: 0; top: 0; width: 1000px; border-radius: 20px }
+.bar { top: 0; height: 42px; background: rgba(255, 255, 255, .66); border-bottom: 1px solid var(--edge) }
+.dark .bar { background: rgba(255, 255, 255, .06) }
+.bar svg { top: 8px; height: 25px; stroke-width: 1.6 }
+.bar b { font: 500 17px/41px -apple-system, system-ui }
+</style>
+<script src="parts.js"></script>
+<body><script>
+const name = asked.get('name'), height = Number(asked.get('height'))
+const pieces = {
+  ring() {
+    const size = 280 * 1.14, top = (height - size) / 2
+    return ring(500 - size / 2, top, 1.14, 'var(--shadow)') + photos(493, top + 69, 1.02)
+  },
+  // The temperatures in the menu bar with the open menu below them
+  fanmenu() {
+    const k = 1.12
+    return box({}, figure('cloud', 630, 1.32) + figure('lines', 682, 1.32) + figure('sun', 734, 1.32) + figure('half', 786, 1.32) + figure('battery', 840, 1.32) + '<b style="left:900px">10:30</b>', 'bar')
+      + box({ position: 'absolute', left: 436, top: 8 - 24 * k, width: 370 * k, height: 900, background: `url(${shot('fanmenu')}) no-repeat`, 'background-size': '100% auto' })
+  }
+}
+// Every other name is a page of the app in its window, which runs off the lower edge
+const scale = .86
+document.body.innerHTML = box({ height }, pieces[name] ? pieces[name]() : appWindow(name, (1000 - 1060 * scale) / 2, 40, scale), 'stage')
+finish()
+</script>

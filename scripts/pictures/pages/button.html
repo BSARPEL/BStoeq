@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The download button of the README</title>
+<link rel="stylesheet" href="look.css">
+<style>
+.button { position: absolute; left: 0; top: 0; height: 52px; display: inline-flex; align-items: center; gap: 11px; padding: 0 24px 0 19px; border-radius: 15px; background: linear-gradient(180deg, #8068ea 0%, #6a52d4 100%); color: #fff; font: 600 18.5px/1 "Avenir Next"; letter-spacing: .005em; white-space: nowrap }
+.button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .30), inset 0 0 0 1px rgba(50, 30, 140, .28) }
+svg { width: 22px; height: 22px; display: block }
+span { position: relative; top: 1px }
+</style>
+<script src="parts.js"></script>
+<body>
+<div class="button"><svg viewBox="0 0 22 22" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3v10.2M6.9 9.4 11 13.5l4.1-4.1"/><path d="M3.6 14.2v2.6c0 1.2.9 2.1 2.1 2.1h10.6c1.2 0 2.1-.9 2.1-2.1v-2.6" stroke-opacity=".72"/></svg><span></span></div>
+<script>document.querySelector('span').textContent = turkish ? 'Mac için indir' : 'Download for Mac'; finish()</script>
