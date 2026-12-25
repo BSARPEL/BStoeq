@@ -127,6 +127,13 @@ struct MenuBarLayoutItem: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// BStoeq's own items on any screen, by their identifiers. nil without the permission.
+    static func ownItems() async -> Set<String>? {
+        guard AXIsProcessTrusted() else { return nil }
+        let all = input(), own = Input(candidates: all.candidates.filter { $0.pid == getpid() }, screens: all.screens)
+        return await Task.detached(priority: .utility) { Set(scan(own).compactMap(\.item.systemIdentifier)) }.value
+    }
+
     private struct Candidate: Sendable { let pid: pid_t; let bundleID: String; let name: String }
     private struct Input: Sendable { let candidates: [Candidate]; let screens: [CGRect] }
     private struct Entry: @unchecked Sendable { let item: MenuBarLayoutItem; let element: AXUIElement }
@@ -196,6 +203,7 @@ struct MenuBarLayoutItem: Identifiable, Equatable, Sendable {
                     case "com.apple.menuextra.battery": named = "Pil"
                     case "com.apple.menuextra.controlcenter": named = "Denetim Merkezi"
                     case "com.apple.menuextra.clock": named = "Saat"
+                    case ClimateBar.identifier: named = "Sıcaklık ve fan"
                     default:
                         let detail = [description, title].compactMap { $0 }.first { !$0.isEmpty }
                         named = app.bundleID.hasPrefix("com.apple.") ? (detail ?? app.name) : app.name

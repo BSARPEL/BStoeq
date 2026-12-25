@@ -26,6 +26,12 @@ public struct Localizer: Sendable {
     public init(language: AppLanguage, preferred: [String] = Locale.preferredLanguages) {
         self.language = language.resolved(preferred: preferred)
     }
+    /// The app's language with the habits of this Mac: its region, 12 or 24 hours and the first day of the week.
+    public var locale: Locale {
+        var parts = Locale.Components(locale: .current)
+        parts.languageComponents = .init(languageCode: .init(language.rawValue), region: parts.languageComponents.region)
+        return Locale(components: parts)
+    }
     public static let catalog: [String: [String: String]] = {
         guard let url = Bundle.module.url(forResource: "Localization", withExtension: "json"),
               let data = try? Data(contentsOf: url),

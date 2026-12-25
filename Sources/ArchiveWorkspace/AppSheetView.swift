@@ -38,6 +38,7 @@ struct AppSheetView: View {
                     case .password:
                         Text(model.passwordContext.isEmpty ? L("Encrypted archive") : model.passwordContext).font(.system(size: 12))
                         SecureField(L("Password"), text: $model.passwordInput).textFieldStyle(.roundedBorder).focused($passwordFocused).onSubmit { if !model.passwordInput.isEmpty && !model.busy { model.acceptPassword() } }
+                        if model.passwordTried { problem("Password is missing or incorrect") }
                         note("Passwords are kept only for the current archive session.")
                     case .report:
                         Text(model.report).font(.system(size: 11, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +54,7 @@ struct AppSheetView: View {
                 }.keyboardShortcut(.cancelAction)
                 switch kind {
                 case .create: Button(L("Create")) { model.create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                        .disabled(model.busy || model.createFiles.isEmpty || model.createDestination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.createPassword != model.confirmPassword || (model.createOptions.format == .rar && model.rarURL == nil))
+                        .disabled(model.busy || model.createFiles.isEmpty || model.createDestination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.createPassword != model.confirmPassword || model.passwordProblem != nil || (model.createOptions.format == .rar && model.rarURL == nil))
                 case .extract: Button(L("Extract")) { model.extract() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.busy || model.extractParent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (model.extractSelected && model.selection.isEmpty))
                 case .rename: Button(L("Rename")) { model.rename() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.busy || model.newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 case .password: Button(L("Unlock")) { model.acceptPassword() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(model.busy || model.passwordInput.isEmpty)
@@ -62,6 +63,7 @@ struct AppSheetView: View {
             }.padding(18)
         }.frame(width: kind == .report ? 720 : 620).tint(Theme.teal)
             .onAppear { if kind == .password { passwordFocused = true }; if kind == .rename { nameFocused = true } }
+            .errorAlert(model, onSheet: true)
     }
     private var createContent: some View {
         Group {
@@ -116,9 +118,7 @@ struct AppSheetView: View {
                         SecureField(L("Password (optional)"), text: $model.createPassword)
                         SecureField(L("Confirm password"), text: $model.confirmPassword)
                     }.textFieldStyle(.roundedBorder)
-                    if !model.confirmPassword.isEmpty && model.createPassword != model.confirmPassword {
-                        Text(L("Passwords do not match")).font(.system(size: 11)).foregroundStyle(.red)
-                    }
+                    if let text = model.passwordProblem { problem(text) }
                     if model.createOptions.format != .zip { Toggle(L("Encrypt file names"), isOn: $model.createOptions.encryptNames).font(.system(size: 12)).disabled(model.createPassword.isEmpty) }
                     note(model.createOptions.format == .zip ? "AES-256 ZIP requires a compatible extractor such as BStoeq, 7-Zip or WinRAR." : "AES-256 encryption. Keep your password safe; it cannot be recovered.")
                 }
@@ -176,7 +176,7 @@ struct AppSheetView: View {
             section("Archive tools") {
                 HStack { Button(L("Benchmark")) { model.sheet = nil; model.benchmark() }; Button(L("Clear recent archives")) { model.recent = [] } }
                 note("Editing ZIP, 7z and TAR keeps a .backup copy beside the original. Encrypted and multipart archives are read-only; use Convert to create an editable copy.")
-                note("Archives containing symbolic or hard links are not extracted by this version.")
+                note("Symbolic links are packed and extracted if they stay inside the archive. Archives with other links or with hard links are not extracted.")
             }
             section("Finder integration") {
                 note("In Finder, right-click files → Services → BStoeq.")
@@ -216,6 +216,9 @@ struct AppSheetView: View {
             Text(L(title)).font(.system(size: 12, weight: .semibold))
             content()
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func problem(_ key: String) -> some View {
+        Text(L(key)).font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
     }
     private func note(_ key: String) -> some View {
         Text(L(key)).font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

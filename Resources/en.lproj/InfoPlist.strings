@@ -3,3 +3,7 @@
 "NSRemovableVolumesUsageDescription" = "BStoeq measures files when you scan disk usage, compares them when you look for duplicates, accesses the files you choose for archive, conversion or file operations, and converts new files in folders you watch.";
 "NSNetworkVolumesUsageDescription" = "BStoeq measures files when you scan disk usage, compares them when you look for duplicates, accesses the files you choose for archive, conversion or file operations, and converts new files in folders you watch.";
 "NSDownloadsFolderUsageDescription" = "BStoeq saves downloads here, scans file sizes, old installers and duplicate files, accesses the files you choose for archive, conversion or file operations, and converts new files in folders you watch.";
+"NSAppleEventsUsageDescription" = "BStoeq asks macOS to shut down when the sleep timer you set runs out.";
+"NSBluetoothAlwaysUsageDescription" = "BStoeq turns Bluetooth off and on again with airplane mode.";
+"NSCameraUsageDescription" = "BStoeq uses the camera when you take a photo or a video or read a barcode.";
+"NSMicrophoneUsageDescription" = "BStoeq uses the microphone when you record sound or add sound to a recording.";

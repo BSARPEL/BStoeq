@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 import Darwin
 import os
@@ -118,6 +119,7 @@ final class NewToolsManagerTests: XCTestCase {
         let support = URL(fileURLWithPath: try write("Library/Application Support/org.example.sketch/db", 3)).deletingLastPathComponent().path
         let preferences = try write("Library/Preferences/org.example.sketch.plist", 4, bytes: 2_000)
         let named = URL(fileURLWithPath: try write("Library/Caches/Sketch/blob", 5)).deletingLastPathComponent().path
+        let group = URL(fileURLWithPath: try write("Library/Group Containers/A1B2C3D4E5.org.example.sketch/db", 7)).deletingLastPathComponent().path
         let foreign = try write("Library/Preferences/org.example.other.plist", 6, bytes: 2_000)
         let open = OSAllocatedUnfairLock(initialState: true)
         let manager = AppUninstallManager(home: home.path, applicationsRoot: home.appendingPathComponent("SharedApplications").path,
@@ -138,8 +140,8 @@ final class NewToolsManagerTests: XCTestCase {
         try await settle { manager.phase == .inspecting }
         XCTAssertEqual(manager.phase, .review)
         let plan = try XCTUnwrap(manager.plan)
-        XCTAssertEqual(Set(plan.leftovers.map(\.path)), [support, preferences, named])
-        XCTAssertEqual(manager.selection, [support, preferences], "A match by name alone is left for the user to tick")
+        XCTAssertEqual(Set(plan.leftovers.map(\.path)), [support, preferences, group, named])
+        XCTAssertEqual(manager.selection, [support, preferences], "What another app may use as well is left for the user to tick")
         XCTAssertTrue(manager.isCurrentRunning)
         manager.toggle(plan.leftovers.first { $0.path == preferences }!)
         XCTAssertEqual(manager.selection, [support])
@@ -166,7 +168,7 @@ final class NewToolsManagerTests: XCTestCase {
         XCTAssertNil(manager.plan)
         XCTAssertFalse(fm.fileExists(atPath: app.path))
         XCTAssertFalse(fm.fileExists(atPath: support))
-        XCTAssertTrue([preferences, named, foreign].allSatisfy(fm.fileExists(atPath:)))
+        XCTAssertTrue([preferences, group, named, foreign].allSatisfy(fm.fileExists(atPath:)))
 
         manager.inspect(manager.apps[0])
         manager.back()
@@ -279,11 +281,14 @@ final class NewToolsManagerTests: XCTestCase {
         try await settle { manager.phase == .scanning }
         XCTAssertTrue(manager.groups.isEmpty)
         XCTAssertEqual(manager.skipped, 1)
+        XCTAssertEqual(manager.tooSmall, 4, "All of them are smaller than the preset limit")
         manager.close()
+        XCTAssertEqual(manager.tooSmall, 0)
         manager.setMinimumBytes(1)
         manager.scan(home.path)
         try await settle { manager.phase == .scanning }
         XCTAssertEqual(manager.groups.count, 2)
+        XCTAssertEqual(manager.tooSmall, 0)
         XCTAssertEqual(manager.reclaimable, 0)
         manager.selectAllButOldest()
         XCTAssertEqual(manager.selectedCount, 2)
@@ -306,6 +311,55 @@ final class NewToolsManagerTests: XCTestCase {
         XCTAssertNil(DuplicatesView.skippedNote(0, english))
         XCTAssertEqual(DuplicatesView.skippedNote(1, english), "Not compared, kept only in the cloud or on another disk · 1 item")
         XCTAssertEqual(DuplicatesView.skippedNote(4, english), "Not compared, kept only in the cloud or on another disk · 4 items")
+        let limit = DiskView.bytes(1_000_000, language: .english)
+        XCTAssertNil(DuplicatesView.tooSmallNote(0, below: 1_000_000, english))
+        XCTAssertEqual(DuplicatesView.tooSmallNote(1, below: 1_000_000, english), "Not compared, smaller than \(limit) · 1 file")
+        XCTAssertEqual(DuplicatesView.tooSmallNote(4, below: 1_000_000, english), "Not compared, smaller than \(limit) · 4 files")
+    }
+
+    /// A row reacts over its whole width, not only on its box and its texts.
+    @MainActor func testRowsReactOnTheirEmptyMiddle() async throws {
+        let suite = NSTemporaryDirectory() + "local.barlet.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let model = AppModel(defaults: defaults)
+        defer { model.stop(); defaults.removePersistentDomain(forName: suite) }
+        model.update { $0.language = .english }
+        func click(_ view: some View, at heights: [CGFloat]) async throws {
+            let page = ClickableWindow(view.frame(width: 1400, height: 700, alignment: .top), width: 1400, height: 700)
+            defer { page.close() }
+            try await Task.sleep(nanoseconds: 500_000_000)
+            for y in heights { try await page.click(1000, y) }
+        }
+
+        let oldest = try write("Docs/a.bin", 1, age: 9)
+        try write("Docs/b.bin", 1, age: 2)
+        let finder = DuplicateFinderManager(home: home.path, ownBundle: nil, mountPoints: { [] }, moveToTrash: mover())
+        finder.setMinimumBytes(1)
+        finder.scan(home.appendingPathComponent("Docs").path)
+        try await settle { finder.phase == .scanning }
+        try await click(DuplicatesView(model: model, finder: finder), at: [261])
+        XCTAssertEqual(finder.selection, [oldest])
+
+        let app = try makeApp("Sketch", id: "org.example.sketch"), applications = app.deletingLastPathComponent().path
+        try write("Library/Caches/org.example.sketch/blob", 3)
+        let uninstaller = AppUninstallManager(home: home.path, applicationsRoot: applications, running: { RunningAppSnapshot() }, moveToTrash: mover())
+        uninstaller.refresh()
+        try await settle { uninstaller.phase == .listing }
+        uninstaller.inspect(uninstaller.apps[0])
+        try await settle { uninstaller.phase == .inspecting }
+        XCTAssertEqual(uninstaller.selection.count, 1)
+        try await click(UninstallView(model: model, uninstaller: uninstaller), at: [177])
+        XCTAssertTrue(uninstaller.selection.isEmpty)
+
+        let date = Date().addingTimeInterval(400 * 86_400)
+        let cache = CacheCleanupManager(home: home.path, applicationsRoot: applications, running: { RunningAppSnapshot() }, now: { date },
+                                        lastUsed: { _ in date.addingTimeInterval(-200 * 86_400) }, moveToTrash: mover())
+        cache.scan()
+        try await settle { cache.phase == .scanning }
+        // The first click opens the list of folders.
+        try await click(CacheCleanupView(model: model, cache: cache), at: [373, 408, 563])
+        XCTAssertEqual(cache.selection, ["org.example.sketch"])
+        XCTAssertEqual(cache.appSelection, [app.path])
     }
 
     @MainActor func testPermissionsReadOnlyWhatWasAskedAboutAndRememberIt() async throws {

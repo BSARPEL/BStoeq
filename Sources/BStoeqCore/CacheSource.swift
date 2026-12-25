@@ -74,13 +74,15 @@ enum CacheRoot: Sendable {
         }
     }
 
-    /// The folder an app keeps these files in, which often carries its bundle identifier.
-    func owner(groupName: String) -> String? {
+    /// The folder an app keeps these files in, which often carries its bundle identifier or name.
+    /// A vendor's folder may hold one for each of its apps ("Google/Chrome").
+    func owner(of relativeFile: Substring) -> String? {
         switch self {
-        case .user, .logs: groupName
+        case .user, .logs: relativeFile.split(separator: "/", maxSplits: 2).dropLast().joined(separator: "/")
         case .container(let name), .groupContainer(let name): name
         case .chromium(let app, _): app
-        case .xcodeShared, .xcodeProject, .npmTemporary, .pipWheels, .gradleBuildCache, .installers: nil
+        case .xcodeShared, .xcodeProject: "com.apple.dt.Xcode"
+        case .npmTemporary, .pipWheels, .gradleBuildCache, .installers: nil
         }
     }
 

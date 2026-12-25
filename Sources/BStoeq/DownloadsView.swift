@@ -59,7 +59,7 @@ struct DownloadsView: View {
             queue
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: "info.circle").foregroundStyle(Palette.accent)
-                Text(L("Yalnızca indirme hakkına sahip olduğun içerikleri indir. BStoeq ağı yalnızca senin başlattığın indirmeler için kullanır."))
+                Text(L("Yalnızca indirme hakkına sahip olduğun içerikleri indir. Bu sayfa ağı yalnızca senin başlattığın indirmeler için kullanır."))
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineSpacing(3)
                 Spacer(minLength: 0)
             }.padding(12).background(Palette.accent.opacity(0.065), in: RoundedRectangle(cornerRadius: 9))
@@ -79,7 +79,7 @@ struct DownloadsView: View {
                 .onChange(of: downloads.draftURL) { _, _ in problem = nil }
             if !downloads.draftURL.isEmpty {
                 Button { downloads.draftURL = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.tertiary).accessibilityLabel(L("Kapat"))
+                    .buttonStyle(.plain).foregroundStyle(.tertiary).accessibilityLabel(L("Temizle"))
             }
             Button(L("Yapıştır")) {
                 // Read the clipboard only on this explicit request.
@@ -112,24 +112,31 @@ struct DownloadsView: View {
     }
 
     private var formatRow: some View {
-        HStack(spacing: 14) {
-            rowIcon(preferences.downloadKind.symbol)
-            Picker(L("Tür"), selection: binding(\.downloadKind)) {
-                ForEach(MediaKind.allCases, id: \.self) { Text(L($0.title)).tag($0) }
-            }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                .accessibilityIdentifier("download-kind")
-            Spacer()
-            if preferences.downloadKind == .video {
-                Text(L("Kalite")).font(.system(size: 12))
-                Picker(L("Kalite"), selection: binding(\.videoQuality)) {
-                    ForEach(VideoQuality.allCases, id: \.self) { Text(L($0.title)).tag($0) }
-                }.labelsHidden().frame(width: 150)
-            } else {
-                Text(L("Biçim")).font(.system(size: 12))
-                // Converting to MP3 needs ffmpeg; without it the original M4A is kept.
-                Picker(L("Biçim"), selection: hasFFmpeg ? binding(\.audioFormat) : .constant(AudioFormat.m4a)) {
-                    ForEach(AudioFormat.allCases, id: \.self) { Text($0.title).tag($0) }
-                }.labelsHidden().frame(width: 150).disabled(!hasFFmpeg)
+        VStack(alignment: .trailing, spacing: 9) {
+            HStack(spacing: 14) {
+                rowIcon(preferences.downloadKind.symbol)
+                Picker(L("Tür"), selection: binding(\.downloadKind)) {
+                    ForEach(MediaKind.allCases, id: \.self) { Text(L($0.title)).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                    .accessibilityIdentifier("download-kind")
+                Spacer()
+                if preferences.downloadKind == .video {
+                    Text(L("Kalite")).font(.system(size: 12))
+                    Picker(L("Kalite"), selection: binding(\.videoQuality)) {
+                        ForEach(VideoQuality.allCases, id: \.self) { Text(L($0.title)).tag($0) }
+                    }.labelsHidden().frame(width: 150)
+                } else {
+                    Text(L("Biçim")).font(.system(size: 12))
+                    // Converting to MP3 needs ffmpeg; without it the original M4A is kept.
+                    Picker(L("Biçim"), selection: hasFFmpeg ? binding(\.audioFormat) : .constant(AudioFormat.m4a)) {
+                        ForEach(AudioFormat.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }.labelsHidden().frame(width: 150).disabled(!hasFFmpeg)
+                }
+            }
+            // Without ffmpeg every quality is the same ready-made file, which plays everywhere.
+            if hasFFmpeg, preferences.downloadKind == .video, preferences.videoQuality == .best {
+                Text(L("En iyi kalite, QuickTime’ın açamadığı bir biçimde gelebilir; o zaman başka bir oynatıcı kullan."))
+                    .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(17)
     }

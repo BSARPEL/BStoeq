@@ -116,6 +116,7 @@ public struct MediaConverter: Converter {
             // ffmpeg's palette makes the better GIF, but an HDR picture needs the generator's tone mapping.
             if case .gif = product { preferFFmpeg = ffmpegReady && !native.isHDR }
             if !preferFFmpeg, native.canMake(product) {
+                Self.noteLosses(product, native.facts, context)
                 switch product {
                 case .audio(.flac): return try await flac(native, request, format, context)
                 case .audio(let sound): return try await audio(sound, native, request, context)
@@ -128,6 +129,25 @@ public struct MediaConverter: Converter {
         }
         guard ffmpegReady, let ffmpeg = environment.ffmpeg else { throw Self.unreadable }
         return try await viaFFmpeg(ffmpeg, product, native, request, format, context)
+    }
+
+    static let incomplete = "Dosya eksik veya bozuk; sonuç yalnızca okunabilen bölümünü içerir."
+    /// A sound file that breaks off still states its full length, and no reader calls that an error. The way formats
+    /// count differs by less than a second or two in a hundred.
+    private static func noteMissing(_ reached: Double, of whole: Double?, _ context: ConversionContext) {
+        if let whole, whole.isFinite, reached < whole - max(1, whole * 0.02) { context.note(incomplete) }
+    }
+
+    /// What a video loses on its way is said: a note also keeps the original in its place.
+    private static func noteLosses(_ product: Product, _ facts: FFmpegArguments.Source, _ context: ConversionContext) {
+        switch product {
+        case .video, .mute:
+            if product.needsSound, facts.soundTracks.count > 1, !facts.extras || facts.soundTracks.contains(where: { !$0.usable }) {
+                context.note("Videonun bazı ses parçaları aktarılmadı.")
+            }
+            if facts.hasSubtitles { context.note("Videonun altyazıları aktarılmadı.") }
+        case .audio, .gif: break
+        }
     }
 
     // MARK: Pure rules
@@ -198,8 +218,10 @@ public struct MediaConverter: Converter {
         case .aiff: type = .aiff
         case .flac, .mp3, .vorbis, .opus: throw Self.unreadable
         }
-        try await Self.pump(native.asset, into: written, type: type, lanes: [Self.soundLane(track, native, sound)], range: range,
-                            duration: seconds, tags: await Self.tags(native, request), context: context)
+        let reached = try await Self.pump(native.asset, into: written, type: type, lanes: [Self.soundLane(track, native, sound)], range: range,
+                                          duration: seconds, tags: await Self.tags(native, request), context: context)
+        // The sound of a film may well be shorter than its picture.
+        if request.formats[0].family == .audio { Self.noteMissing(reached, of: seconds, context) }
         if written != output {
             do { try FileManager.default.moveItem(at: written, to: output) } catch { try? FileManager.default.removeItem(at: written); throw error }
             if native.duration > 30.05 { context.note("Zil sesi ilk 30 saniyeden oluşturuldu.") }
@@ -211,35 +233,37 @@ public struct MediaConverter: Converter {
     /// AVAudioFile. It reads audio files only and keeps their channel order: the sound of a video, a file it
     /// cannot open, or one whose channels are not in the WAVE order that FLAC has, is first written out as PCM.
     private func flac(_ native: NativeSource, _ request: ConversionRequest, _ format: FileFormat, _ context: ConversionContext) async throws -> [URL] {
-        let output = request.outputURL()
+        let output = request.outputURL(), deep = native.bits > 16
         if format.family == .audio, native.channels <= 2 || native.speakers == SpeakerLayout.inWaveOrder(native.speakers) {
             let meter = Meter(context, duration: 1, span: 0...1)
-            if try await ConversionWork.run({ [source = request.sources[0]] in try Self.encodeFLAC(source, to: output, context: context, meter: meter) }) {
+            if try await ConversionWork.run({ [source = request.sources[0]] in try Self.encodeFLAC(source, to: output, deep: deep, context: context, meter: meter) }) {
                 return [output]
             }
         }
         guard let track = native.audio else { throw Self.unreadable }
         let staging = request.workFolder.appendingPathComponent(".pcm-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: staging) }
-        try await Self.pump(native.asset, into: staging, type: .wav, lanes: [Self.soundLane(track, native, .wav)], range: nil,
-                            duration: native.duration, context: context, span: 0...0.5)
+        let reached = try await Self.pump(native.asset, into: staging, type: .wav, lanes: [Self.soundLane(track, native, .wav)], range: nil,
+                                          duration: native.duration, context: context, span: 0...0.5)
+        if format.family == .audio { Self.noteMissing(reached, of: native.duration, context) }
         let meter = Meter(context, duration: 1, span: 0.5...1)
-        guard try await ConversionWork.run({ try Self.encodeFLAC(staging, to: output, context: context, meter: meter) }) else { throw Self.unreadable }
+        guard try await ConversionWork.run({ try Self.encodeFLAC(staging, to: output, deep: deep, context: context, meter: meter) }) else { throw Self.unreadable }
         return [output]
     }
 
-    /// False when AVAudioFile cannot open the source; nothing is written then.
-    private static func encodeFLAC(_ source: URL, to output: URL, context: ConversionContext, meter: Meter) throws -> Bool {
-        guard let file = try? AVAudioFile(forReading: source) else { return false }
+    /// False when AVAudioFile cannot open the source; nothing is written then. The depth follows the samples
+    /// handed over, whatever the settings say: float ones always make 24 bits, nearly twice the size a song needs.
+    private static func encodeFLAC(_ source: URL, to output: URL, deep: Bool, context: ConversionContext, meter: Meter) throws -> Bool {
+        let samples: AVAudioCommonFormat = deep ? .pcmFormatFloat32 : .pcmFormatInt16
+        guard let file = try? AVAudioFile(forReading: source, commonFormat: samples, interleaved: false) else { return false }
         do {
             let format = file.processingFormat
             var settings: [String: Any] = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: format.sampleRate,
-                                           AVNumberOfChannelsKey: format.channelCount,
-                                           AVLinearPCMBitDepthKey: file.fileFormat.streamDescription.pointee.mBitsPerChannel >= 24 ? 24 : 16]
+                                           AVNumberOfChannelsKey: format.channelCount, AVLinearPCMBitDepthKey: deep ? 24 : 16]
             if format.channelCount > 2, let layout = format.channelLayout {
                 settings[AVChannelLayoutKey] = SpeakerLayout.data(layout.layout)
             }
-            let out = try AVAudioFile(forWriting: output, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let out = try AVAudioFile(forWriting: output, settings: settings, commonFormat: samples, interleaved: false)
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32_768) else { throw unreadable }
             let total = Double(max(file.length, 1))
             while file.framePosition < file.length {
@@ -252,11 +276,32 @@ public struct MediaConverter: Converter {
                 try out.write(from: buffer)
                 meter.report(Double(file.framePosition) / total)
             }
+            noteMissing(Double(file.framePosition) / format.sampleRate, of: Double(file.length) / format.sampleRate, context)
+            // The encoder writes nothing at all for a sound shorter than one block: silence fills the block.
+            if (1..<4608).contains(file.framePosition),
+               let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4608 - AVAudioFrameCount(file.framePosition)) {
+                silence.frameLength = silence.frameCapacity
+                try out.write(from: silence)
+            }
             out.close()
+            try checkEnd(of: output)
             return true
         } catch {
             try? FileManager.default.removeItem(at: output)
             throw error
+        }
+    }
+
+    /// AVAudioFile does not report that its last writes failed: on a full disk the end of the file is missing,
+    /// and only reading it tells.
+    private static func checkEnd(of url: URL) throws {
+        do {
+            let file = try AVAudioFile(forReading: url)
+            guard let last = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1) else { return }
+            file.framePosition = max(0, file.length - 1)
+            try file.read(into: last)
+        } catch {
+            throw CocoaError(.fileWriteOutOfSpace)
         }
     }
 
@@ -329,6 +374,32 @@ public struct MediaConverter: Converter {
 
     // MARK: Native GIF
 
+    /// Takes what ImageIO writes and keeps the reason why a write failed. ImageIO does not say it, and says nothing at
+    /// all when only the last bytes did not fit on the disk.
+    private final class OutputFile: @unchecked Sendable {
+        private let handle: FileHandle
+        private var failure: Error?
+
+        init(_ url: URL) throws {
+            try Data().write(to: url)
+            handle = try FileHandle(forWritingTo: url)
+        }
+
+        var consumer: CGDataConsumer? {
+            var callbacks = CGDataConsumerCallbacks(putBytes: { info, bytes, count in
+                let file = Unmanaged<OutputFile>.fromOpaque(info!).takeUnretainedValue()
+                do { try file.handle.write(contentsOf: UnsafeRawBufferPointer(start: bytes, count: count)); return count } catch { file.failure = file.failure ?? error; return 0 }
+            }, releaseConsumer: { Unmanaged<OutputFile>.fromOpaque($0!).release() })
+            return CGDataConsumer(info: Unmanaged.passRetained(self).toOpaque(), cbks: &callbacks)
+        }
+
+        /// Throws what went wrong while writing.
+        func close() throws {
+            try handle.close()
+            if let failure { throw failure }
+        }
+    }
+
     /// One native GIF at a time: each holds all its frames until it finalizes.
     private static let gifGate = Turnstile()
 
@@ -356,7 +427,8 @@ public struct MediaConverter: Converter {
         let output = request.outputURL()
         // Through a consumer of its own: a destination made with the URL keeps a temporary file that an
         // unfinished GIF leaves behind.
-        guard let consumer = CGDataConsumer(url: output as CFURL),
+        let file = try OutputFile(output)
+        guard let consumer = file.consumer,
               let destination = CGImageDestinationCreateWithDataConsumer(consumer, UTType.gif.identifier as CFString, plan.frames, nil) else {
             throw ConversionFailure("Dönüştürülemedi: %@", detail: "GIF")
         }
@@ -385,9 +457,9 @@ public struct MediaConverter: Converter {
             try Self.checkCancelled(context)
             guard let last = held else { throw Self.unreadable }
             try await Self.add(last.image, delay: last.delay, to: box)
-            guard try await ConversionWork.run({ CGImageDestinationFinalize(box.value) }) else {
-                throw ConversionFailure("Dönüştürülemedi: %@", detail: "GIF")
-            }
+            let complete = try await ConversionWork.run { CGImageDestinationFinalize(box.value) }
+            try file.close()
+            guard complete else { throw ConversionFailure("Dönüştürülemedi: %@", detail: "GIF") }
         } catch {
             generator.cancelAllCGImageGeneration()
             try? FileManager.default.removeItem(at: output)
@@ -410,9 +482,10 @@ public struct MediaConverter: Converter {
     // MARK: ffmpeg
 
     private func viaFFmpeg(_ ffmpeg: URL, _ product: Product, _ native: NativeSource?, _ request: ConversionRequest, _ format: FileFormat,
-                           _ context: ConversionContext) async throws -> [URL] {
+                           _ context: ConversionContext, extras: Bool = true) async throws -> [URL] {
         let input = request.sources[0]
-        let facts = await Self.facts(of: input, environment: request.environment, native: native)
+        var facts = await Self.facts(of: input, environment: request.environment, native: native)
+        facts.extras = extras
         try Self.checkCancelled(context)
         if product.needsPicture {
             if facts.hasVideo == false { throw Self.unreadable }
@@ -430,15 +503,24 @@ public struct MediaConverter: Converter {
         do {
             result = try await ToolProcess.run(ffmpeg, arguments: command.arguments, capture: .lines { line in
                 if let seconds = FFmpegArguments.progressSeconds(line) { meter.report(seconds) }
-            })
+            }, markedIn: request.workFolder)
         } catch {
             try? FileManager.default.removeItem(at: output)
             throw error
         }
         guard result.status == 0 else {
             try? FileManager.default.removeItem(at: output)
-            throw ConversionFailure("Dönüştürülemedi: %@", detail: FFmpegArguments.complaint(result.stderrTail))
+            let complaint = FFmpegArguments.complaint(result.stderrTail)
+            if complaint.hasPrefix("Error opening input") { throw Self.unreadable }
+            if complaint.hasSuffix("No space left on device") { throw CocoaError(.fileWriteOutOfSpace) }
+            // One damaged cover or one further sound track that the encoder refuses fails the whole run: once more without them.
+            if extras, command.hasExtras { return try await viaFFmpeg(ffmpeg, product, native, request, format, context, extras: false) }
+            throw ConversionFailure("Dönüştürülemedi: %@", detail: complaint)
         }
+        Self.noteLosses(product, facts, context)
+        // Sound and picture of a whole film may differ in length, but ffmpeg mentions it when a file breaks off.
+        if ["File ended prematurely", "partial file"].contains(where: result.stderrTail.contains) { context.note(Self.incomplete) }
+        if format.family == .audio { Self.noteMissing(meter.reached, of: (native?.duration ?? facts.duration).map { min($0, command.limit ?? .infinity) }, context) }
         if command.keptHDRAsHEVC { context.note("HDR görüntüyü korumak için video HEVC olarak kodlandı.") }
         if let seconds = facts.duration, let limit = command.limit, seconds > limit + 0.05 {
             switch product {
@@ -449,12 +531,13 @@ public struct MediaConverter: Converter {
         return [output]
     }
 
-    /// ffprobe when it is there, else what AVFoundation found, else ffmpeg's own description.
+    /// ffprobe when it is there, else what AVFoundation found, else ffmpeg's own description; of a sound that
+    /// AVFoundation cannot decode it knows too little.
     private static func facts(of url: URL, environment: ConversionEnvironment, native: NativeSource?) async -> FFmpegArguments.Source {
         if let ffprobe = environment.ffprobe,
            let output = try? await ToolProcess.run(ffprobe, arguments: FFmpegArguments.probe(url), capture: .data(limit: 8 << 20)),
            output.status == 0, let facts = FFmpegArguments.source(probe: output.stdout) { return facts }
-        if let native { return native.facts }
+        if let native, !native.unheard { return native.facts }
         if let ffmpeg = environment.ffmpeg, let output = try? await ToolProcess.run(ffmpeg, arguments: FFmpegArguments.banner(url)) {
             return FFmpegArguments.source(banner: output.stderrTail)
         }
@@ -576,11 +659,12 @@ public struct MediaConverter: Converter {
         [8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000].contains(rate) ? rate : rate > 48_000 ? 48_000 : 44_100
     }
 
-    /// Reader to writer with the async API of this SDK. Progress follows the first lane. Whatever stops it
-    /// (a cancel, a failed lane) cancels both ends at once, so no lane waits for one that has stopped, and
-    /// the partial file is removed.
-    private static func pump(_ asset: AVAsset, into url: URL, type: WriterType, lanes: [Lane], range: CMTimeRange?, duration: Double,
-                             tags: MediaTags? = nil, context: ConversionContext, span: ClosedRange<Double> = 0...1) async throws {
+    /// Reader to writer with the async API of this SDK. Progress follows the first lane. When something stops
+    /// one lane (a cancel, a failure), the others end first; only then are reader and writer closed, because
+    /// closing them under a lane that is still at work can hang for ever. The partial file is removed.
+    /// Returns how many seconds of the first lane there were.
+    @discardableResult private static func pump(_ asset: AVAsset, into url: URL, type: WriterType, lanes: [Lane], range: CMTimeRange?, duration: Double,
+                             tags: MediaTags? = nil, context: ConversionContext, span: ClosedRange<Double> = 0...1) async throws -> Double {
         let reader: AVAssetReader
         do { reader = try AVAssetReader(asset: asset) } catch { throw unreadable }
         if let range { reader.timeRange = range }
@@ -598,36 +682,31 @@ public struct MediaConverter: Converter {
             let output = AVAssetReaderTrackOutput(track: lane.track, outputSettings: lane.reader)
             let input = AVAssetWriterInput(mediaType: lane.kind, outputSettings: settings)
             input.transform = lane.transform
-            pipes.append(Pipe(provider: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input), clock: pipes.isEmpty))
+            pipes.append(Pipe(provider: reader.outputProvider(for: output), receiver: writer.inputReceiver(for: input), writer: writer, clock: pipes.isEmpty))
         }
-        let session = Session(reader: reader, writer: writer)
         let meter = Meter(context, duration: duration, span: span)
         let start = range?.start ?? .zero
         do {
             do { try reader.start() } catch { throw unreadable }
             try writer.start()
             writer.startSession(atSourceTime: start)
-            try await withTaskCancellationHandler {
-                try await withThrowingTaskGroup(of: Void.self) { group in
-                    for pipe in pipes {
-                        group.addTask {
-                            do {
-                                while let buffer = try await pipe.provider.next() {
-                                    try checkCancelled(context)
-                                    if pipe.clock { meter.report((buffer.presentationTimeStamp - start).seconds) }
-                                    try await pipe.receiver.append(buffer)
-                                }
-                                pipe.receiver.finish()
-                            } catch {
-                                session.stop()
-                                throw error
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for pipe in pipes {
+                    group.addTask {
+                        while let buffer = try await pipe.provider.next() {
+                            try checkCancelled(context)
+                            if pipe.clock {
+                                // Its end where it is known: at 8 kHz one buffer holds more than a second.
+                                let end = buffer.presentationTimeStamp + buffer.duration
+                                meter.report(((end.isNumeric ? end : buffer.presentationTimeStamp) - start).seconds)
                             }
+                            try await pipe.append(buffer, context)
                         }
+                        pipe.receiver.finish()
                     }
-                    try await group.waitForAll()
                 }
-            } onCancel: {
-                session.stop()
+                // The first error ends the other lanes too: they may be waiting for the one that is gone.
+                while try await group.next() != nil {}
             }
             // A provider may end early instead of throwing when its task is cancelled.
             try checkCancelled(context)
@@ -637,8 +716,11 @@ public struct MediaConverter: Converter {
                 throw ConversionFailure("Dönüştürülemedi: %@", detail: writer.error?.localizedDescription ?? "AVAssetWriter")
             }
             if let created = tags?.created { MovieBoxes.setCreationDate(created, of: url) }
+            return meter.reached
         } catch {
-            session.stop()
+            // Not before every lane has ended: cancelled during a read, the reader never returns from it.
+            reader.cancelReading()
+            writer.cancelWriting()
             try? FileManager.default.removeItem(at: url)
             throw Task.isCancelled || context.isCancelled() ? CancellationError() : error
         }
@@ -648,21 +730,17 @@ public struct MediaConverter: Converter {
     private struct Pipe: @unchecked Sendable {
         let provider: AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
         let receiver: AVAssetWriterInput.SampleBufferReceiver
+        let writer: AVAssetWriter
         let clock: Bool
-    }
 
-    /// Both ends of one transcode, stopped once from whichever side notices first.
-    private final class Session: @unchecked Sendable {
-        private let reader: AVAssetReader, writer: AVAssetWriter
-        private let lock = NSLock()
-        private var stopped = false
-
-        init(reader: AVAssetReader, writer: AVAssetWriter) { self.reader = reader; self.writer = writer }
-
-        func stop() {
-            guard lock.withLock({ () -> Bool in defer { stopped = true }; return !stopped }) else { return }
-            reader.cancelReading()
-            writer.cancelWriting()
+        /// Waits until the writer has room. The receiver's own `append` waits too, but goes on doing so after
+        /// its task is cancelled.
+        func append(_ buffer: CMReadySampleBuffer<CMSampleBuffer.DynamicContent>, _ context: ConversionContext) async throws {
+            while try !receiver.appendImmediately(buffer) {
+                if writer.status != .writing { throw writer.error ?? ConversionFailure("Dönüştürülemedi: %@", detail: "AVAssetWriter") }
+                try await Task.sleep(for: .milliseconds(2))
+                try checkCancelled(context)
+            }
         }
     }
 
@@ -693,9 +771,12 @@ public struct MediaConverter: Converter {
         var sampleRate = 0.0, channels = 0, bits = 0
         /// The speaker of each channel, in the file's order; empty when the track does not say.
         var speakers: [AudioChannelLabel] = []
+        /// What the tracks of a video hold, also those AVFoundation does not list.
+        var trackKinds: [String] = []
 
         static func load(_ url: URL, format: FileFormat) async -> NativeSource? {
-            let asset = AVURLAsset(url: url)
+            // Without an index the length is a guess from the first bit rates, and reading would stop there.
+            let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
             do {
                 let (time, tracks) = try await asset.load(.duration, .tracks)
                 guard time.seconds.isFinite, time.seconds > 0 else { return nil }
@@ -724,6 +805,7 @@ public struct MediaConverter: Converter {
                     }
                 }
                 source.unheard = source.audio == nil ? format.family == .video && MovieBoxes.hasSound(url) : !source.audioDecodable
+                if format.family == .video { source.trackKinds = MovieBoxes.trackKinds(url) }
                 return source
             } catch {
                 return nil
@@ -751,7 +833,7 @@ public struct MediaConverter: Converter {
             }
         }
 
-        /// The same in ffmpeg's words, for an ffmpeg run without ffprobe.
+        /// The same in ffmpeg's words, for an ffmpeg run without ffprobe. Of several sound tracks only the first comes along.
         var facts: FFmpegArguments.Source {
             let shown = size.applying(transform)
             let names = FFmpegArguments.colourNames(primaries: colour[AVVideoColorPrimariesKey], transfer: colour[AVVideoTransferFunctionKey],
@@ -760,7 +842,9 @@ public struct MediaConverter: Converter {
                                           width: video == nil ? nil : Int(abs(shown.width).rounded()),
                                           height: video == nil ? nil : Int(abs(shown.height).rounded()),
                                           primaries: names.primaries, transfer: names.transfer, matrix: names.matrix,
-                                          channels: channels > 0 ? channels : nil)
+                                          channels: channels > 0 ? channels : nil,
+                                          soundTracks: unheard ? [] : trackKinds.filter { $0 == "soun" }.indices.map { .init(usable: $0 == 0) },
+                                          hasSubtitles: trackKinds.contains { ["sbtl", "subt", "subp", "clcp", "text"].contains($0) })
         }
     }
 
@@ -770,7 +854,8 @@ public struct MediaConverter: Converter {
         private let duration: Double
         private let span: ClosedRange<Double>
         private let lock = NSLock()
-        private var last = -1.0
+        private var last = -1.0, furthest = 0.0
+        var reached: Double { lock.withLock { furthest } }
 
         init(_ context: ConversionContext, duration: Double, span: ClosedRange<Double>) {
             self.context = context; self.duration = duration; self.span = span
@@ -778,7 +863,9 @@ public struct MediaConverter: Converter {
 
         /// `position` in the unit of `duration`: seconds, frames, or a fraction against a duration of 1.
         func report(_ position: Double) {
-            guard duration > 0, position.isFinite else { return }
+            guard position.isFinite else { return }
+            lock.withLock { furthest = max(furthest, position) }
+            guard duration > 0 else { return }
             let fraction = span.lowerBound + (span.upperBound - span.lowerBound) * min(max(position / duration, 0), 1)
             let send = lock.withLock { () -> Bool in
                 guard fraction - last >= 0.01 || (fraction == span.upperBound && last < fraction) else { return false }

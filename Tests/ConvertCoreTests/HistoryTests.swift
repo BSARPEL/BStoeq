@@ -215,6 +215,19 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(record.unchangedOutputs().count, 14)
     }
 
+    func testTheLinksOfAnExtractedTreeBelongToIt() throws {
+        let project = try fixture.folder("l/Proje"), link = fixture.url("l/Proje/Sürüm/Güncel")
+        try fixture.write("l/Proje/Sürüm/A/a.txt")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "A")
+        let record = try extracted(project)
+        XCTAssertEqual(record.outputs[0].files.map(\.path), ["Sürüm/A/a.txt", "Sürüm/Güncel"])
+        XCTAssertEqual(record.unchangedOutputs(), [project])
+        try fm.removeItem(at: link)
+        XCTAssertEqual(record.unchangedOutputs().map(\.lastPathComponent), ["a.txt"])
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "A/a.txt")
+        XCTAssertEqual(record.unchangedOutputs().map(\.lastPathComponent), ["a.txt"], "The user's own link stays, and the folder with it")
+    }
+
     func testFindersOwnFilesAreNeverPartOfAResultNorAChangeToOne() throws {
         let folder = try fixture.folder("y/Proje")
         try fixture.write("y/Proje/a.txt")
@@ -295,6 +308,7 @@ final class HistoryTests: XCTestCase {
         let failure = ConversionFailure("Bu PDF açılamadı.")
         let record = ConversionRecord.make(from: try finished(sources, sources.map { _ in .failed(failure) }, target: "pdf.merge"), origin: .page, date: date)
         XCTAssertEqual(record.problems.count, ConversionRecord.problemLimit)
+        XCTAssertEqual(record.unlisted, 30)
         XCTAssertEqual(record.retryable(), sources, "The order is the order they are merged in")
         XCTAssertEqual(try JSONDecoder().decode(ConversionRecord.self, from: JSONEncoder().encode(record)).retryable(), sources)
 

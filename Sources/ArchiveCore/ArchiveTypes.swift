@@ -19,6 +19,8 @@ public struct ArchiveOptions: Codable, Equatable, Sendable {
 public struct ArchiveEntry: Identifiable, Hashable, Sendable {
     public var id: String { path }
     public let path: String
+    /// The name the archive holds and the engine asks for. It differs from `path` where `DOSNames` had to read it.
+    public let stored: String
     public let size: Int64
     public let packedSize: Int64
     public let isDirectory: Bool
@@ -26,17 +28,22 @@ public struct ArchiveEntry: Identifiable, Hashable, Sendable {
     public let crc: String
     public let encrypted: Bool
     public let isLink: Bool
+    /// Empty also where the list does not tell: ZIP, 7z and HFS lists only say that something is a link.
+    public let linkTarget: String
+    public let isHardLink: Bool
     public var name: String { (path as NSString).lastPathComponent }
-    public init(path: String, size: Int64 = 0, packedSize: Int64 = 0, isDirectory: Bool = false,
-                modified: String = "", crc: String = "", encrypted: Bool = false, isLink: Bool = false) {
-        self.path = path; self.size = size; self.packedSize = packedSize; self.isDirectory = isDirectory
-        self.modified = modified; self.crc = crc; self.encrypted = encrypted; self.isLink = isLink
+    public init(path: String, stored: String? = nil, size: Int64 = 0, packedSize: Int64 = 0, isDirectory: Bool = false,
+                modified: String = "", crc: String = "", encrypted: Bool = false, isLink: Bool = false, linkTarget: String = "", isHardLink: Bool = false) {
+        self.path = path; self.stored = stored ?? path; self.size = size; self.packedSize = packedSize; self.isDirectory = isDirectory
+        self.modified = modified; self.crc = crc; self.encrypted = encrypted; self.isLink = isLink; self.linkTarget = linkTarget; self.isHardLink = isHardLink
     }
 }
 
 public struct ArchiveListing: Sendable {
     public var entries: [ArchiveEntry]
     public var metadata: [String: String]
+    /// Whether a ZIP holds Finder's attribute files, which `entries` leaves out.
+    var hasFinderFiles = false
     public var totalSize: Int64 { entries.reduce(0) { $0.addingReportingOverflow($1.size).overflow ? Int64.max : $0 + $1.size } }
     public var encrypted: Bool { entries.contains(where: \.encrypted) }
     public var format: String { metadata["Type"] ?? "" }
@@ -87,10 +94,28 @@ public enum ArchiveError: LocalizedError {
     }
 }
 
+/// Windows packs ZIP names in the code page of its command line without saying which. 7-Zip keeps every byte it
+/// cannot read as a character from U+EF80 to U+EFFF.
+enum DOSNames {
+    /// Works on each part of a path by itself, so that a list and the unpacked files get the same names.
+    static func readable(_ path: String, turkish: Bool) -> String {
+        guard path.unicodeScalars.contains(where: isRaw) else { return path }
+        let page = CFStringEncoding((turkish ? CFStringEncodings.dosTurkish : .dosLatin1).rawValue)
+        let encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(page))
+        return path.components(separatedBy: "/").map { name in
+            guard name.unicodeScalars.contains(where: isRaw) else { return name }
+            let bytes = name.unicodeScalars.flatMap { isRaw($0) ? [UInt8($0.value - 0xEF00)] : Array(String($0).utf8) }
+            return String(bytes: bytes, encoding: encoding) ?? name
+        }.joined(separator: "/")
+    }
+    private static func isRaw(_ scalar: Unicode.Scalar) -> Bool { (0xEF80...0xEFFF).contains(scalar.value) }
+}
+
 public enum ListingParser {
-    public static func parse(_ text: String) throws -> ArchiveListing {
+    public static func parse(_ text: String, turkish: Bool = false) throws -> ArchiveListing {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
-        guard let divider = normalized.range(of: "----------\n") else {
+        // The last one: an archive's comment comes before it and can hold such a line, too.
+        guard let divider = normalized.range(of: "\n----------\n", options: .backwards) else {
             throw ArchiveError.message("INVALID_ARCHIVE_LIST")
         }
         func fields(_ block: String) -> [String: String] {
@@ -107,14 +132,16 @@ public enum ListingParser {
             // A .Z file stores no original size, only the packed one.
             let implicitName = streamFormats.contains(metadata["Type"] ?? "") && (f["Size"] ?? f["Packed Size"]) != nil
                 ? ((metadata["Path"] ?? "Archive") as NSString).lastPathComponent : nil
-            guard let path = f["Path"] ?? implicitName.map(streamOutputName), !path.isEmpty else { return nil }
+            guard let stored = f["Path"] ?? implicitName.map(streamOutputName), !stored.isEmpty else { return nil }
             let attr = f["Attributes"] ?? ""
             let mode = f["Mode"] ?? ""
-            return ArchiveEntry(path: path, size: max(0, Int64(f["Size"] ?? "") ?? 0),
+            let path = metadata["Type"] == "zip" ? DOSNames.readable(stored, turkish: turkish) : stored
+            return ArchiveEntry(path: path, stored: stored, size: max(0, Int64(f["Size"] ?? "") ?? 0),
                 packedSize: max(0, Int64(f["Packed Size"] ?? "") ?? 0),
                 isDirectory: f["Folder"] == "+" || attr.hasPrefix("D") || mode.hasPrefix("d"),
                 modified: f["Modified"] ?? "", crc: f["CRC"] ?? "", encrypted: f["Encrypted"] == "+",
-                isLink: !(f["Symbolic Link"] ?? "").isEmpty || !(f["Hard Link"] ?? "").isEmpty || mode.hasPrefix("l") || attr.contains(" lrwx"))
+                isLink: !(f["Symbolic Link"] ?? "").isEmpty || mode.hasPrefix("l") || attr.contains(" lrwx"), linkTarget: f["Symbolic Link"] ?? "",
+                isHardLink: !(f["Hard Link"] ?? "").isEmpty)
         }
         return ArchiveListing(entries: entries, metadata: metadata)
     }
@@ -132,19 +159,34 @@ public enum ArchiveSafety {
         let portable = path.replacingOccurrences(of: "\\", with: "/")
         let components = portable.components(separatedBy: "/")
         if path.isEmpty || portable.hasPrefix("/") || components.contains("..") || isDrive(components[0]) ||
-            path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+            path.unicodeScalars.contains(where: isForbidden) {
             throw ArchiveError.unsafePath(path)
         }
+    }
+    /// Emoji are joined, Persian words parted and WhatsApp names marked with invisible characters that do no harm.
+    /// The two that turn the reading direction around can make a program look like a picture.
+    static func isForbidden(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.generalCategory == .control || scalar == "\u{202D}" || scalar == "\u{202E}"
     }
     /// "C:" at the start is a Windows drive. Any other colon is part of a name: Finder shows it as "/".
     private static func isDrive(_ component: String) -> Bool {
         component.count == 2 && component.hasSuffix(":") && component.first?.isASCII == true && component.first?.isLetter == true
     }
-    public static func validate(_ entries: [ArchiveEntry]) throws {
+    /// Symbolic links may pass only where `validateLink` looks at them before anything is published.
+    public static func validate(_ entries: [ArchiveEntry], symbolicLinks: Bool = false) throws {
         for entry in entries {
             try validatePath(entry.path)
-            if entry.isLink { throw ArchiveError.linksUnsupported(entry.path) }
+            if entry.isHardLink || entry.isLink && !symbolicLinks { throw ArchiveError.linksUnsupported(entry.path) }
         }
+    }
+    /// A link has to lead to one of the `roots`, the names in the archive's top folder, or to something in them. ".." may
+    /// only stand at its start, where it climbs real folders: after a name it would start from wherever another link leads.
+    static func validateLink(_ path: String, to target: String, roots: Set<String>) throws {
+        let steps = target.split(separator: "/").filter { $0 != "." }, up = steps.prefix { $0 == ".." }.count
+        let folders = path.split(separator: "/").dropLast()
+        let place = folders.dropLast(up) + steps.dropFirst(up)
+        guard !target.isEmpty, !target.hasPrefix("/"), up <= folders.count, let root = place.first, roots.contains(String(root)),
+              (try? validatePath(place.joined(separator: "/"))) != nil else { throw ArchiveError.linksUnsupported(path) }
     }
     /// Reject archive paths that would overwrite one another on the destination volume.
     public static func validateDestinations(_ entries: [ArchiveEntry], caseSensitive: Bool) throws {
@@ -160,9 +202,10 @@ public enum ArchiveSafety {
                 if entry.isDirectory { continue }
                 throw ArchiveError.unsafePath(entry.path)
             }
-            let destination = key(components.joined(separator: "/"))
-            if destinations[destination] != nil { throw ArchiveError.message("ARCHIVE_PATH_CONFLICT: " + entry.path) }
-            destinations[destination] = entry.isDirectory
+            // A folder that is listed twice overwrites nothing. A link never counts as one, so nothing can go through it.
+            let destination = key(components.joined(separator: "/")), isFolder = entry.isDirectory && !entry.isLink
+            if let earlier = destinations[destination], !(earlier && isFolder) { throw ArchiveError.message("ARCHIVE_PATH_CONFLICT: " + entry.path) }
+            destinations[destination] = isFolder
         }
         for entry in entries {
             let components = entry.path.replacingOccurrences(of: "\\", with: "/").split(separator: "/").filter { $0 != "." }

@@ -45,7 +45,7 @@ struct DiskView: View {
                 result
                 if disk.unreadable > 0 { accessNote }
                 if let skipped = Self.skippedNote(disk.skipped, of: disk.target, model.localizer) {
-                    note(skipped, icon: "icloud", color: Palette.accent).accessibilityIdentifier("disk-skipped")
+                    note(skipped, icon: "cloud", color: Palette.accent).accessibilityIdentifier("disk-skipped")
                 }
                 if let summary = volumeSummary {
                     Text(summary).font(.system(size: 10)).foregroundStyle(.tertiary).lineSpacing(3)

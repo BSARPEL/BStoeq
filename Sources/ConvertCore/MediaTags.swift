@@ -71,11 +71,37 @@ struct MediaTags: @unchecked Sendable {
                 remark = try? await item.load(.stringValue)
             }
         }
+        if let url = (asset as? AVURLAsset)?.url, let picture = flacPicture(url) { add(.iTunesMetadataCoverArt, picture as NSData, nil) }
         if let item = try? await asset.load(.creationDate), let date = try? await item.load(.dateValue) {
             tags.created = date
             add(.commonIdentifierCreationDate, (remark ?? date.formatted(.iso8601)) as NSString, nil)
         }
         return tags
+    }
+
+    /// The picture in a FLAC file, which AVFoundation does not hand out: the front cover, else the first one.
+    static func flacPicture(_ url: URL) -> Data? {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        func read(_ count: Int) -> Data? {
+            guard count > 0 else { return Data() }
+            // No block is larger than 16 MB: a damaged length must not read the whole file into memory.
+            guard count < 1 << 24, let data = try? file.read(upToCount: count), data.count == count else { return nil }
+            return data
+        }
+        func number(_ size: Int) -> Int? { read(size)?.reduce(0) { $0 << 8 | Int($1) } }
+        guard read(4) == Data("fLaC".utf8) else { return nil }
+        var first: Data?
+        while let type = number(1), let size = number(3), let start = try? file.offset() {
+            // Purpose (3 is the front), type, description, 16 bytes about the pixels, picture. The type "-->" announces a web address.
+            if type & 0x7F == 6, let purpose = number(4), let name = number(4), let mime = read(name), mime != Data("-->".utf8),
+               let text = number(4), read(text + 16) != nil, let length = number(4), length > 0, let picture = read(length) {
+                if purpose == 3 { return picture }
+                first = first ?? picture
+            }
+            guard type & 0x80 == 0, (try? file.seek(toOffset: start + UInt64(size))) != nil else { break }
+        }
+        return first
     }
 
     /// ISO 6709, as in "+41.0082+028.9784+039.000/".

@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import BStoeqCore
 import ServiceManagement
@@ -21,7 +22,7 @@ struct PermissionsView: View {
             }
             card(L("BAŞLANGIÇ")) {
                 row("power", L("Oturum açıldığında başlat"),
-                    L("Mac’ini açıp oturum açtığında BStoeq menü çubuğunda hazır olsun diye. Sistem Ayarları → Genel → Giriş Öğeleri’nde de görünür."),
+                    L("Mac’ini açıp oturum açtığında BStoeq menü çubuğunda hazır olsun diye. Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler’de de görünür."),
                     state: model.loginEnabled ? .granted : model.loginNeedsApproval ? .unknown : .denied,
                     unknown: L("Onay bekliyor"), granted: L("Etkin"), denied: L("Kapalı"), identifier: "login-item") {
                     if model.loginNeedsApproval { Button(L("Sistem Ayarlarını aç")) { SMAppService.openSystemSettingsLoginItems() } }
@@ -31,7 +32,7 @@ struct PermissionsView: View {
             }
             card(L("MENÜ ÇUBUĞU")) {
                 row("accessibility", L("Erişilebilirlik"),
-                    L("Simgeleri sürükleyerek sıralamak, gizli uygulamaların menülerini açmak ve üzerine gelince göstermek için."),
+                    L("Simgeleri sürükleyerek sıralamak, gizli uygulamaların menülerini açmak, üzerine gelince göstermek, araç kutusuyla pencereleri yerleştirmek ve sıcaklık simgesi menü çubuğuna sığmadığında haber vermek için."),
                     state: model.trusted ? .granted : .denied, identifier: "accessibility") {
                     if !model.trusted { Button(L("İzin ver")) { model.requestAccessibility() } }
                     else { Button(L("Sistem Ayarlarını aç")) { Self.openPrivacy("Privacy_Accessibility") } }
@@ -63,6 +64,22 @@ struct PermissionsView: View {
                     state: .unknown, unknown: L("macOS bildirmiyor"), identifier: "app-management") {
                     Button(L("Sistem Ayarlarını aç")) { Self.openPrivacy("Privacy_AppBundles") }
                 }
+            }
+            card(L("ARAÇ KUTUSU")) {
+                row("rectangle.dashed.badge.record", L("Ekran ve Sistem Sesi Kaydı"), L("Ekran görüntüsü almak, ekranı kaydetmek ve ekrandaki yazı ve kodları okumak için."),
+                    state: permissions.screen, identifier: "screen") { Button(L("Sistem Ayarlarını aç")) { Self.openPrivacy("Privacy_ScreenCapture") } }
+                Divider().padding(.leading, 58)
+                row("camera", L("Kamera"), L("Fotoğraf ve video çekmek, kamerayla barkod okumak için."), state: permissions.camera, unknown: L("Sorulmadı"), identifier: "camera") {
+                    if permissions.camera != .unknown { Button(L("Sistem Ayarlarını aç")) { Self.openPrivacy("Privacy_Camera") } }
+                }
+                Divider().padding(.leading, 58)
+                row("mic", L("Mikrofon"), L("Ses kaydetmek ve videolara ses eklemek için."), state: permissions.microphone, unknown: L("Sorulmadı"), identifier: "microphone") {
+                    if permissions.microphone != .unknown { Button(L("Sistem Ayarlarını aç")) { Self.openPrivacy("Privacy_Microphone") } }
+                }
+                Divider().padding(.leading, 58)
+                Text(L("Bazı araçlar ilk kullanımda ayrıca izin isteyebilir: uçak modu “Bluetooth”, kapatmaya ayarlı uyku zamanlayıcısı “Otomasyon”, pano geçmişi “Diğer Uygulamalardan Yapıştır”."))
+                    .font(.system(size: 10)).foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 61).padding(.trailing, 17).padding(.vertical, 13)
             }
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: "info.circle").foregroundStyle(Palette.accent).accessibilityHidden(true)

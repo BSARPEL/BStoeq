@@ -69,11 +69,6 @@
     "tr": "Arşiv güncellendi; orijinali yedeklendi",
     "de": "Archiv aktualisiert; Original gesichert"
   },
-  "Archives containing symbolic or hard links are not extracted by this version.": {
-    "en": "Archives containing symbolic or hard links are not extracted by this version.",
-    "tr": "Bu sürüm sembolik veya sabit bağlantı içeren arşivleri çıkarmıyor.",
-    "de": "Archive mit symbolischen oder harten Verknüpfungen werden in dieser Version nicht entpackt."
-  },
   "Ascending": {
     "en": "Ascending",
     "tr": "Artan",
@@ -929,6 +924,11 @@
     "en": "This archive cannot be edited directly. Use Convert to create a ZIP or 7z copy.",
     "de": "Dieses Archiv ist nicht direkt bearbeitbar. Erstelle mit Konvertieren eine ZIP- oder 7z-Kopie."
   },
+  "TOO_MANY_FILES": {
+    "tr": "RAR için çok fazla dosya seçildi. Dosyaları bir klasöre koyup o klasörü sıkıştır veya ZIP ya da 7z seç.",
+    "en": "Too many files are selected for RAR. Put them into one folder and pack that, or choose ZIP or 7z.",
+    "de": "Für RAR sind zu viele Dateien ausgewählt. Lege sie in einen Ordner und packe diesen, oder wähle ZIP oder 7z."
+  },
   "SAME_FOLDER_REQUIRED": {
     "tr": "Eklenecek dosyaları aynı klasörden seç.",
     "en": "Choose files from the same folder when adding to an archive.",
@@ -963,11 +963,6 @@
     "en": "This archive contains a path outside its destination folder:",
     "tr": "Bu arşiv, hedef klasörün dışına çıkan bir dosya yolu içeriyor:",
     "de": "Dieses Archiv enthält einen Pfad außerhalb des Zielordners:"
-  },
-  "This version cannot extract links inside an archive:": {
-    "en": "This version cannot extract links inside an archive:",
-    "tr": "Bu sürüm arşiv içindeki dosya bağlantılarını çıkartamıyor:",
-    "de": "Diese Version kann Verknüpfungen innerhalb eines Archivs nicht entpacken:"
   },
   "Quick Look": {
     "en": "Quick Look",
@@ -1188,5 +1183,45 @@
     "en": "The archive could not be updated. The original is unchanged.",
     "tr": "Arşiv güncellenemedi. Özgün arşiv değiştirilmedi.",
     "de": "Das Archiv konnte nicht aktualisiert werden. Das Original ist unverändert."
+  },
+  "ZIP_PASSWORD": {
+    "en": "A ZIP password cannot contain characters such as é, ü or € and can have at most 99 characters. Choose 7z for other passwords.",
+    "tr": "ZIP şifresinde ş, ğ, ı veya € gibi karakterler olamaz; şifre en çok 99 karakter olabilir. Başka şifreler için 7z seç.",
+    "de": "Ein ZIP-Passwort darf keine Zeichen wie ä, ß oder € enthalten und höchstens 99 Zeichen lang sein. Wähle für andere Passwörter 7z."
+  },
+  "VOLUME_MISSING": {
+    "en": "All parts of the archive must be in the same folder. Missing:",
+    "tr": "Arşivin bütün parçaları aynı klasörde olmalı. Eksik parça:",
+    "de": "Alle Teile des Archivs müssen im selben Ordner liegen. Es fehlt:"
+  },
+  "ARCHIVE_DAMAGED": {
+    "en": "The archive is damaged or incomplete. Affected files:",
+    "tr": "Arşiv bozuk veya eksik. Etkilenen dosyalar:",
+    "de": "Das Archiv ist beschädigt oder unvollständig. Betroffene Dateien:"
+  },
+  "ARCHIVE_UNREADABLE": {
+    "en": "This file is damaged, incomplete or not an archive.",
+    "tr": "Bu dosya bozuk veya eksik ya da bir arşiv değil.",
+    "de": "Diese Datei ist beschädigt, unvollständig oder kein Archiv."
+  },
+  "ZIP, 7z and TAR take links only if they lead to something in the same archive:": {
+    "en": "ZIP, 7z and TAR take links only if they lead to something in the same archive:",
+    "tr": "ZIP, 7z ve TAR yalnızca aynı arşivdeki bir öğeyi gösteren bağlantıları alır:",
+    "de": "ZIP, 7z und TAR nehmen nur Verknüpfungen auf, die auf etwas im selben Archiv zeigen:"
+  },
+  "This archive contains a hard link or a link that leads out of its folder:": {
+    "en": "This archive contains a hard link or a link that leads out of its folder:",
+    "tr": "Bu arşivde sabit bağlantı veya klasörünün dışına çıkan bir bağlantı var:",
+    "de": "Dieses Archiv enthält eine harte Verknüpfung oder eine, die aus seinem Ordner hinausführt:"
+  },
+  "Only one archive is shown at a time": {
+    "en": "Only one archive is shown at a time",
+    "tr": "Aynı anda tek arşiv gösterilir",
+    "de": "Es wird immer nur ein Archiv angezeigt"
+  },
+  "Symbolic links are packed and extracted if they stay inside the archive. Archives with other links or with hard links are not extracted.": {
+    "en": "Symbolic links are packed and extracted if they stay inside the archive. Archives with other links or with hard links are not extracted.",
+    "tr": "Sembolik bağlantılar arşivin içinde kalıyorsa arşive alınır ve çıkartılır. Dışarı çıkan bağlantı veya sabit bağlantı içeren arşivler çıkartılmaz.",
+    "de": "Symbolische Verknüpfungen werden gepackt und entpackt, wenn sie im Archiv bleiben. Archive mit anderen oder mit harten Verknüpfungen werden nicht entpackt."
   }
 }

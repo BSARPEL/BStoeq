@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import ServiceManagement
+import ArchiveCore
 import BStoeqCore
 @testable import BStoeq
 
@@ -32,6 +33,21 @@ final class AppLifecycleTests: XCTestCase {
             XCTAssertEqual(counts, [0, 1])
             XCTAssertEqual(AppModel(defaults: defaults).preferences, saved)
         }
+    }
+
+    /// The sleep timer has warned a minute before, and nobody is there to answer.
+    @MainActor func testBStoeqDoesNotHoldUpTheShutdownItAskedFor() async throws {
+        let suite = NSTemporaryDirectory() + "local.barlet.tests.\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { defaults.removePersistentDomain(forName: suite) }
+        let model = AppModel(defaults: defaults), app = AppDelegate(model: model), box = model.toolbox; var questions = 0, replies: [Bool] = []
+        app.ask = { _ in questions += 1; return .alertSecondButtonReturn }; app.reply = { replies.append($0) }
+        XCTAssertEqual(app.applicationShouldTerminate(NSApplication.shared), .terminateNow); XCTAssertEqual(questions, 0)
+        let control = JobControl(); box.vaultJob = (control, Task { while (try? control.check()) != nil { try? await Task.sleep(nanoseconds: 5_000_000) } })
+        for (asked, answer) in [(nil, NSApplication.TerminateReply.terminateCancel), (Date(timeIntervalSinceNow: -300), .terminateCancel), (Date(), .terminateLater)] {
+            questions = 0; box.time.askedToShutDown = asked
+            XCTAssertEqual(app.applicationShouldTerminate(NSApplication.shared), answer); XCTAssertEqual(questions, answer == .terminateCancel ? 1 : 0)
+        }
+        for _ in 0..<200 where replies.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(replies, [true]); XCTAssertThrowsError(try control.check(), "the unfinished file would stay behind")
     }
 
     func testQuittingSelectedAppDismissesMenuAndRejectsStaleClick() async throws {

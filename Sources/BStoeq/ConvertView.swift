@@ -113,9 +113,12 @@ struct ConvertView<WatchFolders: View>: View {
             dropZone.padding(17)
             if !converter.pending.isEmpty {
                 Divider()
-                ForEach(Array(converter.pending.enumerated()), id: \.element) { index, url in
-                    if index > 0 { Divider().padding(.leading, 58).opacity(0.5) }
-                    pendingRow(url, index: index)
+                // Lazy: each step of a running job draws the page again, and hundreds of rows would block the window.
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(converter.pending.enumerated()), id: \.element) { index, url in
+                        if index > 0 { Divider().padding(.leading, 58).opacity(0.5) }
+                        pendingRow(url, index: index)
+                    }
                 }
                 Divider()
                 targetRow
@@ -237,18 +240,19 @@ struct ConvertView<WatchFolders: View>: View {
         return nil
     }
 
-    private func title(of target: ConversionTarget) -> String { target.titleIsKey ? L(target.title) : target.title }
+    private func title(of target: ConversionTarget) -> String { target.titleIsKey ? L(target.sizedTitle) : target.title }
 
     /// The per-job choices this target uses: one it fixes itself ("MP4 720p", "Sessiz") is not offered.
     @ViewBuilder private func draftRows(for target: ConversionTarget) -> some View {
         let families: Set<FileFamily> = target.format == "*"
-            ? Set(converter.pending.compactMap { FormatRegistry.format(of: $0)?.family })
-            : Set([FormatRegistry.format(id: target.format)?.family].compactMap { $0 })
+            ? converter.pendingFamilies : Set([FormatRegistry.format(id: target.format)?.family].compactMap { $0 })
         if converter.offersResize(for: target) {
+            // A tool that makes pictures smaller starts from its own size, and the original one is no choice for it.
+            let own = target.overrides.imageResize ?? .original
             Divider().padding(.leading, 52)
             row(L("Boyut"), L("Görüntü hiçbir zaman büyütülmez."), symbol: "arrow.up.left.and.arrow.down.right") {
-                Picker(L("Boyut"), selection: $converter.draftResize) {
-                    ForEach(ImageResize.presets, id: \.self) { Text(resizeTitle($0)).tag($0) }
+                Picker(L("Boyut"), selection: Binding(get: { converter.draftResize == .original ? own : converter.draftResize }, set: { converter.draftResize = $0 })) {
+                    ForEach(ImageResize.presets.filter { own == .original || $0 != .original }, id: \.self) { Text(resizeTitle($0)).tag($0) }
                 }.labelsHidden().frame(width: 170).accessibilityIdentifier("convert-resize")
             }
         }
@@ -403,7 +407,7 @@ struct ConvertView<WatchFolders: View>: View {
                 } else {
                     summary.foregroundStyle(.secondary)
                 }
-                if open { problemLines(of: record).padding(.top, 2) }
+                if open, detailed { problemLines(of: record).padding(.top, 2) }
             }
             Spacer(minLength: 8)
             HStack(spacing: 10) {
@@ -443,15 +447,14 @@ struct ConvertView<WatchFolders: View>: View {
     }
 
     private func problemLines(of record: ConversionRecord) -> some View {
-        let rest = record.failures + record.skipped - record.problems.count
-        return VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
             ForEach(Array(record.problems.enumerated()), id: \.offset) { _, problem in
                 Text(verbatim: (problem.source as NSString).lastPathComponent + " — "
                      + UserMessage(problem.key, detail: problem.detail).text(using: model.localizer))
                     .foregroundStyle(problem.failed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if rest > 0 { Text(L("%d tane daha", rest)).foregroundStyle(.secondary) }
+            if record.unlisted > 0 { Text(L("%d tane daha", record.unlisted)).foregroundStyle(.secondary) }
             ForEach(record.notices, id: \.self) { notice in
                 Text(L(notice)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

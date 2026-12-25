@@ -82,29 +82,50 @@ public struct PDFConverter: Converter {
         return (image, scale * 72)
     }
 
+    // MARK: Writing
+
+    private static func write(_ document: PDFDocument, to url: URL, options: [PDFDocumentWriteOption: Any]? = nil) throws {
+        guard document.write(to: url, withOptions: options) else {
+            // PDFKit does not say why it failed. If the disk is full, this does.
+            try Data(count: 1).write(to: url)
+            throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF")
+        }
+        try checkWhole(url)
+    }
+
+    /// PDFKit and Core Graphics report nothing when the disk fills up while they write. Such a file lacks a part, so
+    /// the offset at its end does not lead to the table of its objects.
+    static func checkWhole(_ url: URL) throws {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let length = try file.seekToEnd()
+        func text(at offset: UInt64) throws -> String {
+            try file.seek(toOffset: offset)
+            return String(decoding: try file.read(upToCount: 64) ?? Data(), as: UTF8.self)
+        }
+        let end = try text(at: length - min(length, 64)).split(whereSeparator: \.isWhitespace)
+        guard end.last == "%%EOF", let table = end.dropLast().last.flatMap({ UInt64($0) }), table < length,
+              try text(at: table).prefixMatch(of: #/xref|\d+ \d+ obj/#) != nil else { throw CocoaError(.fileWriteOutOfSpace) }
+    }
+
     // MARK: Page images
 
     private static func pageImages(_ document: PDFDocument, _ request: ConversionRequest, _ context: ConversionContext) throws -> [URL] {
-        let type: UTType = switch request.outputFormat.id { case "jpg": .jpeg; case "png": .png; default: .tiff }
-        let count = document.pageCount
+        let format = request.outputFormat.id, count = document.pageCount
         var urls: [URL] = []
         for index in 0..<count {
             try context.checkCancelled()
             let url = count == 1 ? request.outputURL() : request.outputURL("\(request.baseName)_p\(index + 1)")
             // One page at a time: a long document rendered at once once came to gigabytes.
             try autoreleasepool {
-                guard let page = document.page(at: index), let rendered = render(page, dpi: Double(request.options.pdfDPI)),
-                      let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else {
+                guard let page = document.page(at: index), let rendered = render(page, dpi: Double(request.options.pdfDPI)) else {
                     throw ConversionFailure("Bu PDF okunamadı.")
                 }
-                var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: rendered.dpi, kCGImagePropertyDPIHeight: rendered.dpi]
-                if type == .jpeg { properties[kCGImageDestinationLossyCompressionQuality] = request.options.imageQuality ?? 0.9 }
+                var properties: [String: Any] = [kCGImagePropertyDPIWidth as String: rendered.dpi, kCGImagePropertyDPIHeight as String: rendered.dpi]
+                if format == "jpg" { properties[kCGImageDestinationLossyCompressionQuality as String] = request.options.imageQuality ?? 0.9 }
                 // LZW: an uncompressed A4 page at 300 dpi would be 35 MB.
-                if type == .tiff { properties[kCGImagePropertyTIFFDictionary] = [kCGImagePropertyTIFFCompression: 5] }
-                CGImageDestinationAddImage(destination, rendered.image, properties as CFDictionary)
-                guard CGImageDestinationFinalize(destination) else {
-                    throw ConversionFailure("Dönüştürülemedi: %@", detail: request.outputFormat.label)
-                }
+                if format == "tiff" { properties[kCGImagePropertyTIFFDictionary as String] = [kCGImagePropertyTIFFCompression: 5] }
+                try ImageConverter.write([(rendered.image, properties)], as: format, to: url)
             }
             urls.append(url)
             context.progress(Double(index + 1) / Double(count))
@@ -192,6 +213,17 @@ public struct PDFConverter: Converter {
 
     // MARK: Split and compress
 
+    /// Keeps what is filled in. PDFKit ties fields of one name together, so of several copies of a form the first would
+    /// answer for all: the fields of every further document get names of their own. And it forgets the chosen radio
+    /// button of a page that moves to another document, unless it is chosen there again.
+    private static func insert(_ page: PDFPage, into document: PDFDocument, suffix: String = "") {
+        let fields = page.annotations.filter { $0.type == "Widget" }
+        let chosen = fields.filter { $0.widgetFieldType == .button && $0.buttonWidgetState == .onState }
+        if !suffix.isEmpty { for field in fields { field.fieldName = field.fieldName.map { $0 + suffix } } }
+        document.insert(page, at: document.pageCount)
+        for button in chosen { button.buttonWidgetState = .onState }
+    }
+
     private static func split(_ document: PDFDocument, _ request: ConversionRequest, _ context: ConversionContext) throws -> [URL] {
         let count = document.pageCount
         guard count > 1 else { throw ConversionSkip("Tek sayfalı PDF bölünemez.") }
@@ -203,8 +235,8 @@ public struct PDFConverter: Converter {
                 guard let page = document.page(at: index)?.copy() as? PDFPage else { throw ConversionFailure("Bu PDF okunamadı.") }
                 let single = PDFDocument()
                 single.documentAttributes = document.documentAttributes
-                single.insert(page, at: 0)
-                guard single.write(to: url) else { throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF") }
+                insert(page, into: single)
+                try write(single, to: url)
             }
             urls.append(url)
             context.progress(Double(index + 1) / Double(count))
@@ -235,8 +267,10 @@ public struct PDFConverter: Converter {
         // A document with only an owner password would otherwise carry its old encryption over with password
         // hashes that no longer match: nothing could open the result.
         if document.isEncrypted { writeOptions[.userPasswordOption] = ""; writeOptions[.ownerPasswordOption] = "" }
-        guard document.write(to: url, withOptions: writeOptions), let result = PDFDocument(url: url), !result.isLocked,
-              result.pageCount == document.pageCount else { throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF") }
+        try write(document, to: url, options: writeOptions)
+        guard let result = PDFDocument(url: url), !result.isLocked, result.pageCount == document.pageCount else {
+            throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF")
+        }
         context.progress(1)
         return url
     }
@@ -275,6 +309,7 @@ public struct PDFConverter: Converter {
         let root = PDFOutline()
         // The documents the inserted pages come from stay open until the result is written.
         var opened: [PDFDocument] = []
+        var taken = Set<String>(), copies = 1
         let quality = request.options.imageQuality ?? 0.9
         for (number, source) in request.sources.enumerated() {
             try context.checkCancelled()
@@ -294,9 +329,14 @@ public struct PDFConverter: Converter {
                     }
                 }
                 let entries = document.outlineRoot.map { self.entries(of: $0, in: document, depth: 0) } ?? []
+                // A document merged before may already have a "name-2".
+                let names = Set((0..<document.pageCount).flatMap { document.page(at: $0)?.annotations.filter { $0.type == "Widget" }.compactMap(\.fieldName) ?? [] })
+                var suffix = ""
+                while names.contains(where: { taken.contains($0 + suffix) }) { copies += 1; suffix = "-\(copies)" }
+                taken.formUnion(names.map { $0 + suffix })
                 for index in 0..<document.pageCount {
                     guard let page = document.page(at: index)?.copy() as? PDFPage else { throw ConversionFailure("Bu PDF okunamadı.") }
-                    merged.insert(page, at: merged.pageCount)
+                    insert(page, into: merged, suffix: suffix)
                 }
                 for link in links { restore(link, in: merged, offset: first) }
                 if !entries.isEmpty, let start = merged.page(at: first) {
@@ -320,7 +360,7 @@ public struct PDFConverter: Converter {
         guard merged.pageCount > 0 else { throw ConversionFailure("Bu PDF okunamadı.") }
         if root.numberOfChildren > 0 { merged.outlineRoot = root }
         let url = request.outputURL()
-        guard merged.write(to: url) else { throw ConversionFailure("Dönüştürülemedi: %@", detail: "PDF") }
+        try write(merged, to: url)
         withExtendedLifetime(opened) {}
         context.progress(1)
         return [url]
@@ -379,7 +419,7 @@ public struct PDFConverter: Converter {
     private static func imagePages(_ url: URL, format: FileFormat?, quality: Double, keepMetadata: Bool, _ context: ConversionContext) throws -> [PDFDocument] {
         if format?.id == "svg" { return [try vectorImagePage(url)] }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              CGImageSourceGetCount(source) > 0 else { throw ConversionFailure("Bu görüntü okunamadı.") }
+              CGImageSourceGetCount(source) > 0, !ImageConverter.isBrokenPNG(url) else { throw ConversionFailure("Bu görüntü okunamadı.") }
         let count = CGImageSourceGetCount(source)
         let frames: [Int]
         switch format?.id {
@@ -395,6 +435,7 @@ public struct PDFConverter: Converter {
             if count > 1 { context.note("Yalnızca ilk kare dönüştürüldü.") }
         }
         let isJPEG = (CGImageSourceGetType(source) as String?) == UTType.jpeg.identifier
+        if isJPEG { ImageConverter.noteBreak(in: url, context) }
         return try frames.map { index in
             try context.checkCancelled()
             return try autoreleasepool {
@@ -409,7 +450,12 @@ public struct PDFConverter: Converter {
                 var image = decoded
                 let alpha = (properties[kCGImagePropertyHasAlpha] as? Bool) == true
                     || ![.none, .noneSkipFirst, .noneSkipLast].contains(decoded.alphaInfo)
-                if stream == nil, isJPEG || (!alpha && !losslessImages.contains(format?.id ?? "")) { image = try jpegOnce(decoded, quality: quality) }
+                if stream == nil, isJPEG || (!alpha && !losslessImages.contains(format?.id ?? "")) {
+                    image = try jpegOnce(decoded, quality: quality)
+                } else if stream == nil, decoded.dataProvider?.data == nil {
+                    // What ImageIO makes of a damaged PNG: a picture without pixels, and so a blank page.
+                    throw ConversionFailure("Bu görüntü okunamadı.")
+                }
                 let orientation = (properties[kCGImagePropertyOrientation] as? Int).flatMap { (1...8).contains($0) ? $0 : nil } ?? 1
                 func dpi(_ key: CFString) -> Double {
                     let value = (properties[key] as? Double) ?? 0

@@ -5,6 +5,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 import Vision
+import zlib
 
 /// Pictures through ImageIO (SVG through AppKit, WebP through cwebp or ffmpeg): the raster formats,
 /// one PDF page per picture (every page of a TIFF), half size, compress, background removal and OCR.
@@ -63,6 +64,7 @@ public struct ImageConverter: Converter {
 
     public func convert(_ request: ConversionRequest, context: ConversionContext) async throws -> [URL] {
         try context.checkCancelled()
+        if request.formats[0].id == "jpg" { try await ConversionWork.run { Self.noteBreak(in: request.sources[0], context) } }
         switch request.target.id {
         case "pdf": return try await ConversionWork.run { [try Self.pdf(request, context)] }
         case "ocr": return try await ConversionWork.run { [try Self.recognize(request, context)] }
@@ -109,10 +111,16 @@ public struct ImageConverter: Converter {
         var frames: Int
         /// Pixels per inch along the upright picture's width and height; 72 when the file says nothing.
         var dpi: (x: Double, y: Double)
+
+        /// From a damaged HEIC, AVIF, JP2 or PNG ImageIO makes a picture without pixels and says nothing: drawn, it
+        /// leaves the canvas empty, and as a JPEG it is a file nobody can open. Asking costs a second decoding.
+        func checkPixels() throws {
+            guard image.dataProvider?.data != nil else { throw unreadable }
+        }
     }
 
     /// The first frame, or for icons the largest picture in the file; SVG rendered so its long side is at
-    /// least 2048 pixels. `refuseFrames` throws the skip of `half` and `compress` for animations.
+    /// least 2048 pixels. `refuseFrames` throws the skip of `half` and `compress` for animations and pages.
     private static func read(_ request: ConversionRequest, refuseFrames: Bool = false) throws -> Picture {
         let url = request.sources[0], format = request.formats[0].id
         if format == "svg" {
@@ -121,14 +129,47 @@ public struct ImageConverter: Converter {
         }
         let source = try open(url)
         let frames = frameCount(source, format: format)
-        if refuseFrames, frames > 1, !holdsStills(source, format: format) { throw ConversionSkip("Hareketli görüntüler bu araçla küçültülemez.") }
+        if refuseFrames, frames > 1, !holdsStills(source, format: format) {
+            throw ConversionSkip(format == "tiff" ? "Çok sayfalı görüntüler bu araçla küçültülemez." : "Hareketli görüntüler bu araçla küçültülemez.")
+        }
         return try picture(source, at: mainIndex(source, format: format), frames: frames)
+    }
+
+    /// Said where only the first of several pictures is in the result.
+    private static func noteFirst(of frames: Int, _ request: ConversionRequest, _ context: ConversionContext) {
+        guard frames > 1 else { return }
+        context.note(request.formats[0].id == "tiff" ? "Yalnızca ilk sayfa dönüştürüldü." : "Yalnızca ilk kare dönüştürüldü.")
     }
 
     private static func open(_ url: URL) throws -> CGImageSource {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache as String: false] as CFDictionary),
-              CGImageSourceGetType(source) != nil, CGImageSourceGetCount(source) > 0 else { throw unreadable }
+              CGImageSourceGetType(source) != nil, CGImageSourceGetCount(source) > 0, !isBrokenPNG(url) else { throw unreadable }
         return source
+    }
+
+    /// A JPEG that breaks off shows as much as there is of it, and that is said.
+    static func noteBreak(in jpeg: URL, _ context: ConversionContext) {
+        guard let data = try? Data(contentsOf: jpeg), withoutMetadata(data)?.suffix(2).elementsEqual([0xFF, 0xD9]) == false else { return }
+        context.note("Dosya eksik veya bozuk; sonuç yalnızca okunabilen bölümünü içerir.")
+    }
+
+    /// Behind the place where a PNG breaks off or is damaged ImageIO leaves the picture empty and calls it complete; only
+    /// the smallest ones have no pixels at all then. A whole one ends with IEND, and the checksums of its data are right.
+    static func isBrokenPNG(_ url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) else { return false }
+        func number(_ offset: Int) -> Int { data[offset ..< offset + 4].reduce(0) { $0 << 8 | Int($1) } }
+        var offset = 8
+        while offset + 12 <= data.count {
+            let name = data[offset + 4 ..< offset + 8], next = offset + 12 + number(offset)
+            if name.elementsEqual("IEND".utf8) { return false }
+            guard next <= data.count else { return true }
+            if name.elementsEqual("IDAT".utf8) {
+                let sum = data[offset + 4 ..< next - 4].withUnsafeBytes { crc32(0, $0.bindMemory(to: UInt8.self).baseAddress, uInt($0.count)) }
+                if Int(sum) != number(next - 4) { return true }
+            }
+            offset = next
+        }
+        return true
     }
 
     /// Only these formats animate or have pages. A JPEG can carry a second picture (MPO, a depth map), a
@@ -266,20 +307,22 @@ public struct ImageConverter: Converter {
 
     /// A picture as its encoder reads it right. ImageIO hands some pixels to an encoder as they are: BMP refuses
     /// a palette, JP2 misreads packed 10-bit rows, both label any RGB as sRGB, and HEIC and AVIF take the
-    /// linear values of a floating-point picture for encoded ones. Such a picture is drawn into an ordinary
-    /// bitmap first, not `canvas(like:)`, which would keep its colour space.
+    /// linear values of a floating-point picture for encoded ones. Grey with alpha loses its alpha in a BMP and
+    /// every pixel in a HEIC or AVIF. Such a picture is drawn into an ordinary bitmap first, not `canvas(like:)`,
+    /// which would keep its colour space.
     private static func normalized(_ image: CGImage, for format: String) throws -> CGImage {
         let srgb = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let isFloat = image.bitmapInfo.contains(.floatComponents), model = image.colorSpace?.model
+        let isClearGrey = model == .monochrome && hasAlpha(image)
         let space: CGColorSpace
         switch format {
         case "bmp", "jp2":
-            guard isFloat || model == .indexed || ![1, 8, 16].contains(image.bitsPerComponent)
+            guard isFloat || model == .indexed || (isClearGrey && format == "bmp") || ![1, 8, 16].contains(image.bitsPerComponent)
                     || (model == .rgb && image.colorSpace != srgb) else { return image }
             space = srgb
         case "heic", "avif":
-            guard isFloat else { return image }
-            space = CGColorSpace(name: CGColorSpace.displayP3) ?? srgb
+            guard isFloat || isClearGrey else { return image }
+            space = isFloat ? CGColorSpace(name: CGColorSpace.displayP3) ?? srgb : srgb
         default:
             return image
         }
@@ -341,15 +384,20 @@ public struct ImageConverter: Converter {
         ConversionFailure("Dönüştürülemedi: %@", detail: FormatRegistry.format(id: format)?.label ?? format.uppercased())
     }
 
-    /// One picture into one file; a half-written file is removed.
-    private static func write(_ images: [(CGImage, [String: Any])], as format: String, to url: URL) throws {
+    private static func size(of url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0 }
+
+    /// One picture into one file. It is encoded in memory first: given a file, ImageIO reports success even
+    /// when the disk was too full for the end of it.
+    static func write(_ images: [(CGImage, [String: Any])], as format: String, to url: URL) throws {
+        // A format without a quality comes near the raw size and gets that room at once: malloc holds on to every size a
+        // growing buffer has had, which is gigabytes after a few dozen photos.
+        let raw = automaticQuality[format] == nil ? images.reduce(0) { $0 + $1.0.bytesPerRow * $1.0.height } : 0
+        let data = NSMutableData(capacity: raw) ?? NSMutableData()
         guard let type = writers[format],
-              let destination = CGImageDestinationCreateWithURL(url as CFURL, type as CFString, images.count, nil) else { throw failed(format) }
+              let destination = CGImageDestinationCreateWithData(data, type as CFString, images.count, nil) else { throw failed(format) }
         for (image, properties) in images { CGImageDestinationAddImage(destination, image, properties as CFDictionary) }
-        guard CGImageDestinationFinalize(destination) else {
-            try? FileManager.default.removeItem(at: url)
-            throw failed(format)
-        }
+        guard CGImageDestinationFinalize(destination) else { throw failed(format) }
+        try data.write(to: url)
     }
 
     /// ICO and ICNS hold square pictures of fixed sizes: the picture is centred on a transparent square and
@@ -380,7 +428,7 @@ public struct ImageConverter: Converter {
         let tool = request.target.id == "half" || request.target.id == "compress"
         let url = request.outputURL()
         let frames = try encode(request, context, refuseFrames: tool, as: request.outputFormat.id, to: url)
-        if frames > 1 { context.note("Yalnızca ilk kare dönüştürüldü.") }
+        noteFirst(of: frames, request, context)
         context.progress(1)
         return url
     }
@@ -391,19 +439,28 @@ public struct ImageConverter: Converter {
         try context.checkCancelled()
         context.progress(0.4)
         var image = try resized(picture.image, request.options.imageResize)
+        // The same picture in the same format again would be nothing but a worse copy.
+        if request.target.id == "half", request.options.imageResize.mode == .longEdge, image === picture.image { throw ConversionSkip("Zaten yeterince küçük.") }
         if format == "jpg" { image = try flattened(image) }
         image = try normalized(image, for: format)
         try context.checkCancelled()
         context.progress(0.6)
-        if format == "ico" || format == "icns" {
-            try writeIcon(image, as: format, to: url, context: context)
-        } else {
-            try write([(image, properties(for: format, of: picture, request.options))], as: format, to: url)
+        let written = Result {
+            if format == "ico" || format == "icns" {
+                try writeIcon(image, as: format, to: url, context: context)
+            } else {
+                try write([(image, properties(for: format, of: picture, request.options))], as: format, to: url)
+            }
         }
+        // An empty picture takes less than a sixty-fourth of its raw size, besides its metadata or the small sizes of an
+        // icon. Only a result as small as that is worth the second decoding; a BMP is large either way.
+        if format == "bmp" || size(of: url) < 200_000 + image.bytesPerRow * image.height / 64 { try picture.checkPixels() }
+        try written.get()
         return picture.frames
     }
 
-    /// ImageIO cannot write WebP: the pipeline writes a PNG beside the result and the tool encodes it.
+    /// ImageIO cannot write WebP: the pipeline writes a PNG beside the result and the tool encodes it. cwebp keeps
+    /// quiet when the disk is too full for the end of its file, so its result comes through stdout and is written here.
     private static func webp(_ request: ConversionRequest, _ context: ConversionContext) async throws -> URL {
         guard let tool = webpTool(request.environment) else { throw ConversionFailure("Bu dönüştürme için %@ gerekli.", detail: "cwebp") }
         let staged = request.workFolder.appendingPathComponent(".stage-\(UUID().uuidString).png")
@@ -416,15 +473,15 @@ public struct ImageConverter: Converter {
         let arguments = tool.ffmpeg
             ? ["-hide_banner", "-loglevel", "error", "-nostdin", "-i", staged.path, "-frames:v", "1", "-c:v", "libwebp",
                "-quality", quality, "-f", "webp", output.path]
-            : ["-quiet", "-mt", "-q", quality, "-metadata", request.options.keepMetadata ? "all" : "icc", staged.path, "-o", output.path]
-        let result = try await ToolProcess.run(tool.url, arguments: arguments)
-        let size = (try? FileManager.default.attributesOfItem(atPath: output.path)[.size] as? Int) ?? 0
-        guard result.status == 0, size > 0 else {
+            : ["-quiet", "-mt", "-q", quality, "-metadata", request.options.keepMetadata ? "all" : "icc", staged.path, "-o", "-"]
+        let result = try await ToolProcess.run(tool.url, arguments: arguments, capture: .data(limit: .max))
+        if !tool.ffmpeg, result.status == 0 { try await ConversionWork.run { try result.stdout.write(to: output) } }
+        guard result.status == 0, size(of: output) > 0 else {
             try? FileManager.default.removeItem(at: output)
             let said = result.stderrTail.split(whereSeparator: \.isNewline).last.map(String.init)
             throw ConversionFailure("Dönüştürülemedi: %@", detail: said ?? tool.url.lastPathComponent)
         }
-        if frames > 1 { context.note("Yalnızca ilk kare dönüştürüldü.") }
+        noteFirst(of: frames, request, context)
         context.progress(1)
         return output
     }
@@ -453,6 +510,7 @@ public struct ImageConverter: Converter {
             document.endPDFPage()
         }
         func place(_ picture: Picture, lossy: Bool) throws {
+            try picture.checkPixels()
             let image = try resized(picture.image, options.imageResize)
             let embedded = lossy && !hasAlpha(image) ? try jpeg(image, quality: options.imageQuality ?? 0.9) : image
             let size = points(image, picture.dpi)
@@ -494,11 +552,12 @@ public struct ImageConverter: Converter {
                     try context.checkCancelled()
                     try place(picture, lossy: lossy.contains(format))
                 }
-                if frames > 1 { context.note("Yalnızca ilk kare dönüştürüldü.") }
+                noteFirst(of: frames, request, context)
             }
         }
         unfinished = false
         document.closePDF()
+        try PDFConverter.checkWhole(url)
         context.progress(1)
         return url
     }
@@ -573,13 +632,14 @@ public struct ImageConverter: Converter {
 
     private static func recognize(_ request: ConversionRequest, _ context: ConversionContext) throws -> URL {
         let picture = try read(request)
+        try picture.checkPixels()
         try context.checkCancelled()
         context.progress(0.2)
         let text = try TextRecognition.text(in: try flattened(picture.image), isCancelled: context.isCancelled)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ConversionFailure("Görüntüde metin bulunamadı.") }
         let url = request.outputURL()
         try Data((text + "\n").utf8).write(to: url)
-        if picture.frames > 1 { context.note("Yalnızca ilk kare dönüştürüldü.") }
+        noteFirst(of: picture.frames, request, context)
         context.progress(1)
         return url
     }
@@ -588,6 +648,7 @@ public struct ImageConverter: Converter {
     /// its colour space and profile stay.
     private static func cutOut(_ request: ConversionRequest, _ context: ConversionContext) throws -> URL {
         let picture = try read(request)
+        try picture.checkPixels()
         try context.checkCancelled()
         context.progress(0.2)
         let image = try resized(picture.image, request.options.imageResize)
@@ -600,7 +661,7 @@ public struct ImageConverter: Converter {
         guard let result = canvas.makeImage() else { throw unreadable }
         let url = request.outputURL()
         try write([(result, properties(for: "png", of: picture, request.options))], as: "png", to: url)
-        if picture.frames > 1 { context.note("Yalnızca ilk kare dönüştürüldü.") }
+        noteFirst(of: picture.frames, request, context)
         context.progress(1)
         return url
     }

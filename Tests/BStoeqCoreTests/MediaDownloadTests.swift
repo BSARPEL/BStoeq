@@ -94,7 +94,8 @@ final class MediaDownloadTests: XCTestCase {
         XCTAssertEqual(value(after: "--format", in: plain), "ba[ext=m4a]/ba")
         // A single ready-made file is the only video that needs no merge.
         XCTAssertFalse(YtDlpCommand.formatSelector(kind: .video, quality: .best, audioFormat: .mp3, hasFFmpeg: false).contains("+"))
-        XCTAssertEqual(YtDlpCommand.formatSelector(kind: .video, quality: .best, audioFormat: .mp3, hasFFmpeg: true), "bv*+ba/b")
+        // M4A sound first: with any other the result is an MKV, whatever the picture.
+        XCTAssertEqual(YtDlpCommand.formatSelector(kind: .video, quality: .best, audioFormat: .mp3, hasFFmpeg: true), "bv*+ba[ext=m4a]/bv*+ba/b")
     }
 
     func testOutputLinesAreParsed() {

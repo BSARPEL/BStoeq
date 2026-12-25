@@ -113,6 +113,12 @@ final class DocumentConverterTests: XCTestCase {
         XCTAssertTrue(zip(steps, steps.dropFirst()).allSatisfy { $1 >= $0 || $1 == 0.1 }, "Progress goes back only where the next conversion starts: \(steps)")
     }
 
+    /// Core Graphics says nothing when the end of a file does not fit any more.
+    func testAFullDiskGivesNoCutOffPDF() async throws {
+        let source = try fixture.write("uzun.txt", Data(String(repeating: Self.sample + "\n", count: 400).utf8))
+        try await fixture.assertWholeOrRefused(on: try fixture.smallDisk(), fixture.engine([converter]), [source], "pdf")
+    }
+
     func testAPictureLargerThanThePageIsScaledToFitAndStaysInThePDF() async throws {
         // Blue above, red below: a picture clipped to its page would show only blue.
         let picture = NSTextAttachment(fileWrapper: FileWrapper(regularFileWithContents: try png(width: 1200, height: 1800, lowerHalf: CGColor(red: 1, green: 0, blue: 0, alpha: 1))))
@@ -253,13 +259,55 @@ final class DocumentConverterTests: XCTestCase {
         XCTAssertTrue(fixture.trashed.contains(rich), "A document that arrives whole still goes to the Trash")
     }
 
+    /// The same for text beside the body. Word writes the part for footnotes even when only separator lines are in it.
+    func testADocumentWhoseFootnotesAreLeftOutIsNotTrashed() async throws {
+        let rich = try writeRich("sade.docx", .officeOpenXML)
+        func word(_ content: String, as name: String) throws -> URL { try packed(rich, adding: "word/footnotes.xml", as: name, content: Data("<w:footnotes>\(content)</w:footnotes>".utf8)) }
+        let open = try writeRich("sade.odt", .openDocument)
+        func text(_ content: String, as name: String) throws -> URL {
+            try packed(open, adding: "content.xml", as: name, content: Data(#"<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:p>Metin\#(content)</text:p></office:text></office:body></office:document-content>"#.utf8))
+        }
+        let cases: [(URL, Bool)] = [
+            (try word("<w:r><w:t>Dipnot</w:t></w:r>", as: "dipnotlu.docx"), true), (try word("<w:r><w:separator/></w:r>", as: "çizgi.docx"), false),
+            (try fixture.write("dipnotlu.rtf", Data(#"{\rtf1\ansi Metin{\footnote Dipnot}\par}"#.utf8)), true), (try fixture.write("aralık.rtf", Data(#"{\rtf1\ansi\headery720\footery720 Metin\par}"#.utf8)), false),
+            (try text("<office:annotation><text:p>Yorum</text:p></office:annotation>", as: "yorumlu.odt"), true), (try text("", as: "düz.odt"), false)
+        ]
+        var options = ConversionOptions(); options.trashOriginals = true
+        for (source, loses) in cases {
+            let result = await fixture.engine([converter]).run(try fixture.job([source], target: "txt", options: options), moveToTrash: fixture.moveToTrash)
+            XCTAssertEqual(result.notices, loses ? ["Bazı metinler aktarılmadı: dipnotlar, üst ve alt bilgiler, açıklamalar veya metin kutuları."] : [], source.lastPathComponent)
+            XCTAssertEqual(fixture.trashed.contains(source), !loses, source.lastPathComponent)
+        }
+    }
+
+    /// A drawing in the page itself has no attachment at all, a picture that is not there only a question mark.
+    func testAWebPageWhosePicturesAreLeftOutIsNotTrashed() async throws {
+        func archive(_ body: String, as name: String) throws -> URL {
+            let archive: [String: Any] = ["WebMainResource": ["WebResourceData": Data("<p>Metin</p>\(body)".utf8), "WebResourceMIMEType": "text/html", "WebResourceTextEncodingName": "UTF-8",
+                                                              "WebResourceURL": "about:blank", "WebResourceFrameName": ""]]
+            return try fixture.write(name, try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0))
+        }
+        let drawing = #"<svg width="40" height="30"><rect width="40" height="30"/></svg>"#
+        let cases: [(URL, Bool)] = [
+            (try fixture.write("düz.html", Data("<p>Metin</p>".utf8)), false), (try fixture.write("çizim.html", Data("<p>Metin</p>\(drawing)".utf8)), true),
+            (try fixture.write("eksik.html", Data(#"<p>Metin</p><img src="yok.png" width="40" height="30">"#.utf8)), true),
+            (try archive("", as: "düz.webarchive"), false), (try archive(drawing, as: "çizim.webarchive"), true)
+        ]
+        for (source, loses) in cases {
+            for target in ["pdf", "txt"] {
+                let result = await fixture.engine([converter]).run(try fixture.job([source], target: target), moveToTrash: fixture.moveToTrash)
+                XCTAssertEqual(result.notices, loses ? ["Görseller aktarılmaz."] : [], "\(source.lastPathComponent) \(target)")
+            }
+        }
+    }
+
     /// A copy of a Word or OpenDocument file with one more member in its package.
-    private func packed(_ document: URL, adding member: String, as name: String) throws -> URL {
+    private func packed(_ document: URL, adding member: String, as name: String, content: Data? = nil) throws -> URL {
         let url = fixture.url(name), folder = try fixture.folder("paket-\(name)")
         try FileManager.default.copyItem(at: document, to: url)
         let file = folder.appendingPathComponent(member)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try png(width: 40, height: 30).write(to: file)
+        try (content ?? png(width: 40, height: 30)).write(to: file)
         let zip = Process()
         zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
         zip.currentDirectoryURL = folder

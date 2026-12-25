@@ -22,16 +22,16 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
 @MainActor final class AppModel: ObservableObject {
     @Published var language: AppLanguage
     @Published var folder: URL
-    @Published var archive: URL?
+    @Published var archive: URL? { didSet { sortedRows = nil } }
     /// The open archive was unpacked from another one into `session`. `folder` still names the
     /// outer archive's folder then: `session` is deleted on quit, so nothing may be saved there.
     @Published private(set) var nested = false
-    @Published var listing = ArchiveListing()
-    @Published var archiveFolder = ""
-    @Published var files: [FileRow] = []
+    @Published var listing = ArchiveListing() { didSet { sortedRows = nil } }
+    @Published var archiveFolder = "" { didSet { sortedRows = nil } }
+    @Published var files: [FileRow] = [] { didSet { sortedRows = nil } }
     @Published var selection: Set<String> = []
-    @Published var search = ""
-    @Published var sheet: AppSheet?
+    @Published var search = "" { didSet { sortedRows = nil } }
+    @Published var sheet: AppSheet? { didSet { if oldValue == .create, sheet == nil { remove(unpacked); unpacked = nil } } }
     @Published var busy = false
     @Published var progress: Double?
     @Published var operation = ""
@@ -61,11 +61,16 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     @Published var newName = ""
     @Published var passwordInput = ""
     @Published var passwordContext = ""
+    /// The sheet asks again because the last password did not fit.
+    @Published private(set) var passwordTried = false
     @Published var report = ""
     @Published var profiles: [CompressionProfile] = []
     @Published var profileName = ""
-    @Published var sortKey = "name"
-    @Published var ascending = true
+    @Published var sortKey = "name" { didSet { columnSort = [] } }
+    @Published var ascending = true { didSet { columnSort = [] } }
+    /// Set by a click on a column heading, until another order is chosen in the menu.
+    @Published var columnSort: [KeyPathComparator<FileRow>] = [] { didSet { sortedRows = nil } }
+    private var sortedRows: [FileRow]?
     var password = ""
     private var retry: (() -> Void)?
     private var control: JobControl?
@@ -75,20 +80,33 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     var noteRecentDocument: (URL) -> Void = { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
     private let preview = PreviewController()
     let session = FileManager.default.temporaryDirectory.appendingPathComponent("BStoeq-Archive-" + UUID().uuidString)
+    /// What convert() took out of a perhaps locked archive. It goes as soon as the new archive is made or given up.
+    private var unpacked: URL?
+    /// Whether the window is on the screen or in the Dock. An operation may still run when it closes.
+    var isOpen = true { didSet { emptySession() } }
+    var pasteboard = NSPasteboard.general
+    /// The folder in `session` with the files that were copied, and the state of the clipboard while it holds them.
+    var copied: (folder: URL, change: Int)?
     var L: (String) -> String { Localizer(language: language).text }
     let toolURL: URL
     var rarURL: URL? {
         guard !rarPath.isEmpty, FileManager.default.isExecutableFile(atPath: rarPath) else { return nil }
         return URL(fileURLWithPath: rarPath)
     }
-    var service: ArchiveService { ArchiveService(tool: toolURL, rarTool: rarURL) }
+    var service: ArchiveService { ArchiveService(tool: toolURL, rarTool: rarURL, turkish: language == .turkish) }
     var isArchive: Bool { archive != nil }
     var canEdit: Bool { isArchive && !nested && ["zip", "7z", "tar"].contains(listing.format.lowercased()) && !listing.isMultiVolume && !listing.encrypted && listing.metadata["Container"] == nil && archive?.pathExtension != "001" }
     var selectedRows: [FileRow] {
         guard !selection.isEmpty else { return [] }
         return rows.filter { selection.contains($0.id) }
     }
+    /// One redraw asks for the rows several times, and sorting thousands of names takes long enough to feel.
     var rows: [FileRow] {
+        if let sortedRows { return sortedRows }
+        let rows = makeRows(); sortedRows = rows
+        return rows
+    }
+    private func makeRows() -> [FileRow] {
         let values: [FileRow]
         if isArchive {
             values = listing.children(of: archiveFolder, search: search).map {
@@ -96,7 +114,7 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
                         directory: $0.isDirectory, modified: $0.modified, crc: $0.crc, encrypted: $0.encrypted, url: nil)
             }
         } else { values = files.filter { search.isEmpty || $0.name.matchesSearch(search) } }
-        return values.sorted { a, b in
+        let sorted = values.sorted { a, b in
             if a.directory != b.directory { return a.directory }
             let result: Bool
             switch sortKey {
@@ -107,6 +125,7 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
             }
             return ascending ? result : (a.id != b.id && !result)
         }
+        return columnSort.isEmpty ? sorted : sorted.sorted(using: columnSort)
     }
     init(language: AppLanguage, initialFolder: URL, defaults: UserDefaults = .standard,
          toolURL: URL = Bundle.main.resourceURL!.appendingPathComponent("Tools/7zz"),
@@ -141,8 +160,23 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     static func isDirectory(_ url: URL) -> Bool {
         (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
     }
-    private func isInSession(_ url: URL) -> Bool {
-        url.resolvingSymlinksInPath().standardizedFileURL.pathComponents.starts(with: session.resolvingSymlinksInPath().standardizedFileURL.pathComponents)
+    /// The name of the folder in `session` that holds a file, or nil if it lies elsewhere.
+    private func sessionFolder(_ url: URL) -> String? {
+        let parts = url.resolvingSymlinksInPath().standardizedFileURL.pathComponents, root = session.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        return parts.count > root.count && parts.starts(with: root) ? parts[root.count] : nil
+    }
+    /// Many thousand files take seconds. What is left when the app quits goes with `session`.
+    private func remove(_ folder: URL?) {
+        guard let folder else { return }
+        Task.detached { try? FileManager.default.removeItem(at: folder) }
+    }
+    /// Previews and copies in `session` can come from locked archives, and a menu bar app may run for weeks after its window
+    /// closes. An open archive from inside another one stays, and so do files that wait on the clipboard.
+    private func emptySession() {
+        guard !isOpen, !busy, sheet == nil else { return }
+        if let shown = preview.url, sessionFolder(shown) != nil { preview.close() }
+        let kept = [nested ? archive : nil, copied?.change == pasteboard.changeCount ? copied?.folder : nil].compactMap { $0.flatMap(sessionFolder) }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: session.path)) ?? [] where !kept.contains(name) { remove(session.appendingPathComponent(name)) }
     }
     func loadFolder(_ url: URL, record: Bool = true) {
         guard !busy else { return }
@@ -173,11 +207,13 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     func open(_ url: URL, password supplied: String = "", afterOpen: (() -> Void)? = nil) {
         guard !busy else { return }
         if Self.isDirectory(url) { loadFolder(url); return }
-        passwordContext = url.lastPathComponent
+        // Clicked in the list of recent archives, which cannot know that a file is gone.
+        if !FileManager.default.fileExists(atPath: url.path) { recent.removeAll { $0 == url.path } }
+        passwordContext = url.lastPathComponent; passwordTried = !supplied.isEmpty
         let service = self.service
         perform("Opening archive") { token, _ in
             let result = try await service.list(url, password: supplied, control: token)
-            let nested = self.isInSession(url)
+            let nested = self.sessionFolder(url) != nil
             self.nested = nested; self.archive = url; self.archiveFolder = ""
             self.listing = result; self.password = supplied; self.selection = []; self.search = ""
             if !nested {
@@ -257,14 +293,21 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let url = panel.url { createDestination = url.path }
     }
+    /// What is wrong with the password as typed so far. An empty second field is not yet a mistake.
+    var passwordProblem: String? {
+        if !ArchiveService.accepts(createPassword, for: createOptions.format) { return "ZIP_PASSWORD" }
+        return confirmPassword.isEmpty || createPassword == confirmPassword ? nil : "Passwords do not match"
+    }
     func create() {
-        guard !createDestination.isEmpty else { return }
-        guard createPassword == confirmPassword else { error = "Passwords do not match"; return }
+        guard !busy, !createDestination.isEmpty else { return }
+        guard createPassword == confirmPassword, passwordProblem == nil else { error = ArchiveNotice(passwordProblem ?? "Passwords do not match"); return }
         let files = createFiles, options = createOptions, pass = createPassword, service = self.service
         let destination = ArchiveService.destination(URL(fileURLWithPath: createDestination), format: options.format)
         guard (try? ArchiveService.isTaken(destination, options: options)) != true else { createError = "DESTINATION_EXISTS"; return }
+        let unpacked = self.unpacked; self.unpacked = nil
         sheet = nil; createPassword = ""; confirmPassword = ""
         perform("Creating archive") { token, log in
+            defer { self.remove(unpacked) }
             let result = try await service.create(files: files, at: destination, options: options, password: pass, control: token, output: log)
             let notice = ArchiveNotice("Archive created", detail: result.first?.lastPathComponent)
             guard let first = result.first else { self.message = notice; return }
@@ -309,6 +352,8 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         perform("Preparing preview") { token, log in
             let out = try await service.extract(archive, to: session, paths: [row.id], password: pass, control: token, output: log)
             let url = out.appendingPathComponent(row.id)
+            // A link comes without what it leads to.
+            guard FileManager.default.fileExists(atPath: url.path) else { throw ArchiveError.message("SOURCE_MISSING: " + row.name) }
             if Self.archiveExtensions.contains(url.pathExtension.lowercased()) {
                 self.busy = false; self.open(url)
             } else { self.preview.show(url) }
@@ -372,6 +417,7 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
         let service = self.service, pass = password, session = self.session
         perform("Preparing conversion") { token, log in
             let out = try await service.extract(archive, to: session, password: pass, control: token, output: log)
+            self.unpacked = out
             self.createFiles = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)
             self.createDestination = Self.freeDestination(self.folder.appendingPathComponent(archive.deletingPathExtension().lastPathComponent + "-converted").path, options: self.createOptions)
             self.createPassword = ""; self.confirmPassword = ""; self.sheet = .create
@@ -427,7 +473,8 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     func perform(_ operation: String, action: @escaping (JobControl, @escaping @Sendable (String) -> Void) async throws -> Void,
                  retry: (() -> Void)? = nil) {
         guard !busy else { return }
-        if operation != "Opening archive" { passwordContext = archive?.lastPathComponent ?? "" }
+        if operation != "Opening archive" { passwordContext = archive?.lastPathComponent ?? ""; passwordTried = !password.isEmpty }
+        let packing = ["Creating archive", "Updating archive"].contains(operation)
         let token = JobControl(); control = token; busy = true; self.operation = operation; log = ""; progress = nil; message = nil
         let logger: @Sendable (String) -> Void = { [weak self] text in
             Task { @MainActor in
@@ -446,22 +493,32 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
             }
             catch ArchiveError.cancelled { message = "Operation cancelled" }
             catch ArchiveError.unsafePath(let path) {
-                error = ArchiveNotice(["Creating archive", "Updating archive"].contains(operation) ? "This name cannot be used in an archive:"
+                error = ArchiveNotice(packing ? "This name cannot be used in an archive:"
                     : "This archive contains a path outside its destination folder:", detail: path)
             }
-            catch ArchiveError.linksUnsupported(let path) { error = ArchiveNotice("This version cannot extract links inside an archive:", detail: path) }
+            catch ArchiveError.linksUnsupported(let path) {
+                error = ArchiveNotice(packing ? "ZIP, 7z and TAR take links only if they lead to something in the same archive:"
+                    : "This archive contains a hard link or a link that leads out of its folder:", detail: path)
+            }
             catch {
                 let text = error.localizedDescription
                 self.error = ArchiveNotice(text)
             }
-            if control === token { busy = false; control = nil; progress = nil }
+            if control === token { busy = false; control = nil; progress = nil; emptySession() }
         }
     }
     func receive(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         guard !busy, sheet == nil else { error = "Finish the current operation or close the dialog first."; return }
-        if urls.count == 1, let url = urls.first, Self.archiveExtensions.contains(url.pathExtension.lowercased()) { open(url) }
-        else { prepareCreate(urls) }
+        // The other parts of a split archive come with the one that opens it: "a.7z.002" with "a.7z.001", "a.z01" with "a.zip", "a.r00" with "a.rar". A series like "scan.001" is none.
+        let archives = urls.filter { Self.archiveExtensions.contains($0.pathExtension.lowercased()) }, whole = Set(archives.map { $0.deletingPathExtension() })
+        guard urls.allSatisfy({ url in
+            let name = url.deletingPathExtension()
+            return archives.contains(url) || whole.contains(name) && url.pathExtension.wholeMatch(of: name.pathExtension.isEmpty ? #/[rzRZ]\d{2,}/# : #/[rzRZ]?\d{2,}/#) != nil
+        }) else { prepareCreate(urls); return }
+        // By name, so that the first of several parts opens the whole archive.
+        let first = archives.min { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }!
+        open(first, afterOpen: archives.count == 1 ? nil : { self.message = ArchiveNotice("Only one archive is shown at a time", detail: first.lastPathComponent) })
     }
     static func cleanTerminal(_ text: String) -> String {
         var result = ""
@@ -474,11 +531,15 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
 }
 
 @MainActor final class PreviewController: NSObject, @preconcurrency QLPreviewPanelDataSource {
-    private var url: URL?
+    private(set) var url: URL?
     func show(_ url: URL) {
         self.url = url
         let panel = QLPreviewPanel.shared()!
         panel.dataSource = self; panel.reloadData(); panel.makeKeyAndOrderFront(nil)
+    }
+    func close() {
+        url = nil
+        if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.dataSource === self { panel.orderOut(nil) }
     }
     func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { url == nil ? 0 : 1 }
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! { url as NSURL? }

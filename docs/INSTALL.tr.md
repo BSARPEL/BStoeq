@@ -72,3 +72,7 @@ Pakete çift tıklayınca Yükleyici açılır. Yönetici parolasını ister ve 
 ```sh
 /Applications/BStoeq.app/Contents/MacOS/BStoeq --diagnostics
 ```
+
+## BStoeq’i kaldırma
+
+Fan yardımcı programını kurduysan önce onu kaldır: **Ayarlar → Sıcaklık ve fan → Seçenekler → Kaldır…**. macOS yönetici parolanı ister. Yardımcı program uygulamanın dışında durduğu için yalnızca uygulamayı silmek onu geride bırakır. Ardından menü çubuğundaki simgeden BStoeq’ten çık ve uygulamayı Çöp Sepeti’ne taşı.

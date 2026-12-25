@@ -122,6 +122,8 @@ public struct DuplicateScanResult: Sendable {
     public let groups: [DuplicateGroup]
     /// Files examined, whatever their size.
     public let scannedFiles: Int
+    /// Files left out of the comparison because they are smaller than the limit. Empty ones do not count.
+    public let tooSmall: Int
     /// Folders and files that could not be read.
     public let unreadable: Int
     /// Left out on purpose: other volumes and items kept only in the cloud.
@@ -182,11 +184,11 @@ public enum DuplicateFinder {
             progress(state)
         }
 
-        var unreadable = 0, skipped = 0
+        var tooSmall = 0, unreadable = 0, skipped = 0
         var folders: [String] = []
         var bySize: [off_t: [Candidate]] = [:]
         guard list(root, home: home, minimumBytes: max(1, minimumBytes), mountPoints: mountPoints, ownBundle: ownBundle,
-                   folders: &folders, bySize: &bySize, unreadable: &unreadable, skipped: &skipped,
+                   folders: &folders, bySize: &bySize, tooSmall: &tooSmall, unreadable: &unreadable, skipped: &skipped,
                    isCancelled: isCancelled, visit: { path in
                        state.files += 1
                        if state.files & 255 == 0 { state.path = path(); report() }
@@ -267,12 +269,12 @@ public enum DuplicateFinder {
         }.sorted { $0.reclaimable != $1.reclaimable ? $0.reclaimable > $1.reclaimable : $0.id < $1.id }
         state.fraction = 1
         report(force: true)
-        return DuplicateScanResult(groups: groups, scannedFiles: state.files, unreadable: unreadable, skipped: skipped)
+        return DuplicateScanResult(groups: groups, scannedFiles: state.files, tooSmall: tooSmall, unreadable: unreadable, skipped: skipped)
     }
 
     private static func list(_ root: String, home: String, minimumBytes: Int64, mountPoints: Set<String>, ownBundle: String?,
                              folders: inout [String], bySize: inout [off_t: [Candidate]],
-                             unreadable: inout Int, skipped: inout Int, isCancelled: () -> Bool,
+                             tooSmall: inout Int, unreadable: inout Int, skipped: inout Int, isCancelled: () -> Bool,
                              visit: (() -> String) -> Void) -> Bool {
         guard let rootPath = strdup(root) else { return false }
         defer { free(rootPath) }
@@ -303,9 +305,10 @@ public enum DuplicateFinder {
             visited += 1
             if visited & 1023 == 0, isCancelled() { return false }
             let level = entry.pointee.fts_level
-            // A name starting with a dot is hidden by convention; the chosen folder itself is exempt.
+            // A name starting with a dot is hidden by convention, other items by a flag; the chosen folder itself is exempt.
             let nameOffset = max(0, Int(entry.pointee.fts_pathlen) - Int(entry.pointee.fts_namelen))
-            let hidden = level > 0 && entry.pointee.fts_namelen > 0 && entry.pointee.fts_path[nameOffset] == 0x2E
+            let hidden = level > 0 && (entry.pointee.fts_namelen > 0 && entry.pointee.fts_path[nameOffset] == 0x2E
+                                       || entry.pointee.fts_statp.pointee.st_flags & UInt32(UF_HIDDEN) != 0)
             switch Int32(entry.pointee.fts_info) {
             case FTS_D:
                 let status = entry.pointee.fts_statp.pointee
@@ -339,7 +342,7 @@ public enum DuplicateFinder {
                 let status = entry.pointee.fts_statp.pointee
                 visit { String(cString: entry.pointee.fts_path) }
                 if status.st_flags & UInt32(SF_DATALESS) != 0 { skipped += 1; continue }
-                guard Int64(status.st_size) >= minimumBytes else { continue }
+                guard Int64(status.st_size) >= minimumBytes else { if status.st_size > 0 { tooSmall += 1 }; continue }
                 // Other names of a file already listed are that same file, not copies of it.
                 if status.st_nlink > 1,
                    !linked.insert(FileIdentity(device: status.st_dev, inode: status.st_ino)).inserted { continue }

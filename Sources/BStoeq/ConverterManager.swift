@@ -52,6 +52,8 @@ struct ConversionActivity: Identifiable, Equatable {
     @Published var draftRemoveAudio = false
     /// Recomputed when `pending` or `environment` changes, so views never ask the engine from `body`.
     @Published private(set) var pendingOffers: [TargetOffer] = []
+    /// What kinds of file are waiting, kept for the same reason: telling a folder from a file reads the disk.
+    private(set) var pendingFamilies = Set<FileFamily>()
     @Published var problem: UserMessage?
     /// The first time the ring has opened, a card explains it once (defaults key "converter.donutIntroduced").
     @Published private(set) var introVisible = false
@@ -65,6 +67,8 @@ struct ConversionActivity: Identifiable, Equatable {
     private let defaults: UserDefaults
     private let settings: () -> ConverterSettings
     private let localize: (String) -> String
+    /// Whether the app speaks Turkish, for names in old ZIPs.
+    private let turkish: () -> Bool
     private let detect: @Sendable () -> ConversionEnvironment
     private let converters: [any Converter]
     private let limiter: ConversionLimiter
@@ -94,13 +98,14 @@ struct ConversionActivity: Identifiable, Equatable {
     init(defaults: UserDefaults = .standard,
          settings: @escaping () -> ConverterSettings = { ConverterSettings() },
          localize: @escaping (String) -> String = { $0 },
+         turkish: @escaping () -> Bool = { false },
          detect: @escaping @Sendable () -> ConversionEnvironment = { ConversionEnvironment.detect(in: ConverterManager.toolDirectories()) },
          converters: [any Converter] = ConversionEngine.standardConverters(),
          limiter: ConversionLimiter = ConversionLimiter(),
          fallbackFolder: URL? = nil,
          archiveTool: URL? = Bundle.main.resourceURL?.appendingPathComponent("Tools/7zz"),
          moveToTrash: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) {
-        self.defaults = defaults; self.settings = settings; self.localize = localize; self.detect = detect
+        self.defaults = defaults; self.settings = settings; self.localize = localize; self.turkish = turkish; self.detect = detect
         self.converters = converters; self.limiter = limiter
         self.fallbackFolder = fallbackFolder ?? ConversionEngine.downloadsFolder
         self.archiveTool = archiveTool; self.moveToTrash = moveToTrash
@@ -146,6 +151,7 @@ struct ConversionActivity: Identifiable, Equatable {
     func faces(for urls: [URL]) -> DonutFaces { engine.faces(for: urls) }
 
     private func refreshOffers() {
+        pendingFamilies = Set(pending.compactMap { FormatRegistry.format(of: $0)?.family })
         let offers = pending.isEmpty ? [] : engine.offers(for: pending)
         if offers != pendingOffers { pendingOffers = offers }
     }
@@ -195,7 +201,7 @@ struct ConversionActivity: Identifiable, Equatable {
         let suffix = target.suffixKey.map(localize) ?? target.fixedSuffix ?? ""
         let job = ConversionJob(sources: sources, target: target, options: options ?? settings().options, nameSuffix: suffix)
         insert(ConversionActivity(id: job.id, origin: origin, count: job.distinctSources.count,
-                                  targetTitle: target.title, titleIsKey: target.titleIsKey))
+                                  targetTitle: job.title, titleIsKey: target.titleIsKey))
         if origin == .page { problem = nil; pageSources[job.id] = Set(sources.map(\.standardizedFileURL.path)) }
         let id = job.id
         jobs[id] = Task { [weak self] in
@@ -217,8 +223,7 @@ struct ConversionActivity: Identifiable, Equatable {
     /// Whether the page's size choice does anything for this target: only a picture made from a picture is
     /// resized, not a page of a PDF or a GIF of a video.
     func offersResize(for target: ConversionTarget) -> Bool {
-        guard target.overrides.imageResize == nil, target.format == "*" || FormatRegistry.format(id: target.format)?.family == .image else { return false }
-        return pending.contains { FormatRegistry.format(of: $0)?.family == .image }
+        (target.format == "*" || FormatRegistry.format(id: target.format)?.family == .image) && pendingFamilies.contains(.image)
     }
 
     /// The page's button: `pending`, `targetID` and the draft fields.
@@ -273,10 +278,10 @@ struct ConversionActivity: Identifiable, Equatable {
         activity.failed = outcomes.filter { if case .failed = $0 { true } else { false } }.count
         activity.skipped = outcomes.filter { if case .skipped = $0 { true } else { false } }.count
         // Each file is published as it finishes; what is already on disk is known before the job ends.
-        var published: [URL] = []
+        var seen = Set<URL>(), published: [URL] = []
         for slot in state.finished.keys.sorted() {
             if case .converted(let urls)? = state.finished[slot] {
-                for url in urls where !published.contains(url) { published.append(url) }
+                for url in urls where seen.insert(url).inserted { published.append(url) }
             }
         }
         activity.outputs = published
@@ -450,7 +455,7 @@ struct ConversionActivity: Identifiable, Equatable {
                             failures: steps.flatMap { step in step.sources.map { ($0, message) } }, cancelled: false)
             return
         }
-        let service = ArchiveService(tool: tool), control = JobControl()
+        let service = ArchiveService(tool: tool, turkish: turkish()), control = JobControl()
         archiveControls[id] = control
         let relay = Relay { [weak self] state in self?.receive(state, for: id) }
         Task { [weak self] in
@@ -501,12 +506,11 @@ struct ConversionActivity: Identifiable, Equatable {
                  problems: failures.map { .init(name: $0.0.lastPathComponent, message: $0.1, failed: true) }, notices: notices, record: record)
     }
 
-    /// ArchiveCore speaks in codes and raw 7-Zip output; only the code or the last line reaches the user.
+    /// ArchiveCore speaks in codes and raw 7-Zip output. Without a sentence of its own only the code or the last line reaches the user.
     private static func message(for error: Error) -> UserMessage {
+        if let known = UserMessage(archive: error) { return known }
         let detail: String
         switch error {
-        case ArchiveError.linksUnsupported(let name): return UserMessage("Kısayol içeren klasörler arşivlenemiyor: %@", detail: name)
-        case ArchiveError.unsafePath(let name): return UserMessage("Arşivde kullanılamayan ad veya yol: %@", detail: name)
         case ArchiveError.message(let code): detail = code
         case ArchiveError.engine(let status, let output):
             detail = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)) }
@@ -643,6 +647,7 @@ struct ConversionActivity: Identifiable, Equatable {
         for path in defaults.stringArray(forKey: Self.workFoldersKey) ?? [] where !live.contains(path) && Self.isWorkFolder(path) {
             var status = stat()
             guard lstat(path, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { continue }
+            ToolProcess.endLeftover(in: URL(fileURLWithPath: path))
             try? FileManager.default.removeItem(atPath: path)
         }
         persistWorkFolders()
@@ -715,6 +720,30 @@ struct ConversionActivity: Identifiable, Equatable {
                 lock.unlock()
                 MainActor.assumeIsolated { deliver(snapshot) }
             }
+        }
+    }
+}
+
+extension UserMessage {
+    /// Why an archive could not be made or opened, in words; nil where the user can do nothing about it.
+    init?(archive error: Error) {
+        switch error {
+        case ArchiveError.linksUnsupported(let name): self.init("Arşivin dışına çıkan bağlantılar ve sabit bağlantılar desteklenmiyor: %@", detail: name)
+        case ArchiveError.unsafePath(let name): self.init("Arşivde kullanılamayan ad veya yol: %@", detail: name)
+        case ArchiveError.message(let code):
+            let parts = code.components(separatedBy: ": "), name = parts.dropFirst().joined(separator: ": ")
+            switch parts[0] {
+            case "SOURCE_MISSING": self.init("Dosya bulunamadı.")
+            case "NOT_ENOUGH_SPACE": self.init("Diskte yeterli yer yok.")
+            case "ARCHIVE_DAMAGED", "ARCHIVE_UNREADABLE": self.init("Arşiv bozuk veya eksik.")
+            case "VOLUME_MISSING": self.init("Arşivin bir parçası eksik: %@", detail: name)
+            case "ARCHIVE_PATH_CONFLICT": self.init("İki öğenin adı aynı: %@", detail: name)
+            default: return nil
+            }
+        // ENOSPC, the way 7-Zip prints it.
+        case ArchiveError.engine(_, let output) where output.contains("errno=28 "): self.init("Diskte yeterli yer yok.")
+        case CocoaError.fileWriteOutOfSpace: self.init("Diskte yeterli yer yok.")
+        default: return nil
         }
     }
 }

@@ -23,29 +23,113 @@ public enum ConversionWork {
     }
 }
 
+/// What Vision has to be given so that it sees all of a picture.
+extension CGImage {
+    /// Vision takes transparent pixels for black, and dark letters and codes vanish there. A picture with a
+    /// transparent background is therefore looked at twice: on white and as it is.
+    public var visionReadings: [CGImage] {
+        guard ![.none, .noneSkipFirst, .noneSkipLast].contains(alphaInfo) else { return [self] }
+        // Every screenshot has an alpha channel; a small copy of it tells whether anything is transparent.
+        let sample = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
+        sample?.draw(self, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+        guard UnsafeRawBufferPointer(start: sample?.data, count: sample == nil ? 0 : 64 * 64).contains(where: { $0 < 250 }),
+              let white = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return [self] }
+        let area = CGRect(x: 0, y: 0, width: width, height: height)
+        white.setFillColor(CGColor(gray: 1, alpha: 1)); white.fill(area); white.draw(self, in: area)
+        return [white.makeImage(), self].compactMap { $0 }
+    }
+
+    /// Vision shrinks what it looks at, and nothing is left of the letters and codes in a long screenshot. A
+    /// picture more than twice as high as wide is cut into parts that overlap, both given in widths; the
+    /// areas count from the top left corner.
+    public func visionParts(height share: CGFloat, overlap: CGFloat) -> [(image: CGImage, area: CGRect)] {
+        let side = CGFloat(max(width, 1000)), whole = CGRect(x: 0, y: 0, width: width, height: height)
+        guard whole.height > 2 * side else { return [(self, whole)] }
+        return stride(from: 0, to: whole.height - side * overlap, by: side * (share - overlap)).compactMap { top in
+            let area = CGRect(x: 0, y: top, width: whole.width, height: side * share).integral.intersection(whole)
+            return cropping(to: area).map { ($0, area) }
+        }
+    }
+}
+
 /// Reading text out of a picture, for the OCR tool and for scans without a text layer.
 public enum TextRecognition {
     /// Vision stalls the Swift concurrency pool, and several recognitions at once only wait for one
     /// another inside it.
     private static let queue = DispatchQueue(label: "local.barlet.convert.vision", qos: .userInitiated)
 
+    /// A line as Vision read it, with its box in the whole picture, counted from the top left corner.
+    private struct Line { let text: String, confidence: Float, box: CGRect, part: Int }
+
     /// Vision, accurate level; languages: the user's preferred ones that Vision supports, then en-US;
     /// lines top to bottom, joined by line feeds. Empty when the image holds no text. Blocking: call it
     /// inside `ConversionWork.run`. Throws `CancellationError` once `isCancelled` answers true.
     public static func text(in image: CGImage, isCancelled: @escaping @Sendable () -> Bool) throws -> String {
         try queue.sync {
-            if isCancelled() { throw CancellationError() }
-            let request = VNRecognizeTextRequest()
+            let request = VNRecognizeTextRequest(), regions = VNDetectTextRectanglesRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
             request.recognitionLanguages = languages(supported: (try? request.supportedRecognitionLanguages()) ?? [])
             request.progressHandler = { request, _, _ in if isCancelled() { request.cancel() } }
-            do { try VNImageRequestHandler(cgImage: image, options: [:]).perform([request]) } catch {
+            func read(_ part: CGImage, detecting: Bool) throws -> [VNRecognizedTextObservation] {
                 if isCancelled() { throw CancellationError() }
-                throw error
+                request.automaticallyDetectsLanguage = detecting
+                do { try autoreleasepool { try VNImageRequestHandler(cgImage: part, options: [:]).perform([request, regions]) } } catch {
+                    if isCancelled() { throw CancellationError() }
+                    throw error
+                }
+                return request.results ?? []
+            }
+            var lines: [Line] = []
+            for (index, part) in image.visionReadings.flatMap({ $0.visionParts(height: 1, overlap: 0.25) }).enumerated() {
+                var seen = try read(part.image, detecting: false)
+                // Scripts the user's languages do not have, such as Chinese or Arabic, are passed over unless Vision chooses the language
+                // itself. It then takes icons for Chinese characters and loses letters such as "ş", so only its lines in such a script are
+                // used, and only once it is sure of a word.
+                if isIncomplete(seen, regions: regions.results ?? []) {
+                    let foreign = try read(part.image, detecting: true).filter { foreignLetters(in: $0) > 0 }
+                    if foreign.contains(where: { $0.confidence >= 0.5 && foreignLetters(in: $0) > 1 }) {
+                        seen = foreign + seen.filter { line in !foreign.contains { $0.boundingBox.contains(CGPoint(x: line.boundingBox.midX, y: line.boundingBox.midY)) } }
+                    }
+                }
+                lines += found(seen, in: part.area, height: CGFloat(image.height), part: index)
             }
             if isCancelled() { throw CancellationError() }
-            return lines(request.results ?? []).joined(separator: "\n")
+            return rows(once(lines)).joined(separator: "\n")
+        }
+    }
+
+    /// Whether text may be left that the user's languages cannot read. Below 0.5 Vision is only guessing.
+    private static func isIncomplete(_ lines: [VNRecognizedTextObservation], regions: [VNTextObservation]) -> Bool {
+        lines.isEmpty || lines.contains { $0.confidence < 0.5 } || !regions.allSatisfy { region in lines.contains { $0.boundingBox.intersects(region.boundingBox) } }
+    }
+
+    private static func foreignLetters(in line: VNRecognizedTextObservation) -> Int {
+        line.topCandidates(1).first?.string.matches(of: #/[\p{L}--\p{Script=Latin}--\p{Script=Cyrillic}--\p{Script=Greek}]/#).count ?? 0
+    }
+
+    /// Vision's boxes have their origin at the bottom left of the part. A line near a cut may lack a piece;
+    /// the next part has it whole, so it counts only there.
+    private static func found(_ observations: [VNRecognizedTextObservation], in area: CGRect, height: CGFloat, part: Int) -> [Line] {
+        let margin = max(area.width, 1000) / 10
+        let whole = (area.minY > 0 ? area.minY + margin : 0)...(area.maxY < height ? area.maxY - margin : height)
+        return observations.compactMap { observation in
+            let box = observation.boundingBox
+            let placed = CGRect(x: box.minX * area.width, y: area.minY + (1 - box.maxY) * area.height, width: box.width * area.width, height: box.height * area.height)
+            guard whole.contains(placed.midY), let text = observation.topCandidates(1).first else { return nil }
+            return Line(text: text.string, confidence: text.confidence, box: placed, part: part)
+        }
+    }
+
+    /// A line that two parts or readings show is kept once, the way Vision was surest of it.
+    private static func once(_ lines: [Line]) -> [Line] {
+        lines.sorted { $0.confidence > $1.confidence }.reduce(into: []) { kept, line in
+            let known = kept.contains { other in
+                other.part != line.part && abs(other.box.midY - line.box.midY) < min(other.box.height, line.box.height) / 2
+                    && min(other.box.maxX, line.box.maxX) - max(other.box.minX, line.box.minX) > min(other.box.width, line.box.width) / 2
+            }
+            if !known { kept.append(line) }
         }
     }
 
@@ -74,20 +158,18 @@ public enum TextRecognition {
         return parts.indices.reversed().map { parts[...$0].joined(separator: "-") }
     }
 
-    /// Vision's boxes have their origin at the bottom left. A box whose centre is level with the
-    /// highest box of a row belongs to that row; a row is read left to right.
-    private static func lines(_ observations: [VNRecognizedTextObservation]) -> [String] {
-        var rows: [[VNRecognizedTextObservation]] = []
-        for observation in observations.sorted(by: { $0.boundingBox.midY > $1.boundingBox.midY }) {
-            if let highest = rows.last?.first, observation.boundingBox.midY > highest.boundingBox.minY {
-                rows[rows.count - 1].append(observation)
+    /// A box whose centre is level with the highest box of a row belongs to that row; a row is read left to
+    /// right.
+    private static func rows(_ lines: [Line]) -> [String] {
+        var rows: [[Line]] = []
+        for line in lines.sorted(by: { $0.box.midY < $1.box.midY }) {
+            if let highest = rows.last?.first, line.box.midY < highest.box.maxY {
+                rows[rows.count - 1].append(line)
             } else {
-                rows.append([observation])
+                rows.append([line])
             }
         }
-        return rows.flatMap { row in
-            row.sorted { $0.boundingBox.minX < $1.boundingBox.minX }.compactMap { $0.topCandidates(1).first?.string }
-        }
+        return rows.flatMap { row in row.sorted { $0.box.minX < $1.box.minX }.map(\.text) }
     }
 }
 

@@ -4,7 +4,13 @@ import Darwin
 public struct ArchiveService: Sendable {
     public let tool: URL
     public let rarTool: URL?
-    public init(tool: URL, rarTool: URL? = nil) { self.tool = tool; self.rarTool = rarTool }
+    /// Whether old ZIP names are read as Turkish ones. The two code pages share all German letters.
+    let turkish: Bool
+    /// An English system in Turkey prefers "en-TR".
+    public init(tool: URL, rarTool: URL? = nil, turkish: Bool = false, preferred: [String] = Locale.preferredLanguages) {
+        self.tool = tool; self.rarTool = rarTool
+        self.turkish = turkish || preferred.contains { $0.hasPrefix("tr") || $0.hasSuffix("-TR") }
+    }
     private func isCompressedTar(_ archive: URL) -> Bool {
         [".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz", ".tbz2", ".txz"].contains { archive.lastPathComponent.lowercased().hasSuffix($0) }
     }
@@ -27,11 +33,12 @@ public struct ArchiveService: Sendable {
         return try await rawList(archive, password: password, control: control)
     }
     private func rawList(_ archive: URL, password: String = "", control: JobControl) async throws -> ArchiveListing {
+        try requireFile(archive)
         // Switches must precede --, which allows archive names that start with '-'. Only -spd
         // makes '?' and '*' in a name literal; without it other archives would match too.
         let args = ["l", "-slt", "-sccUTF-8", "-spd", "--", archive.path]
         let result = try await ProcessRunner.run(tool: tool, arguments: args, password: password, control: control)
-        var listing = try ListingParser.parse(result)
+        var listing = try ListingParser.parse(result, turkish: turkish)
         if listing.format == "HFS" {
             // The parser has already dropped the carriage return at the end of the first name.
             let hidden = Self.hfsSystemFolders.map { $0.trimmingCharacters(in: .newlines) }
@@ -40,10 +47,20 @@ public struct ArchiveService: Sendable {
                 return parts.count > 1 && hidden.contains(String(parts[1]))
             }
         }
+        if listing.format == "zip" {
+            let count = listing.entries.count
+            listing.entries.removeAll { $0.path.split(separator: "/").first == Self.finderFolder[...] }
+            listing.hasFinderFiles = listing.entries.count < count
+        }
         return listing
+    }
+    private func requireFile(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { throw ArchiveError.message("SOURCE_MISSING: " + url.lastPathComponent) }
     }
     /// Bookkeeping folders in the root of every HFS+ volume. Finder never shows them.
     private static let hfsSystemFolders = [".HFS+ Private Directory Data\r", "[HFS+ Private Data]"]
+    /// Finder puts the extended attributes of a ZIP's files here. Only macOS itself can put them back.
+    private static let finderFolder = "__MACOSX"
     public func test(_ archive: URL, password: String = "", control: JobControl,
                      output: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         if isCompressedTar(archive) {
@@ -52,11 +69,17 @@ public struct ArchiveService: Sendable {
             let inner = try await unpackTarLayer(archive, at: temporary, control: control)
             return try await test(inner, password: password, control: control, output: output)
         }
+        try requireFile(archive)
         return try await ProcessRunner.run(tool: tool, arguments: ["t", "-sccUTF-8", "-bsp1", "-spd", "--", archive.path], password: password, control: control, output: output)
     }
 
     public func hash(_ files: [URL], control: JobControl, output: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
-        try await ProcessRunner.run(tool: tool, arguments: ["h", "-scrcSHA256", "-spd", "--"] + files.map(\.path), control: control, output: output)
+        // Process raises an exception beyond 4096 arguments and the app is gone, so the names go into a file. That cannot hold a line break.
+        let names = Dictionary(grouping: files.map(\.path)) { $0.rangeOfCharacter(from: .newlines) == nil }
+        let temporary = try temporaryFolder(), list = temporary.appendingPathComponent("files.txt")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try listFile(names[true] ?? []).write(to: list, atomically: true, encoding: .utf8)
+        return try await ProcessRunner.run(tool: tool, arguments: ["h", "-scrcSHA256", "-spd", "-scsUTF-8", "@" + list.path, "--"] + (names[false] ?? []), control: control, output: output)
     }
 
     public func extract(_ archive: URL, to parent: URL, paths: [String] = [], password: String = "",
@@ -73,12 +96,14 @@ public struct ArchiveService: Sendable {
             return try await extract(inner, downloadedAs: original, to: parent, paths: paths, password: password, control: control, output: output)
         }
         let listing = try await list(archive, password: password, control: control)
-        try ArchiveSafety.validate(listing.entries)
+        try ArchiveSafety.validate(listing.entries, symbolicLinks: true)
         let selectedEntries = try entries(matching: paths, in: listing)
         let fm = FileManager.default
         // A linked folder can lead to another disk; its own values describe the disk that holds the link.
         let volume = try parent.resolvingSymlinksInPath().resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
         try ArchiveSafety.validateDestinations(selectedEntries, caseSensitive: volume.volumeSupportsCaseSensitiveNames == true)
+        // Links are checked once they are unpacked. One that the list already shows to lead out need not wait for a whole disk image.
+        if let link = selectedEntries.first(where: { $0.linkTarget.hasPrefix("/") }) { throw ArchiveError.linksUnsupported(link.path) }
         let selectedSize = ArchiveListing(entries: selectedEntries).totalSize
         if let free = try freeSpace(at: parent), selectedSize > free { throw ArchiveError.message("NOT_ENOUGH_SPACE") }
         let stage = parent.appendingPathComponent(".bstoeq-archive-extract-" + UUID().uuidString)
@@ -86,14 +111,16 @@ public struct ArchiveService: Sendable {
         defer { try? fm.removeItem(at: stage) }
         let content = stage.appendingPathComponent("content")
         try fm.createDirectory(at: content, withIntermediateDirectories: false)
-        // -sns- keeps extended attributes in disk images from becoming files named "name:attribute".
-        var args = ["x", "-y", "-sccUTF-8", "-bsp1", "-spd", "-sns-", "-o" + content.path]
+        // -sns- keeps extended attributes in disk images from becoming files named "name:attribute". -snld10 takes links with ".."
+        // and links that lead through others, but none that leaves the folder. The engine makes them only after all the files.
+        var args = ["x", "-y", "-sccUTF-8", "-bsp1", "-spd", "-sns-", "-snld10", "-o" + content.path]
         if listing.format == "HFS" {
             let volumes = Set(listing.entries.compactMap { $0.path.split(separator: "/").first })
             args += volumes.flatMap { volume in Self.hfsSystemFolders.map { "-x!" + volume + "/" + $0 } }
         }
+        if listing.format == "zip" { args += ["-x!" + Self.finderFolder] }
         if !paths.isEmpty {
-            let selections = selectedEntries.map(\.path)
+            let selections = selectedEntries.map(\.stored)
             let file = stage.appendingPathComponent("selections.txt")
             try listFile(selections).write(to: file, atomically: true, encoding: .utf8)
             args += ["-scsUTF-8", "-i@" + file.path]
@@ -101,13 +128,16 @@ public struct ArchiveService: Sendable {
         args += ["--", archive.path]
         _ = try await ProcessRunner.run(tool: tool, arguments: args, password: password, control: control, output: output)
         try control.check()
-        try validateExtractedTree(content)
+        if selectedEntries.contains(where: { $0.stored != $0.path }) { try nameReadably(content) }
+        let roots = listing.entries.compactMap { $0.path.split(separator: "/").first { $0 != "." }.map(String.init) }
+        try validateExtractedTree(content, roots: Set(roots))
         // 7-Zip can return success with zero files when a displayed, sanitized name
         // does not match the actual archive entry. Never publish that as extraction success.
+        // Archives from Windows call a link to a folder a folder, too, and some do not list their links as such.
         for entry in selectedEntries {
-            var isDirectory: ObjCBool = false
-            guard fm.fileExists(atPath: content.appendingPathComponent(entry.path).path, isDirectory: &isDirectory),
-                  isDirectory.boolValue == entry.isDirectory else { throw ArchiveError.message("INVALID_ARCHIVE_LIST") }
+            var info = stat()
+            let found = lstat(content.appendingPathComponent(entry.path).path, &info) == 0, kind = info.st_mode & S_IFMT
+            guard found, kind == S_IFLNK || !entry.isLink && (kind == S_IFDIR) == entry.isDirectory else { throw ArchiveError.message("INVALID_ARCHIVE_LIST") }
         }
         try copyQuarantine(from: original, to: content)
         let destination = ArchiveSafety.uniqueDestination(parent.appendingPathComponent(Self.folderName(for: archive.lastPathComponent)))
@@ -145,6 +175,8 @@ public struct ArchiveService: Sendable {
         for item in [content] + items {
             var info = stat()
             guard lstat(item.path, &info) == 0 else { throw POSIXError(POSIXError.Code(rawValue: errno) ?? .EIO) }
+            // A link needs no mark, what it leads to gets its own.
+            if info.st_mode & S_IFMT == S_IFLNK { continue }
             // Read-only files refuse new attributes, even from their owner.
             let locked = info.st_mode & S_IWUSR == 0
             if locked { chmod(item.path, info.st_mode & 0o7777 | S_IWUSR) }
@@ -211,16 +243,36 @@ public struct ArchiveService: Sendable {
         return inner
     }
 
-    private func validateExtractedTree(_ content: URL) throws {
+    /// Gives unpacked items the names of the list. Windows stores a name that its code page cannot write as Unicode,
+    /// so one folder can come in two halves, which then grow together.
+    private func nameReadably(_ folder: URL) throws {
+        let fm = FileManager.default
+        func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        func move(_ item: URL, to target: URL) throws {
+            guard isFolder(item), isFolder(target) else { return try fm.moveItem(at: item, to: target) }
+            for child in try fm.contentsOfDirectory(at: item, includingPropertiesForKeys: nil) { try move(child, to: target.appendingPathComponent(child.lastPathComponent)) }
+            try fm.removeItem(at: item)
+        }
+        for item in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            if isFolder(item) { try nameReadably(item) }
+            let name = DOSNames.readable(item.lastPathComponent, turkish: turkish)
+            if name != item.lastPathComponent { try move(item, to: folder.appendingPathComponent(name)) }
+        }
+    }
+
+    /// Without `roots` no link is accepted.
+    private func validateExtractedTree(_ content: URL, roots: Set<String> = []) throws {
         let fm = FileManager.default
         // Do not publish an unexpected link or device produced by an unsupported archive encoding.
         if let enumerator = fm.enumerator(at: content, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey]) {
             for case let url as URL in enumerator {
-                try ArchiveSafety.validatePath(String(url.path.dropFirst(content.path.count + 1)))
+                // The walk turns /var into /private/var, so the level alone tells where in `content` an item is.
+                let path = url.pathComponents.suffix(enumerator.level).joined(separator: "/")
+                try ArchiveSafety.validatePath(path)
                 let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey, .isDirectoryKey])
-                if values.isSymbolicLink == true || (values.isRegularFile != true && values.isDirectory != true) {
-                    throw ArchiveError.linksUnsupported(url.lastPathComponent)
-                }
+                if values.isSymbolicLink == true {
+                    try ArchiveSafety.validateLink(path, to: fm.destinationOfSymbolicLink(atPath: url.path), roots: roots)
+                } else if values.isRegularFile != true && values.isDirectory != true { throw ArchiveError.linksUnsupported(path) }
             }
         }
     }
@@ -228,7 +280,7 @@ public struct ArchiveService: Sendable {
     private func validateDestinationOutsideSources(_ destination: URL, files: [URL]) throws {
         let targetPath = destination.resolvingSymlinksInPath().standardizedFileURL.path
         for file in files {
-            guard FileManager.default.fileExists(atPath: file.path) else { throw ArchiveError.message("SOURCE_MISSING: " + file.lastPathComponent) }
+            try requireFile(file)
             if try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
                 let sourcePath = file.resolvingSymlinksInPath().standardizedFileURL.path
                 let prefix = sourcePath == "/" ? "/" : sourcePath + "/"
@@ -246,27 +298,32 @@ public struct ArchiveService: Sendable {
         url.lastPathComponent == Self.iconFile && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
-    private func validateSources(_ files: [URL], control: JobControl) throws {
+    /// Only links that extract() accepts may go in: each has to lead to something that is packed with it.
+    private func validateSources(_ files: [URL], links: Bool = true, control: JobControl) throws {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
-        func validate(_ url: URL) throws -> Bool {
+        let neighbours = Dictionary(grouping: files) { $0.deletingLastPathComponent() }.mapValues { Set($0.map(\.lastPathComponent)) }
+        func validate(_ url: URL, path: String, roots: Set<String>) throws -> Bool {
             try control.check()
             if isIconFile(url) { return false }
             try ArchiveSafety.validatePath(url.lastPathComponent)
             let values = try url.resourceValues(forKeys: Set(keys))
-            guard values.isSymbolicLink != true, values.isRegularFile == true || values.isDirectory == true else {
-                throw ArchiveError.linksUnsupported(url.lastPathComponent)
-            }
+            if links && values.isSymbolicLink == true {
+                try ArchiveSafety.validateLink(path, to: fm.destinationOfSymbolicLink(atPath: url.path), roots: roots)
+            } else if values.isRegularFile != true && values.isDirectory != true { throw ArchiveError.linksUnsupported(path) }
             return values.isDirectory == true
         }
         for file in files {
-            guard fm.fileExists(atPath: file.path) else { throw ArchiveError.message("SOURCE_MISSING: " + file.lastPathComponent) }
-            if try validate(file) {
+            try requireFile(file)
+            let name = file.lastPathComponent, roots = neighbours[file.deletingLastPathComponent()] ?? []
+            if try validate(file, path: name, roots: roots) {
                 var readError: Error?
                 guard let enumerator = fm.enumerator(at: file, includingPropertiesForKeys: keys, errorHandler: { _, error in
                     readError = error; return false
                 }) else { throw ArchiveError.message("SOURCE_MISSING: " + file.lastPathComponent) }
-                for case let child as URL in enumerator { _ = try validate(child) }
+                for case let child as URL in enumerator {
+                    _ = try validate(child, path: name + "/" + child.pathComponents.suffix(enumerator.level).joined(separator: "/"), roots: roots)
+                }
                 if let readError { throw readError }
             }
         }
@@ -300,6 +357,11 @@ public struct ArchiveService: Sendable {
         }
     }
 
+    /// The engine takes no other passwords for a ZIP, whose format has no encoding for them.
+    public static func accepts(_ password: String, for format: ArchiveFormat) -> Bool {
+        format != .zip || password.utf8.count <= 99 && password.utf8.allSatisfy { (0x20...0x7F).contains($0) }
+    }
+
     public func create(files: [URL], at destination: URL, options: ArchiveOptions, password: String = "",
                        control: JobControl, output: @escaping @Sendable (String) -> Void = { _ in }) async throws -> [URL] {
         guard !files.isEmpty else { throw ArchiveError.message("NO_SELECTION") }
@@ -308,11 +370,12 @@ public struct ArchiveService: Sendable {
         if !password.isEmpty && (!options.format.supportsPassword || password.contains("\n") || password.contains("\r")) {
             throw ArchiveError.message("INVALID_PASSWORD")
         }
+        guard Self.accepts(password, for: options.format) else { throw ArchiveError.message("ZIP_PASSWORD") }
         let fm = FileManager.default
         let target = Self.destination(destination, format: options.format)
         guard try !Self.isTaken(target, options: options) else { throw ArchiveError.message("DESTINATION_EXISTS") }
         try validateDestinationOutsideSources(target, files: files)
-        try validateSources(files, control: control)
+        try validateSources(files, links: options.format != .rar, control: control)
         let files = files.filter { !isIconFile($0) }
         guard !files.isEmpty else { throw ArchiveError.message("NO_SELECTION") }
         var root = files[0].deletingLastPathComponent().standardizedFileURL
@@ -324,6 +387,8 @@ public struct ArchiveService: Sendable {
             try ArchiveSafety.validatePath(relative)
             return "./" + relative
         }
+        // 7-Zip leaves out the folders of the files it is given. Two of one name need them, and -spf stores names as listed.
+        let sameNames = (try? ArchiveSafety.validateDestinations(files.map { ArchiveEntry(path: $0.lastPathComponent) }, caseSensitive: false)) == nil
         let stage = target.deletingLastPathComponent().appendingPathComponent(".bstoeq-archive-create-" + UUID().uuidString)
         try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: stage) }
@@ -331,8 +396,8 @@ public struct ArchiveService: Sendable {
         try fm.createDirectory(at: outputFolder, withIntermediateDirectories: false)
         let result = outputFolder.appendingPathComponent(target.lastPathComponent)
         let inputList = stage.appendingPathComponent("inputs.txt")
-        try listFile(names).write(to: inputList, atomically: true, encoding: .utf8)
-        let inputArgs = ["-scsUTF-8", "-spd", "-xr!" + Self.iconFile, "-i@" + inputList.path]
+        try listFile(sameNames ? names.map { String($0.dropFirst(2)) } : names).write(to: inputList, atomically: true, encoding: .utf8)
+        let inputArgs = ["-scsUTF-8", "-spd", "-snl", "-xr!" + Self.iconFile, "-i@" + inputList.path] + (sameNames ? ["-spf"] : [])
         if options.format == .rar {
             guard let rarTool else { throw ArchiveError.message("RAR_ENGINE_REQUIRED") }
             // The optional RAR binary is user supplied and remains outside the app bundle.
@@ -387,7 +452,10 @@ public struct ArchiveService: Sendable {
         let archive = archive.resolvingSymlinksInPath()
         let listing = try await list(archive, password: password, control: control)
         guard ["7z", "zip", "tar"].contains(listing.format.lowercased()), !listing.isMultiVolume, !listing.encrypted,
-              listing.metadata["Container"] == nil else {
+              // Only one of several hard links holds the data; without it, or under another name, the others lead nowhere.
+              listing.metadata["Container"] == nil, !listing.entries.contains(where: \.isHardLink),
+              // "Locked" in Finder comes along with a copy, which could then be neither changed nor removed.
+              try archive.resourceValues(forKeys: [.isUserImmutableKey]).isUserImmutable != true else {
             throw ArchiveError.message("READ_ONLY_FORMAT")
         }
         let fm = FileManager.default
@@ -399,9 +467,14 @@ public struct ArchiveService: Sendable {
         let oldAttributes = try fm.attributesOfItem(atPath: archive.path)
         try fm.copyItem(at: archive, to: copy)
         func engine(_ command: String, _ names: [String], switches: [String] = [], directory: URL? = nil) async throws {
-            let path = copy.path.decomposedStringWithCanonicalMapping
-            let args = [command, "-spd", "-sccUTF-8"] + switches + (password.isEmpty ? [] : ["-p"]) + ["--", path] + names
-            _ = try await ProcessRunner.run(tool: tool, arguments: args, exactArguments: true, directory: directory, password: password, control: control, output: output)
+            // Thousands of names do not fit into one command, and Process would decompose their accents.
+            let list = stage.appendingPathComponent("names.txt")
+            try listFile(names).write(to: list, atomically: true, encoding: .utf8)
+            // Behind "--" an "@" would be part of a name.
+            let args = [command, "-spd", "-sccUTF-8", "-scsUTF-8"] + switches + (password.isEmpty ? [] : ["-p"]) + [copy.path, "@" + list.path, "--"]
+            do { _ = try await ProcessRunner.run(tool: tool, arguments: args, directory: directory, password: password, control: control, output: output) }
+            // It was listed a moment ago, so nothing is damaged: the engine cannot write a TAR with the extended attributes of macOS.
+            catch ArchiveError.message(let code) where code == "ARCHIVE_UNREADABLE" { throw ArchiveError.message("READ_ONLY_FORMAT") }
         }
         /// 7-Zip strips "./" from the names it is given, so it finds no stored "./name" to delete.
         /// Only rn matches such names; it gives them one that d can find.
@@ -418,6 +491,18 @@ public struct ArchiveService: Sendable {
             }
             if !roots.isEmpty { try await engine("rn", roots.flatMap { [$0.key, $0.value] }) }
             try await engine("d", paths.filter { dotted[$0] == nil } + roots.values)
+        }
+        /// Gives entries with old names those of the list before they are changed. The engine cannot read such names and would
+        /// store them anew as signs that only this app understands. A folder takes its contents along, so the deepest come first.
+        func spellOut(_ entries: [ArchiveEntry]) async throws {
+            let old = entries.filter { $0.stored != $0.path }.sorted { $0.stored.utf8.count > $1.stored.utf8.count }
+            if !old.isEmpty { try await engine("rn", old.flatMap { [$0.stored, $0.path] }) }
+        }
+        /// Finder keeps the attributes of "a/b.txt" in "__MACOSX/a/._b.txt". Nobody sees them in the list, so they have to go along with their files.
+        func finderFiles(of path: String) -> [String] {
+            guard listing.hasFinderFiles else { return [] }
+            let name = (path as NSString).lastPathComponent
+            return [path, path.dropLast(name.count) + "._" + name].map { Self.finderFolder + "/" + $0 }
         }
         let isDone: (ArchiveListing) -> Bool
         switch operation {
@@ -440,6 +525,7 @@ public struct ArchiveService: Sendable {
             let names = Set(files.map(\.lastPathComponent))
             let replaced = names.filter { dotted[$0]?.isFolder == false }, merged = names.filter { dotted[$0]?.isFolder == true }
             if let twice = merged.first(where: plain.contains) { throw ArchiveError.message("ARCHIVE_PATH_CONFLICT: ./" + twice) }
+            try await spellOut(listing.entries.filter { $0.path.split(separator: "/").first { $0 != "." }.map { names.contains(String($0)) } ?? false })
             if !replaced.isEmpty { try await remove(replaced.map { "./" + dotted[$0]!.stored }) }
             if !merged.isEmpty { try await engine("rn", merged.flatMap { ["./" + dotted[$0]!.stored, dotted[$0]!.stored] }) }
             // Entries that differ from what is added only in the form of their accents take the form of the new
@@ -450,7 +536,7 @@ public struct ArchiveService: Sendable {
             }
             func size(_ file: URL) -> Int64? { (try? fm.attributesOfItem(atPath: file.path))?[.size] as? Int64 }
             let sizes = files.map(size)
-            try await engine("a", files.map { "./" + $0.lastPathComponent }, switches: ["-bsp1", "-y", "-xr!" + Self.iconFile], directory: parent)
+            try await engine("a", files.map { "./" + $0.lastPathComponent }, switches: ["-bsp1", "-y", "-snl", "-xr!" + Self.iconFile], directory: parent)
             isDone = { result in
                 let entries = Dictionary(result.entries.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
                 var seen = Set<String>()
@@ -459,14 +545,15 @@ public struct ArchiveService: Sendable {
                 return zip(files, sizes).allSatisfy { file, before in
                     guard let entry = entries[file.lastPathComponent] else { return false }
                     // A log can grow while it is being added.
-                    guard !entry.isDirectory, let before, let now = size(file) else { return true }
+                    guard !entry.isDirectory, !entry.isLink, let before, let now = size(file) else { return true }
                     return (min(before, now)...max(before, now)).contains(entry.size)
                 }
             }
         case .delete(let paths):
             guard !paths.isEmpty else { throw ArchiveError.message("NO_SELECTION") }
-            let removed = Set(try entries(matching: paths, in: listing).map(\.path))
-            try await remove(paths)
+            let selected = try entries(matching: paths, in: listing), removed = Set(selected.map(\.path))
+            try await spellOut(selected)
+            try await remove(paths + paths.flatMap(finderFiles))
             isDone = { !$0.entries.contains { removed.contains($0.path) } }
         case .rename(let old, let new):
             try ArchiveSafety.validatePath(old); try ArchiveSafety.validatePath(new)
@@ -478,7 +565,8 @@ public struct ArchiveService: Sendable {
                 return ArchiveEntry(path: new + entry.path.dropFirst(old.count), isDirectory: entry.isDirectory)
             }
             try ArchiveSafety.validateDestinations(renamed, caseSensitive: true)
-            try await engine("rn", [old, new])
+            try await spellOut(moved)
+            try await engine("rn", [old, new] + zip(finderFiles(of: old), finderFiles(of: new)).flatMap { [$0, $1] })
             isDone = { result in
                 let paths = Set(result.entries.map(\.path))
                 return moved.allSatisfy { !paths.contains($0.path) && paths.contains(new + $0.path.dropFirst(old.count)) }

@@ -261,6 +261,10 @@ final class ImageConverterTests: XCTestCase {
         XCTAssertEqual([half.type, "\(half.width)x\(half.height)"], ["public.heic", "160x120"])
         let tiny = try readBack(try await convert(try save("dot.png", "public.png", [photo(1, 1)]), "half"))
         XCTAssertEqual([tiny.width, tiny.height], [1, 1])
+        let chosen = try readBack(try await convert(png, "half", options: ConversionOptions(imageResize: ImageResize(mode: .longEdge, value: 100))))
+        XCTAssertEqual([chosen.type, "\(chosen.width)x\(chosen.height)"], ["public.png", "100x75"])
+        let error = try await failure(png, "half", options: ConversionOptions(imageResize: .long1280))
+        XCTAssertEqual(error as? ConversionSkip, ConversionSkip("Zaten yeterince küçük."))
     }
 
     func testAlphaIsFlattenedOnWhiteForJPGAndKeptForPNGAndHEIC() async throws {
@@ -382,6 +386,28 @@ final class ImageConverterTests: XCTestCase {
         let wide = try save("wide.png", "public.png", [try quarters(p3, bits: 8, info: CGImageAlphaInfo.noneSkipLast.rawValue)])
         for (source, targets) in [(heic, ["jp2", "bmp"]), (exr, ["bmp", "jp2", "heic", "avif", "png"]), (wide, ["bmp", "jp2", "heic"])] {
             for target in targets { try assertQuarters(try await convert(source, target), "\(source.lastPathComponent) to \(target)") }
+        }
+    }
+
+    /// A scanned signature: grey ink on nothing.
+    func testGreyWithTransparencyKeepsItsInkAndItsTransparency() async throws {
+        for bytes in [1, 2] {
+            func pixel(_ grey: UInt8, _ alpha: UInt8) -> [UInt8] { [UInt8](repeating: grey, count: bytes) + [UInt8](repeating: alpha, count: bytes) }
+            let row = (0..<120).flatMap { (40..<80).contains($0) ? pixel(60, 255) : pixel(0, 0) }
+            let provider = try XCTUnwrap(CGDataProvider(data: Data((0..<80).flatMap { _ in row }) as CFData))
+            let image = try XCTUnwrap(CGImage(width: 120, height: 80, bitsPerComponent: 8 * bytes, bitsPerPixel: 16 * bytes, bytesPerRow: row.count,
+                                              space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)),
+                                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider,
+                                              decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            for (name, type) in [("ink.png", "public.png"), ("ink.tiff", "public.tiff")] {
+                let source = try save(name, type, [image])
+                XCTAssertEqual(try readBack(source).image.colorSpace?.model, .monochrome, name)
+                for target in ["heic", "avif", "jp2", "bmp", "gif", "ico", "icns", "half"] {
+                    let back = try readBack(try await convert(source, target)).image, ink = self.pixel(back, back.width / 2, back.height / 2)
+                    XCTAssertTrue(zip(ink, [60, 60, 60, 255]).allSatisfy { abs($0 - $1) <= 10 }, "\(8 * bytes) bit \(name) to \(target): \(ink)")
+                    XCTAssertLessThan(self.pixel(back, back.width / 20, back.height / 2)[3], 10, "\(8 * bytes) bit \(name) to \(target)")
+                }
+            }
         }
     }
 
@@ -527,9 +553,9 @@ final class ImageConverterTests: XCTestCase {
         XCTAssertEqual(fixture.notes, [])
         let png = try readBack(try await convert(url, "png"))
         XCTAssertEqual([png.width, png.height], [100, 50])
-        XCTAssertEqual(fixture.notes, [firstFrame])
+        XCTAssertEqual(fixture.notes, ["Yalnızca ilk sayfa dönüştürüldü."])
         let error = try await failure(url, "half")
-        XCTAssertEqual(error as? ConversionSkip, ConversionSkip(animated))
+        XCTAssertEqual(error as? ConversionSkip, ConversionSkip("Çok sayfalı görüntüler bu araçla küçültülemez."))
     }
 
     // MARK: Frames, damage, SVG
@@ -586,6 +612,38 @@ final class ImageConverterTests: XCTestCase {
         }
     }
 
+    /// ImageIO makes pictures of these, only without pixels.
+    func testAPictureThatBreaksOffFailsAsUnreadableInsteadOfComingOutBlack() async throws {
+        let turned = [kCGImagePropertyOrientation as String: 6], clear = photo(120, 80, transparentLeft: true)
+        let files = [try save("photo.heic", "public.heic", [photo(120, 80)]), try save("turned.heic", "public.heic", [photo(120, 80)], turned),
+                     try save("clear.heic", "public.heic", [clear]), try save("photo.avif", "public.avif", [photo(120, 80)]),
+                     try save("photo.jp2", "public.jpeg-2000", [photo(120, 80)]), try save("photo.png", "public.png", [photo(120, 80)]), try save("clear.png", "public.png", [clear]),
+                     try save("large.png", "public.png", [photo(640, 400)])]
+        for file in files {
+            let whole = try Data(contentsOf: file), name = file.lastPathComponent
+            for share in [99, 50] {
+                let part = try fixture.write("part-\(name)", whole.prefix(whole.count * share / 100))
+                for target in ["jpg", "bmp", "ico", "half", "pdf", "ocr", "nobg"] {
+                    let error = try await failure(part, target)
+                    XCTAssertEqual(error as? ConversionFailure, ConversionFailure(unreadable), "\(share) % of \(name) to \(target)")
+                }
+            }
+        }
+        XCTAssertEqual(fixture.notes, [])
+        // A JPEG shows as much as there is of it, and that is said.
+        let whole = try Data(contentsOf: try save("photo.jpg", "public.jpeg", [marked(120, 80)]))
+        let back = try readBack(try await convert(try fixture.write("part.jpg", whole.prefix(whole.count * 95 / 100)), "png"))
+        XCTAssertTrue(isRed(pixel(back.image, 20, 20)))
+        XCTAssertEqual(fixture.notes, ["Dosya eksik veya bozuk; sonuç yalnızca okunabilen bölümünü içerir."])
+    }
+
+    func testAPictureOfOneColourIsNotTakenForADamagedOne() async throws {
+        for (name, type) in [("empty.png", "public.png"), ("empty.heic", "public.heic")] {
+            let source = try save(name, type, [try XCTUnwrap(context(300, 200, alpha: true).makeImage())])
+            for target in ["jpg", "bmp", "half", "pdf"] { _ = try await convert(source, target) }
+        }
+    }
+
     func testAnSVGIsDrawnWithALongSideOfAtLeast2048PixelsAndKeepsItsSizeAsAPage() async throws {
         let svg = try fixture.write("drawing.svg", Data("""
             <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">
@@ -639,13 +697,14 @@ final class ImageConverterTests: XCTestCase {
     // MARK: WebP tools
 
     /// A stand-in encoder: it records its arguments and writes a small file where `-o` (or, as ffmpeg, the
-    /// last argument) says.
+    /// last argument) says, "-" being stdout.
     private func standIn(_ name: String) throws -> URL {
         try fixture.tool("tools/\(name)", """
             out=""; prev=""; last=""
             for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; last="$a"; done
             [ -z "$out" ] && out="$last"
             for a in "$@"; do printf '%s\\n' "$a"; done > "\(fixture.url("\(name).args").path)"
+            [ "$out" = "-" ] && out=/dev/stdout
             printf 'RIFF0000WEBPVP8 ' > "$out"
             """)
     }
@@ -669,7 +728,7 @@ final class ImageConverterTests: XCTestCase {
         var said = try arguments("cwebp")
         XCTAssertTrue(follows(said, ["-q", "85"]), "\(said)")
         XCTAssertTrue(follows(said, ["-metadata", "all"]), "\(said)")
-        XCTAssertTrue(follows(said, ["-o", request.outputURL().path]), "\(said)")
+        XCTAssertTrue(follows(said, ["-o", "-"]), "\(said)")
         XCTAssertTrue(said.contains { $0.hasSuffix(".png") && $0.hasPrefix(request.workFolder.path) }, "\(said)")
 
         _ = try await convert(png, "webp", options: ConversionOptions(imageQuality: 0.5, keepMetadata: false), environment: ConversionEnvironment(cwebp: cwebp))
@@ -735,6 +794,17 @@ final class ImageConverterTests: XCTestCase {
         let compressed = await engine.run(try fixture.job([rough], target: "compress"), moveToTrash: fixture.moveToTrash)
         XCTAssertEqual(compressed.outcomes, [.skipped("Zaten yeterince küçük.")])
         XCTAssertFalse(fixture.names(in: fixture.root).contains { $0.hasPrefix("rough ") }, "\(fixture.names(in: fixture.root))")
+    }
+
+    /// ImageIO, Core Graphics and cwebp say nothing when the end of a file does not fit any more.
+    func testAFullDiskGivesNoCutOffPictureAndKeepsTheOriginal() async throws {
+        let disk = try fixture.smallDisk(), cwebp = ConversionEnvironment.detect(in: ["/opt/homebrew/bin", "/usr/local/bin"]).cwebp
+        let engine = fixture.engine([converter], environment: ConversionEnvironment(cwebp: cwebp)), jpg = try save("photo.jpg", "public.jpeg", [photo(600, 400)])
+        for target in ["png", "heic", "avif", "tiff", "gif", "bmp", "jp2", "ico", "icns", "half", "pdf"] {
+            try await fixture.assertWholeOrRefused(on: disk, engine, [jpg], target)
+        }
+        try await fixture.assertWholeOrRefused(on: disk, engine, [try save("photo.png", "public.png", [photo(600, 400)])], "jpg")
+        if cwebp != nil { try await fixture.assertWholeOrRefused(on: disk, engine, [jpg], "webp", staged: size(try await convert(jpg, "png"))) }
     }
 
     // MARK: Vision (opt-in)

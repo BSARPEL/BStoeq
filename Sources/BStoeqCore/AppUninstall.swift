@@ -29,14 +29,23 @@ public struct AppLeftover: Identifiable, Sendable {
         }
     }
 
+    /// What ties it to the app, the surest first.
+    public enum Match: Int, Sendable {
+        case identifier
+        /// An extension of the app, or a group named after it that other apps of its developer may use too.
+        case related
+        /// The app's name rather than its identifier: a weaker match, since two
+        /// developers may pick the same name.
+        case name
+    }
+
     public var id: String { path }
     public let path: String
     public let kind: Kind
     /// `nil` when the contents could not be read, so the size is unknown.
     public let bytes: Int64?
-    /// Found under the app's name rather than its identifier: a weaker match,
-    /// since two developers may pick the same name.
-    public let matchedByName: Bool
+    public let match: Match
+    public var matchedByName: Bool { match == .name }
     fileprivate let device: dev_t
     fileprivate let inode: ino_t
 }
@@ -67,7 +76,8 @@ public struct AppUninstallResult: Sendable {
 
 /// Removes an application together with what it left behind. Everything goes to the
 /// Trash; leftovers are taken only from fixed places in the user's Library and only
-/// under the exact identifier or name of the app.
+/// under the exact identifier or name of the app, of its extensions or of a group
+/// named after it.
 public enum AppUninstaller {
     /// An identifier becomes part of a path, and it comes from a file the app's
     /// author wrote. Only plain reverse-DNS names are used to look for data.
@@ -175,10 +185,24 @@ public enum AppUninstaller {
         return (real, info)
     }
 
+    /// The extensions inside the app, each of which has a container of its own. Their
+    /// identifiers begin with the app's; any other would be somebody else's.
+    private static func extensions(of app: InstalledApp) -> [String] {
+        let contents = URL(fileURLWithPath: app.path).appendingPathComponent("Contents")
+        return ["PlugIns", "Extensions"].flatMap {
+            (try? FileManager.default.contentsOfDirectory(at: contents.appendingPathComponent($0), includingPropertiesForKeys: nil)) ?? []
+        }.compactMap { url in
+            UnusedApps.status(url.path).flatMap { UnusedApps.manifest(of: url, bundle: $0, type: "XPC!")?.identifier }
+        }.filter { isPlainIdentifier($0) && $0.lowercased().hasPrefix(app.bundleIdentifier.lowercased() + ".") }
+    }
+
     private static func locations(for app: InstalledApp, among apps: [InstalledApp],
-                                  library: String) -> [(path: String, kind: AppLeftover.Kind, byName: Bool)] {
-        var found: [(String, AppLeftover.Kind, Bool)] = []
+                                  library: String) -> [(path: String, kind: AppLeftover.Kind, match: AppLeftover.Match)] {
+        var found: [(String, AppLeftover.Kind, AppLeftover.Match)] = []
         let identifier = app.bundleIdentifier
+        // A name is only evidence while no other installed app answers to it.
+        let taken = apps.filter { $0.path != app.path }.flatMap { [$0.name] + $0.dataNames + [$0.bundleIdentifier] }
+        func isTaken(_ name: String) -> Bool { taken.contains { $0.caseInsensitiveCompare(name) == .orderedSame } }
         if isPlainIdentifier(identifier) {
             let exact: [(String, AppLeftover.Kind)] = [
                 ("Application Support/" + identifier, .support),
@@ -194,7 +218,7 @@ public enum AppUninstaller {
                 ("Application Scripts/" + identifier, .scripts),
                 ("LaunchAgents/" + identifier + ".plist", .launchAgent)
             ]
-            found += exact.map { (DiskListing.join(library, $0.0), $0.1, false) }
+            found += exact.map { (DiskListing.join(library, $0.0), $0.1, .identifier) }
             // Per-machine preferences carry the hardware identifier between the two.
             let byHost = DiskListing.join(library, "Preferences/ByHost")
             let prefix = identifier.lowercased() + ".", suffix = ".plist"
@@ -203,14 +227,25 @@ public enum AppUninstaller {
                 guard lowered.hasPrefix(prefix), lowered.hasSuffix(suffix), lowered.count > prefix.count + suffix.count else { continue }
                 let machine = lowered.dropFirst(prefix.count).dropLast(suffix.count)
                 guard machine.count >= 12, machine.allSatisfy({ $0.isHexDigit || $0 == "-" }) else { continue }
-                found.append((DiskListing.join(byHost, name), .preferences, false))
+                found.append((DiskListing.join(byHost, name), .preferences, .identifier))
+            }
+            for name in extensions(of: app) where !isTaken(name) {
+                found += [(DiskListing.join(library, "Containers/" + name), .container, .related),
+                          (DiskListing.join(library, "Application Scripts/" + name), .scripts, .related)]
+            }
+            // A group has the developer's team or the word "group" in front of the identifier.
+            for (folder, kind) in [("Group Containers", AppLeftover.Kind.container), ("Application Scripts", .scripts)] {
+                let parent = DiskListing.join(library, folder), suffix = "." + identifier.lowercased()
+                for name in (try? FileManager.default.contentsOfDirectory(atPath: parent)) ?? [] where name.lowercased().hasSuffix(suffix) {
+                    let owner = name.dropLast(suffix.count)
+                    guard owner == "group" || owner.count == 10 && owner.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) }) else { continue }
+                    found.append((DiskListing.join(parent, name), kind, .related))
+                }
             }
         }
-        // A name is only evidence while no other installed app answers to it.
-        let taken = apps.filter { $0.path != app.path }.flatMap { [$0.name] + $0.dataNames + [$0.bundleIdentifier] }
-        for name in app.dataNames where !taken.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+        for name in app.dataNames where !isTaken(name) {
             for (folder, kind) in [("Application Support", AppLeftover.Kind.support), ("Caches", .caches), ("Logs", .logs)] {
-                found.append((DiskListing.join(library, folder + "/" + name), kind, true))
+                found.append((DiskListing.join(library, folder + "/" + name), kind, .name))
             }
         }
         return found
@@ -241,13 +276,12 @@ public enum AppUninstaller {
                     if let root = scan?.root, !root.unreadable, root.fileCount == 0, root.children.isEmpty { continue }
                     bytes = scan.flatMap { $0.unreadable > 0 ? nil : $0.root.size }
                 }
-                leftovers.append(AppLeftover(path: item.path, kind: location.kind, bytes: bytes,
-                                             matchedByName: location.byName,
+                leftovers.append(AppLeftover(path: item.path, kind: location.kind, bytes: bytes, match: location.match,
                                              device: item.info.st_dev, inode: item.info.st_ino))
             }
         }
         leftovers.sort {
-            if $0.matchedByName != $1.matchedByName { return !$0.matchedByName }
+            if $0.match != $1.match { return $0.match.rawValue < $1.match.rawValue }
             let first = $0.bytes ?? -1, second = $1.bytes ?? -1
             return first != second ? first > second : $0.path < $1.path
         }

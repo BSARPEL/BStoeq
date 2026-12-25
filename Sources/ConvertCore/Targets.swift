@@ -90,6 +90,8 @@ public struct ConversionTarget: Identifiable, Hashable, Sendable {
     /// An untranslated one ("720p").
     public let fixedSuffix: String?
     public let overrides: OptionOverrides
+    /// The title beside a choice of sizes, where "Half size" would be wrong.
+    public var sizedTitle: String { overrides.imageResize == nil ? title : "Görsel boyutlandır" }
 
     public init(id: String, kind: Kind = .convert, title: String, shortTitle: String? = nil, titleIsKey: Bool = false,
                 symbol: String = "doc", format: String, combines: Bool = false, minimumInputs: Int = 1,

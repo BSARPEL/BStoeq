@@ -10,7 +10,7 @@ struct Spreadsheet: Sendable {
 
     var sheets: [Sheet]
     /// A sheet had more than `rowLimit` rows and was cut there.
-    var truncated = false
+    var truncated = false, uncalculated = false
 
     static let rowLimit = 1_000_000
     /// Excel's last column, XFD.
@@ -224,6 +224,7 @@ struct Spreadsheet: Sendable {
             }
             book.sheets.append(Sheet(name: sheet.name, rows: parsed.rows))
             book.truncated = book.truncated || parsed.truncated
+            book.uncalculated = book.uncalculated || parsed.uncalculated
             context.progress(0.1 + 0.8 * Double(offset + 1) / Double(worksheets.count))
         }
         guard !book.sheets.isEmpty else { throw unreadable }
@@ -260,7 +261,7 @@ struct Spreadsheet: Sendable {
         let parts = staging.appendingPathComponent("parts", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: staging) }
         let isCancelled = context.isCancelled
-        let (members, cut) = try await ConversionWork.run { () throws -> ([String], Bool) in
+        let (members, cut, wide) = try await ConversionWork.run { () throws -> ([String], Bool, Bool) in
             let sheet = try worksheet(rows, isCancelled: isCancelled)
             let files = [("[Content_Types].xml", contentTypes), ("_rels/.rels", packageRels), ("xl/workbook.xml", workbook(sheetName)),
                          ("xl/_rels/workbook.xml.rels", workbookRels), ("xl/styles.xml", styleSheet), ("xl/worksheets/sheet1.xml", sheet.xml)]
@@ -269,7 +270,7 @@ struct Spreadsheet: Sendable {
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(text.utf8).write(to: file, options: .withoutOverwriting)
             }
-            return (files.map(\.0), sheet.cut)
+            return (files.map(\.0), sheet.cut, sheet.wide)
         }
         try context.checkCancelled()
         // Fixed names only: the user's file name never reaches zip, which reads patterns in its arguments.
@@ -279,6 +280,7 @@ struct Spreadsheet: Sendable {
         }
         try FileManager.default.moveItem(at: staging.appendingPathComponent("book.xlsx", isDirectory: false), to: url)
         if cut { context.note("Excel’in hücre sınırını aşan metinler 32.767 karakterde kesildi.") }
+        if wide { context.note("Yalnızca ilk 16.384 sütun dönüştürüldü.") }
     }
 
     /// Excel's rules for a sheet name: at most 31 UTF-16 units, none of `: \ / ? * [ ]`, no apostrophe at either end.
@@ -343,8 +345,8 @@ struct Spreadsheet: Sendable {
         """
     }
 
-    private static func worksheet(_ rows: [[String]], isCancelled: () -> Bool) throws -> (xml: String, cut: Bool) {
-        var cut = false
+    private static func worksheet(_ rows: [[String]], isCancelled: () -> Bool) throws -> (xml: String, cut: Bool, wide: Bool) {
+        var cut = false, wide = false
         var text = """
             <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
             <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
@@ -352,7 +354,8 @@ struct Spreadsheet: Sendable {
         for (index, row) in rows.enumerated() where !row.allSatisfy(\.isEmpty) {
             if index % 4096 == 0, isCancelled() { throw CancellationError() }
             text += "<row r=\"\(index + 1)\">"
-            for (column, value) in row.enumerated() where !value.isEmpty && column < columnLimit {
+            for (column, value) in row.enumerated() where !value.isEmpty {
+                guard column < columnLimit else { wide = true; break }
                 let reference = columnName(column) + String(index + 1)
                 if isPlainNumber(value) {
                     text += "<c r=\"\(reference)\"\(numberStyle(value).map { " s=\"\($0)\"" } ?? "")><v>\(value)</v></c>"
@@ -364,7 +367,7 @@ struct Spreadsheet: Sendable {
             }
             text += "</row>"
         }
-        return (text + "</sheetData></worksheet>", cut)
+        return (text + "</sheetData></worksheet>", cut, wide)
     }
 
     /// The text cut at Excel's limit for one cell, between two characters.
@@ -630,12 +633,14 @@ struct Spreadsheet: Sendable {
     private struct Worksheet: Sendable {
         var rows: [[String]] = []
         var truncated = false
+        /// A formula without its result: programs that only write workbooks leave the calculating to Excel.
+        var uncalculated = false
 
         static func parse(_ data: Data, strings: [String], styles: Styles, date1904: Bool, limit: Int,
                           isCancelled: @escaping () -> Bool) -> Worksheet? {
             var sheet = Worksheet(), path: [String] = []
             var rowIndex = -1, cells: [String] = [], column = -1
-            var kind = "", style: Int?, value = "", inline = ""
+            var kind = "", style: Int?, value = "", inline = "", formula = false
             var kinds: [Int: Styles.Kind?] = [:]
             let events = Events(isCancelled: isCancelled)
             events.start = { name, attributes in
@@ -646,7 +651,10 @@ struct Spreadsheet: Sendable {
                     cells = []; column = -1
                 case "c":
                     column = attributes["r"].flatMap(Worksheet.column(of:)) ?? column + 1
-                    kind = attributes["t"] ?? "n"; style = attributes["s"].flatMap { Int($0) }; value = ""; inline = ""
+                    kind = attributes["t"] ?? "n"; style = attributes["s"].flatMap { Int($0) }; value = ""; inline = ""; formula = false
+                case "f": formula = true
+                // An empty result is marked as text; without the mark there is none yet (openpyxl writes an empty <v>).
+                case "v" where kind == "str": formula = false
                 default: break
                 }
             }
@@ -660,6 +668,7 @@ struct Spreadsheet: Sendable {
                 path.removeLast()
                 switch name {
                 case "c":
+                    if formula, value.isEmpty { sheet.uncalculated = true }
                     guard column >= 0, column < columnLimit else { return }
                     let text: String
                     switch kind {

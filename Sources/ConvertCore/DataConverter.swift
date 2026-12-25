@@ -81,6 +81,13 @@ public struct DataConverter: Converter {
             }
         }
         if book.truncated { context.note("Yalnızca ilk 1.000.000 satır dönüştürüldü.") }
+        // The names of the parts stand unpacked in the file.
+        if format.id == "xlsx", let data = try? Data(contentsOf: source, options: .mappedIfSafe) {
+            func holds(_ parts: String...) -> Bool { parts.contains { data.range(of: Data($0.utf8)) != nil } }
+            if holds("xl/media/", "xl/charts/") { context.note("Görseller aktarılmaz.") }
+            if holds("xl/comments", "xl/threadedComments/") { context.note("Bazı metinler aktarılmadı: dipnotlar, üst ve alt bilgiler, açıklamalar veya metin kutuları.") }
+        }
+        if book.uncalculated { context.note("Sonucu dosyada kayıtlı olmayan formüllerin hücreleri boş kaldı.") }
         context.progress(1)
         return results
     }
@@ -143,6 +150,8 @@ public struct DataConverter: Converter {
     /// `column<n>`, a repeated one gets `_2`, `_3`, so no column is lost; blank rows are left out.
     private static func objects(_ rows: [[String]], isCancelled: () -> Bool) throws -> JSONValue {
         guard let header = rows.first else { return .array([]) }
+        // A single row names no columns for anything; as a list it can be read back.
+        if !header.allSatisfy(\.isEmpty), rows.dropFirst().allSatisfy({ $0.allSatisfy(\.isEmpty) }) { return .array([.array(header.map { .string($0) })]) }
         let width = rows.map(\.count).max() ?? 0
         var keys: [String] = [], taken: Set<String> = []
         for column in 0..<width {

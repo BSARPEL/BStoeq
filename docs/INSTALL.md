@@ -72,3 +72,7 @@ Double-clicking the package opens Installer. It asks for an administrator passwo
 ```sh
 /Applications/BStoeq.app/Contents/MacOS/BStoeq --diagnostics
 ```
+
+## Removing BStoeq
+
+If you installed the fan helper, remove it first: **Settings → Temperature & fans → Options → Remove…**. macOS asks for an administrator password. The helper lives outside the app, so deleting the app alone would leave it behind. Then quit BStoeq from its menu bar icon and move it to the Trash.

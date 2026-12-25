@@ -163,7 +163,7 @@ struct CacheCleanupView: View {
                     Text(total(files(count), size)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            Text(L("En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık uygulamaların önbellekleri listelenmez."))
+            Text(L("En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık bir uygulamanın kimliğini ya da adını taşıyan klasörler listelenmez."))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             if cache.scanFailed {
                 notice(L("Dosya taraması tamamlanamadı. Yeniden deneyebilirsin."), warning: true)
@@ -257,7 +257,7 @@ struct CacheCleanupView: View {
                 Spacer(minLength: 8)
                 Text(files(group.fileCount)).foregroundStyle(.secondary).fixedSize()
                 Text(bytes(group.bytes)).frame(minWidth: 70, alignment: .trailing)
-            }.font(.system(size: 11)).monospacedDigit()
+            }.font(.system(size: 11)).monospacedDigit().contentShape(Rectangle())
         }.toggleStyle(.checkbox).padding(.leading, 36).padding(.trailing, 14).padding(.vertical, 8)
             .accessibilityIdentifier("cache-group-\(group.id)")
     }
@@ -340,7 +340,7 @@ struct CacheCleanupView: View {
                 Text(L("Son kullanım · %@", date)).font(.system(size: 10)).foregroundStyle(.secondary)
                 Text(bytes(app.bytes)).font(.system(size: 11)).monospacedDigit()
                     .frame(minWidth: 68, alignment: .trailing)
-            }
+            }.contentShape(Rectangle())
         }.toggleStyle(.checkbox).padding(.horizontal, 14).padding(.vertical, 10)
             .accessibilityIdentifier("cleanup-app-\(app.id)")
     }

@@ -406,6 +406,36 @@ final class DataConverterTests: XCTestCase {
         XCTAssertTrue(fixture.trashed.isEmpty && FileManager.default.fileExists(atPath: source.path))
     }
 
+    func testWhatATableLosesIsSaid() async throws {
+        let wide = (0..<16_385).map(String.init).joined(separator: ",")
+        _ = try await convert(try fixture.write("geniş.csv", Data((wide + "\n").utf8)), to: "xlsx")
+        XCTAssertEqual(fixture.notes, ["Yalnızca ilk 16.384 sütun dönüştürüldü."])
+        // Programs that only write workbooks leave the calculating to Excel: without a <v>, or with an empty one (openpyxl).
+        // A result can be an empty text, too; the cell is then marked as text.
+        func cells(_ name: String, _ cell: String) async throws -> URL {
+            try await workbook(name, sheets: [("A", "worksheets/sheet1.xml", sheetXML("<row r=\"1\"><c r=\"A1\"><v>2</v></c>\(cell)</row>"))])
+        }
+        _ = try await convert(try await cells("boş sonuç.xlsx", "<c r=\"B1\" t=\"str\"><f>\"\"</f><v></v></c>"), to: "csv")
+        _ = try await convert(try await cells("sonuç.xlsx", "<c r=\"B1\"><f>A1*2</f><v>4</v></c>"), to: "csv")
+        XCTAssertEqual(fixture.notes.count, 1)
+        for (number, cell) in ["<c r=\"B1\"><f>A1*2</f></c>", "<c r=\"B1\"><f>A1*2</f><v /></c>"].enumerated() {
+            _ = try await convert(try await cells("sonuçsuz \(number).xlsx", cell), to: "csv")
+            XCTAssertEqual(fixture.notes.count, number + 2)
+            XCTAssertEqual(fixture.notes.last, "Sonucu dosyada kayıtlı olmayan formüllerin hücreleri boş kaldı.")
+        }
+        // Charts, pictures and comments stand beside the cells.
+        for (part, note) in [("xl/charts/chart1.xml", "Görseller aktarılmaz."), ("xl/comments1.xml", "Bazı metinler aktarılmadı: dipnotlar, üst ve alt bilgiler, açıklamalar veya metin kutuları.")] {
+            let before = fixture.notes.count
+            _ = try await convert(try await workbook(URL(fileURLWithPath: part).lastPathComponent + ".xlsx", sheets: [("A", "worksheets/sheet1.xml", sheetXML("<row r=\"1\"><c r=\"A1\"><v>2</v></c></row>"))], extra: [part: "<x/>"]), to: "csv")
+            XCTAssertEqual(Array(fixture.notes.dropFirst(before)), [note])
+        }
+    }
+
+    func testASingleRowIsNotLostAsAHeader() async throws {
+        let text = try await convertText("satır.csv", "ad,şehir\n", to: "json")
+        XCTAssertEqual(try JSONDecoder().decode([[String]].self, from: Data(text.utf8)), [["ad", "şehir"]])
+    }
+
     /// The package names its main part; everything in it is relative to that part's own folder.
     func testAWorkbookWhoseMainPartHasAnotherNameIsRead() async throws {
         func relationships(_ items: [(id: String, type: String, target: String)]) -> String {

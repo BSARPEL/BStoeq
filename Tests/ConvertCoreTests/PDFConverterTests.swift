@@ -208,6 +208,38 @@ final class PDFConverterTests: XCTestCase {
         XCTAssertEqual(fixture.progress.last, 1)
     }
 
+    /// Several people fill in the same form: every page keeps its own answers.
+    func testMergingAndSplittingKeepWhatIsFilledIn() async throws {
+        func form(_ name: String, agrees: Bool, choice: String) throws -> URL {
+            let document = PDFDocument(), page = PDFPage(), url = fixture.url(name)
+            page.setBounds(CGRect(x: 0, y: 0, width: 300, height: 200), for: .mediaBox); document.insert(page, at: 0)
+            for (row, value) in ["Evet", "A", "B", "C"].enumerated() {
+                let button = PDFAnnotation(bounds: CGRect(x: 20, y: 160 - row * 40, width: 20, height: 20), forType: .widget, withProperties: nil)
+                button.widgetFieldType = .button; button.widgetControlType = row == 0 ? .checkBoxControl : .radioButtonControl
+                button.fieldName = row == 0 ? "onay" : "seçim"; button.buttonWidgetStateString = value; button.buttonWidgetState = .offState
+                page.addAnnotation(button)
+            }
+            for button in page.annotations where button.buttonWidgetStateString == choice || agrees && button.buttonWidgetStateString == "Evet" { button.buttonWidgetState = .onState }
+            XCTAssertTrue(document.write(to: url))
+            return url
+        }
+        func answers(_ urls: [URL]) throws -> [[String]] {
+            try urls.flatMap { url in
+                let document = try XCTUnwrap(PDFDocument(url: url))
+                return (0..<document.pageCount).map { document.page(at: $0)!.annotations.filter { $0.buttonWidgetState == .onState }.map(\.buttonWidgetStateString) }
+            }
+        }
+        let forms = [try form("Anna.pdf", agrees: true, choice: "A"), try form("Berta.pdf", agrees: false, choice: "B"), try form("Cem.pdf", agrees: false, choice: "C")]
+        XCTAssertEqual(try answers(forms), [["Evet", "A"], ["B"], ["C"]])
+        for order in [forms, forms.reversed()] {
+            let merged = try await run(order, "pdf.merge"), pages = try await run(merged, "pdf.split")
+            XCTAssertEqual(try answers(merged), try answers(order)); XCTAssertEqual(try answers(pages), try answers(order))
+        }
+        // One after the other: the first result already has a "onay-2".
+        let two = try await run([forms[0], forms[1]], "pdf.merge"), three = try await run(two + [forms[2]], "pdf.merge")
+        XCTAssertEqual(try answers(three), try answers(forms))
+    }
+
     func testMergeRebuildsTheOutlineAndEveryInternalLinkOnTheRightPage() async throws {
         let first = try handWritten("Kılavuz.pdf", [
             Sketch(text: "A sayfa 1", links: [.dest(2)]), Sketch(text: "A sayfa 2", links: [.uri("https://example.com/a")]), Sketch(text: "A sayfa 3")
@@ -312,8 +344,24 @@ final class PDFConverterTests: XCTestCase {
     func testAnUnreadableImageFailsTheMerge() async throws {
         let pdf = try textPDF("Kapak.pdf", ["Kapak"])
         let broken = try fixture.write("Bozuk.png", Data("bu bir resim değil".utf8))
-        let error = await failure([pdf, broken], "pdf.merge")
-        XCTAssertEqual(error as? ConversionFailure, ConversionFailure("Bu görüntü okunamadı."))
+        // Of a small one ImageIO has no pixels at all then, of a larger one an empty rest.
+        let parts = try [120, 640].map { width in
+            let whole = try Data(contentsOf: try save([picture(width, 80, noise: true)], "Resim.png", type: .png))
+            return try fixture.write("Yarım \(width).png", whole.prefix(whole.count / 2))
+        }
+        for image in [broken] + parts {
+            let error = await failure([pdf, image], "pdf.merge")
+            XCTAssertEqual(error as? ConversionFailure, ConversionFailure("Bu görüntü okunamadı."), image.lastPathComponent)
+        }
+    }
+
+    /// PDFKit says nothing when the end of a file does not fit any more, and opens what is left of it.
+    func testAFullDiskGivesNoCutOffDocument() async throws {
+        let disk = try fixture.smallDisk(), engine = fixture.engine([converter])
+        let page = Sketch(text: "Sayfa", size: CGSize(width: 300, height: 225), noise: (800, 600))
+        let heavy = try handWritten("Katalog.pdf", [page, page]), png = try save([picture(300, 200, noise: true)], "Resim.png", type: .png)
+        for target in ["pdf.split", "compress", "png", "jpg", "tiff"] { try await fixture.assertWholeOrRefused(on: disk, engine, [heavy], target) }
+        try await fixture.assertWholeOrRefused(on: disk, engine, [heavy, png], "pdf.merge")
     }
 
     func testTheEngineMergesBesideTheFirstSourceUnderTheSuffix() async throws {

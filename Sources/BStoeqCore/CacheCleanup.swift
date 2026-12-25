@@ -191,9 +191,23 @@ public enum CacheCleanup {
 
     /// Reads after the first one leave no trace: macOS updates the access time only while
     /// it is older than the last change. What an open app keeps under its own identifier
-    /// is therefore taken to be in use, whatever its dates say.
-    private static func identifiers(_ running: RunningAppSnapshot) -> Set<String> {
-        Set(running.identifiers.map { $0.lowercased() })
+    /// or name is therefore taken to be in use, whatever its dates say.
+    private static func labels(_ running: RunningAppSnapshot) -> Set<String> {
+        // Some leave out the spaces: "Android Studio" writes to "AndroidStudio2026.1".
+        let names = running.names.flatMap { [$0, $0.filter { !$0.isWhitespace }] }
+        // A service of macOS has a name without letters, and every folder without any would pass for its own.
+        return Set(running.identifiers.union(names).map(words)).subtracting([words("")])
+    }
+
+    /// Whole words only, or an app called "Code" would claim what belongs to Xcode. The folder
+    /// may say more than the label: a team or a vendor in front, a helper or a version behind.
+    private static func isInUse(_ folder: String, by labels: Set<String>) -> Bool {
+        let folder = words(folder)
+        return labels.contains { folder.contains($0) }
+    }
+
+    private static func words(_ text: String) -> String {
+        " " + text.lowercased().split { !$0.isLetter }.joined(separator: " ") + " "
     }
 
     public static func scan(home: String, now: Date = Date(),
@@ -205,7 +219,7 @@ public enum CacheCleanup {
             if isCancelled() { throw CancellationError() }
             let location = try Location(home: home, mountPoints: mountPoints)
             let cutoff = now.timeIntervalSince1970 - minimumAge
-            let active = identifiers(running())
+            let active = labels(running())
             var groups: [CacheGroup] = [], unreadable = 0, completed = 0
             var reports: [CacheSourceReport] = []
             for source in CacheSource.allCases {
@@ -301,6 +315,7 @@ public enum CacheCleanup {
         defer { fts_close(stream) }
 
         var files: [String: [CacheFile]] = [:]
+        var owner: String?, inUse = false
         var unreadable = 0, visited = 0
         let prefixLength = path.count + 1
         while true {
@@ -335,8 +350,12 @@ public enum CacheCleanup {
                       !isStoreFile((path as NSString).lastPathComponent) else { continue }
                 let relative = path.dropFirst(prefixLength)
                 guard root.accepts(relativeFile: relative, path: path, status: status, cutoff: cutoff) else { continue }
-                let group = root.groupName(for: relative), owner = root.owner(groupName: group)
-                if let owner, active.contains(owner.lowercased()) { continue }
+                let group = root.groupName(for: relative), folder = root.owner(of: relative)
+                if folder != owner {
+                    owner = folder
+                    inUse = folder.map { isInUse($0, by: active) } ?? false
+                }
+                if inUse { continue }
                 files[group, default: []].append(
                     CacheFile(path: path, bytes: Int64(status.st_blocks) * 512, root: root, owner: owner, stamp: FileStamp(status))
                 )
@@ -376,7 +395,7 @@ public enum CacheCleanup {
                 }
                 if file.owner != owner {
                     owner = file.owner
-                    inUse = owner.map { identifiers(running()).contains($0.lowercased()) } ?? false
+                    inUse = owner.map { isInUse($0, by: labels(running())) } ?? false
                 }
                 guard !inUse, let location, location.stillContains(file, cutoff: cutoff) else {
                     result.skipped.append(file)
@@ -394,10 +413,13 @@ public enum CacheCleanup {
         }
     }
 
+    /// A downloaded or unpacked file may bring the dates of its original along; the time
+    /// its own entry last changed tells since when it is here.
     private static func eligible(_ status: stat, device: dev_t, cutoff: TimeInterval) -> Bool {
         return status.st_dev == device && status.st_mode & S_IFMT == S_IFREG && status.st_nlink == 1
             && status.st_flags & excludedFlags == 0 && status.st_blocks > 0
             && isOld(status.st_atimespec, cutoff: cutoff) && isOld(status.st_mtimespec, cutoff: cutoff)
+            && isOld(status.st_ctimespec, cutoff: cutoff)
     }
 
     static func isOld(_ time: timespec, cutoff: TimeInterval) -> Bool {

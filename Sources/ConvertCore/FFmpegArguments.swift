@@ -22,17 +22,31 @@ enum FFmpegArguments {
         var channels: Int?
         /// The sound is stored without loss and with more than 16 bits per sample.
         var hasDeepSound = false
+        /// Empty when nobody could count them.
+        var soundTracks: [SoundTrack] = []
+        var hasSubtitles = false
+        /// Further sound tracks and the album cover come along, until a run with them has failed.
+        var extras = true
 
         init(duration: Double? = nil, hasVideo: Bool? = nil, hasAudio: Bool? = nil, width: Int? = nil, height: Int? = nil,
              pixelFormat: String? = nil, primaries: String? = nil, transfer: String? = nil, matrix: String? = nil, interlaced: Bool = false,
-             channels: Int? = nil, hasDeepSound: Bool = false) {
+             channels: Int? = nil, hasDeepSound: Bool = false, soundTracks: [SoundTrack] = [], hasSubtitles: Bool = false) {
             self.duration = duration; self.hasVideo = hasVideo; self.hasAudio = hasAudio; self.width = width; self.height = height
             self.pixelFormat = pixelFormat; self.primaries = primaries; self.transfer = transfer; self.matrix = matrix
             self.interlaced = interlaced; self.channels = channels; self.hasDeepSound = hasDeepSound
+            self.soundTracks = soundTracks; self.hasSubtitles = hasSubtitles
         }
 
         /// HLG or PQ: such a picture is never squeezed through an 8-bit encoder untouched.
         var isHDR: Bool { transfer == "arib-std-b67" || transfer == "smpte2084" }
+    }
+
+    struct SoundTrack: Equatable, Sendable {
+        /// It can come along. One track that ffmpeg has no decoder for, like the spatial sound of an iPhone, or
+        /// that is empty would fail the whole run.
+        var usable = true
+        /// Marked as the one to play.
+        var preferred = false
     }
 
     /// One ffmpeg run.
@@ -42,6 +56,8 @@ enum FFmpegArguments {
         let limit: Double?
         /// The target asked for H.264, and an HDR source was encoded as 10-bit HEVC instead.
         let keptHDRAsHEVC: Bool
+        /// Further sound tracks or a cover come along: nothing else is given a disposition.
+        var hasExtras: Bool { arguments.contains { $0.hasPrefix("-disposition") } }
     }
 
     // MARK: Asking
@@ -50,7 +66,7 @@ enum FFmpegArguments {
     static func probe(_ url: URL) -> [String] {
         ["-v", "error", "-print_format", "json",
          "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,pix_fmt,color_primaries,color_transfer,color_space,field_order,"
-             + "channels,sample_fmt,bits_per_raw_sample:stream_disposition=attached_pic",
+             + "channels,sample_fmt,bits_per_raw_sample:stream_disposition=attached_pic,default",
          path(url)]
     }
 
@@ -94,8 +110,16 @@ enum FFmpegArguments {
             // libopus refuses more than 256 kbit/s per channel.
             case .opus(let kbps): body += opusLayout + ["-b:a", "\(min(kbps, 256 * max(source.channels ?? 2, 1)))k"]
             case .ringtone(let kbps): body += ["-b:a", "\(kbps)k", "-t", "30"]; limit = 30
-            case .alac, .wav, .aiff, .flac: break
+            // On its own ffmpeg stores a lossy sound with 24 bits, in a file half as large again.
+            case .alac, .flac: if !source.hasDeepSound { body += ["-sample_fmt", sound == .alac ? "s16p" : "s16"] }
+            case .wav, .aiff: break
             }
+            // Ogg keeps the tags on the sound track, and ffmpeg takes them from the file's header only.
+            if keepMetadata, ["ogg", "oga", "opus"].contains(input.pathExtension.lowercased()) {
+                body += ["-map_metadata", "0", "-map_metadata", "0:s:a:0"]
+            }
+            // The album cover is a picture track; a film (capital V) is taken out again.
+            if keepMetadata, source.extras, case .mp3 = sound { body += ["-map", "0:v?", "-map", "-0:V?", "-c:v", "copy", "-disposition:v", "attached_pic"] }
             muxer = audioMuxer(sound)
             if muxer == "ipod" { body += ["-movflags", "+faststart"] }
         case .video(let container, let codec, let quality, let maxHeight, let removeAudio):
@@ -103,7 +127,7 @@ enum FFmpegArguments {
             muxer = named
             let mp4Family = ["mp4", "mov", "m4v"].contains(container)
             let level = quality == .high ? 0 : quality == .balanced ? 1 : 2
-            body = ["-map", "0:v:0"] + (removeAudio ? [] : ["-map", "0:a:0?"]) + ["-vf", deinterlace(source) + scale(maxShortSide: maxHeight)]
+            body = ["-map", "0:v:0"] + (removeAudio ? [] : soundMaps(source)) + ["-vf", deinterlace(source) + scale(maxShortSide: maxHeight)]
             if container == "webm" {
                 body += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", ["31", "35", "40"][level], "-deadline", "good", "-cpu-used", "4",
                          "-row-mt", "1"]
@@ -164,10 +188,12 @@ enum FFmpegArguments {
                                     "Task finished with error code", "Terminating thread", "Nothing was written into output file",
                                     "Error selecting an encoder", "Error opening output file", "Error opening input file", "Conversion failed!"]
 
-    /// The detail for a failed run: ffmpeg's last word on stderr that is not merely a consequence.
+    /// The detail for a failed run: ffmpeg's last word on stderr that is not merely a consequence, without the
+    /// part of ffmpeg that said it ("[in#0 @ 0x7844c30140] ").
     static func complaint(_ stderr: String) -> String {
         let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return lines.last { line in !aftermath.contains(where: line.contains) } ?? lines.last ?? "ffmpeg"
+        let word = lines.last { line in !aftermath.contains(where: line.contains) } ?? lines.last ?? "ffmpeg"
+        return word.replacingOccurrences(of: #"^(\[[^\]]* @ 0x[0-9a-f]+\] )+"#, with: "", options: .regularExpression)
     }
 
     /// Nil when the output is not ffprobe's JSON.
@@ -177,15 +203,20 @@ enum FFmpegArguments {
         if let format = root["format"] as? [String: Any], let text = format["duration"] as? String, let seconds = Double(text),
            seconds.isFinite, seconds > 0 { source.duration = seconds }
         for stream in root["streams"] as? [[String: Any]] ?? [] {
+            let disposition = stream["disposition"] as? [String: Any]
             switch stream["codec_type"] as? String {
-            case "audio" where source.hasAudio != true:
+            case "audio":
+                // Without a decoder there is no sample format, and an empty track has no channels.
+                source.soundTracks.append(SoundTrack(usable: stream["sample_fmt"] != nil && stream["channels"] as? Int != 0,
+                                                     preferred: disposition?["default"] as? Int == 1))
+                if source.hasAudio == true { continue }
                 source.hasAudio = true
                 source.channels = stream["channels"] as? Int
                 source.hasDeepSound = isDeep(codec: stream["codec_name"] as? String, format: stream["sample_fmt"] as? String,
                                              bits: (stream["bits_per_raw_sample"] as? String).flatMap { Int($0) })
             case "video" where source.hasVideo != true:
                 // Cover art is a video stream too, one frame long.
-                if let disposition = stream["disposition"] as? [String: Any], disposition["attached_pic"] as? Int == 1 { continue }
+                if disposition?["attached_pic"] as? Int == 1 { continue }
                 source.hasVideo = true
                 source.width = stream["width"] as? Int; source.height = stream["height"] as? Int
                 source.pixelFormat = stream["pix_fmt"] as? String
@@ -193,6 +224,7 @@ enum FFmpegArguments {
                 source.transfer = known(stream["color_transfer"] as? String)
                 source.matrix = known(stream["color_space"] as? String)
                 source.interlaced = ["tt", "bb", "tb", "bt"].contains(stream["field_order"] as? String)
+            case "subtitle": source.hasSubtitles = true
             default: break
             }
         }
@@ -210,19 +242,21 @@ enum FFmpegArguments {
                 if clock.count == 3 { source.duration = clock[0] * 3600 + clock[1] * 60 + clock[2] }
             } else if line.hasPrefix("Stream #") {
                 if source.hasVideo == nil { source.hasVideo = false; source.hasAudio = false }
-                if let audio = line.range(of: ": Audio: "), source.hasAudio != true {
-                    source.hasAudio = true
+                if line.contains(": Subtitle: ") { source.hasSubtitles = true }
+                if let audio = line.range(of: ": Audio: ") {
                     // "flac, 48000 Hz, 5.1(side), s32 (24 bit)"
                     let parts = topLevelParts(String(line[audio.upperBound...]))
+                    let words = parts.count > 3 ? parts[3].split { " ()".contains($0) }.map(String.init) : []
+                    source.soundTracks.append(SoundTrack(usable: ["u8", "s16", "s32", "s64", "flt", "dbl"].contains { words.first?.hasPrefix($0) == true },
+                                                         preferred: line.contains("(default)")))
+                    if source.hasAudio == true { continue }
+                    source.hasAudio = true
                     if parts.count > 2 {
                         let counts = parts[2].prefix { $0.isNumber || $0 == "." }.split(separator: ".").compactMap { Int($0) }
                         source.channels = parts[2] == "mono" ? 1 : counts.isEmpty ? 2 : counts.reduce(0, +)
                     }
-                    if parts.count > 3 {
-                        let words = parts[3].split { " ()".contains($0) }.map(String.init)
-                        source.hasDeepSound = isDeep(codec: parts[0].split(separator: " ").first.map(String.init), format: words.first,
-                                                     bits: words.count > 1 ? Int(words[1]) : nil)
-                    }
+                    source.hasDeepSound = isDeep(codec: parts[0].split(separator: " ").first.map(String.init), format: words.first,
+                                                 bits: words.count > 1 ? Int(words[1]) : nil)
                 }
                 guard let video = line.range(of: ": Video: "), source.hasVideo != true, !line.contains("(attached pic)") else { continue }
                 source.hasVideo = true
@@ -268,6 +302,15 @@ enum FFmpegArguments {
 
     private static func path(_ url: URL) -> String { "file:" + url.path }
 
+    /// All sound tracks that can come along. Only one stays marked to be played: QuickTime plays every marked
+    /// one at the same time, and some MKV files mark all of theirs.
+    private static func soundMaps(_ source: Source) -> [String] {
+        let usable = source.soundTracks.indices.filter { source.soundTracks[$0].usable }
+        guard source.extras, usable.count > 1 else { return ["-map", "0:a:\(usable.first ?? 0)?"] }
+        let main = usable.firstIndex { source.soundTracks[$0].preferred } ?? 0
+        return usable.flatMap { ["-map", "0:a:\($0)?"] } + ["-disposition:a", "-default", "-disposition:a:\(main)", "+default"]
+    }
+
     private static func audioCodec(_ sound: MediaConverter.Sound, deep: Bool = false) -> String {
         switch sound {
         case .aac, .ringtone: "aac"
@@ -296,8 +339,10 @@ enum FFmpegArguments {
     /// libopus refuses some layouts, among them the 5.1 of every AC-3 track; ffmpeg picks the nearest of these.
     private static let opusLayout = ["-af", "aformat=channel_layouts=7.1|5.1|stereo|mono"]
 
+    /// A lossy codec is decoded to floats or to 16 bits: whole numbers of 32 bits mean a lossless one, like DTS-HD Master Audio.
     private static func isDeep(codec: String?, format: String?, bits: Int?) -> Bool {
-        guard let codec, codec.hasPrefix("pcm_") || ["flac", "alac", "truehd", "mlp", "wavpack", "ape", "tta", "tak", "wmalossless"].contains(codec) else { return false }
+        guard let codec, codec.hasPrefix("pcm_") || format?.hasPrefix("s32") == true
+                || ["flac", "alac", "truehd", "mlp", "wavpack", "ape", "tta", "tak", "wmalossless"].contains(codec) else { return false }
         if let bits, bits > 0 { return bits > 16 }
         return ["s32", "s64", "flt", "dbl"].contains { format?.hasPrefix($0) == true }
     }

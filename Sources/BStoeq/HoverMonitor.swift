@@ -69,6 +69,9 @@ import ApplicationServices
         guard AXUIElementCopyAttributeValue(bar, kAXChildrenAttribute as CFString, &children) == .success,
               let elements = children as? [AXUIElement] else { return [] }
         return elements.compactMap { element in
+            // The temperatures have a menu of their own.
+            var name: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXIdentifierAttribute as CFString, &name) == .success, name as? String == ClimateBar.identifier { return nil }
             var position: CFTypeRef?, size: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
                   AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,

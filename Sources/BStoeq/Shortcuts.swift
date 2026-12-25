@@ -22,6 +22,8 @@ extension Notification.Name {
             let result = GetEventParameter(event, EventParamName(kEventParamDirectObject),
                 EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
             guard result == noErr else { return result }
+            // The toolbox has shortcuts of its own.
+            guard id.signature == 0x4241524C else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<ShortcutManager>.fromOpaque(context).takeUnretainedValue()
             owner.action?(id.id)
             return noErr
@@ -70,8 +72,30 @@ extension Notification.Name {
     }
 }
 
+/// What a key prints on the keyboard in use: on a Turkish F or a Dvorak keyboard the letters sit elsewhere, the shortcuts do not.
+@MainActor enum KeyName {
+    /// Arrows and Return are called the same everywhere.
+    static func letter(_ key: (code: UInt32, label: String)) -> String {
+        guard key.label.first?.isLetter == true, let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return key.label }
+        return letter(key.code, on: source) ?? key.label
+    }
+    static func letter(_ code: UInt32, on source: TISInputSource) -> String? {
+        guard let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let layout = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+        let languages = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages).map { Unmanaged<CFArray>.fromOpaque($0).takeUnretainedValue() as? [String] ?? [] }
+        var dead: UInt32 = 0, count = 0, characters = [UniChar](repeating: 0, count: 4)
+        let status = layout.withUnsafeBytes {
+            UCKeyTranslate($0.bindMemory(to: UCKeyboardLayout.self).baseAddress, UInt16(code), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, characters.count, &count, &characters)
+        }
+        guard status == noErr, count > 0 else { return nil }
+        let text = String(utf16CodeUnits: characters, count: count).uppercased(with: Locale(identifier: languages?.first ?? "en"))
+        return text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)).isEmpty ? nil : text
+    }
+}
+
 struct ShortcutRecorder: NSViewRepresentable {
-    let shortcut: Shortcut
+    /// nil: none has been chosen yet.
+    let shortcut: Shortcut?
     let language: AppLanguage
     let onRecord: (Shortcut) -> Bool
     func makeNSView(context: Context) -> RecorderButton {
@@ -86,7 +110,7 @@ struct ShortcutRecorder: NSViewRepresentable {
 }
 
 @MainActor final class RecorderButton: NSButton {
-    var shortcut = Shortcut.toggle
+    var shortcut: Shortcut? = Shortcut.toggle
     private(set) var recording = false
     var localizer = Localizer(language: .system)
     var onRecord: ((Shortcut) -> Bool)?
@@ -100,7 +124,7 @@ struct ShortcutRecorder: NSViewRepresentable {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     func refreshTitle() {
-        title = recording ? L("Tuşlara bas…") : shortcut.displayLabel(using: localizer)
+        title = recording ? L("Tuşlara bas…") : shortcut?.displayLabel(using: localizer) ?? L("Kısayol seç…")
         setAccessibilityLabel(L("Klavye kısayolunu değiştir"))
     }
     private func setRecording(_ value: Bool) {

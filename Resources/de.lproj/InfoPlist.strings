@@ -3,3 +3,7 @@
 "NSRemovableVolumesUsageDescription" = "BStoeq ermittelt beim Speicherscan Dateigrößen, vergleicht Dateien bei der Suche nach Duplikaten und greift auf die Dateien zu, die du für Archiv-, Konvertierungs- oder Dateiaktionen auswählst, und konvertiert neue Dateien in überwachten Ordnern.";
 "NSNetworkVolumesUsageDescription" = "BStoeq ermittelt beim Speicherscan Dateigrößen, vergleicht Dateien bei der Suche nach Duplikaten und greift auf die Dateien zu, die du für Archiv-, Konvertierungs- oder Dateiaktionen auswählst, und konvertiert neue Dateien in überwachten Ordnern.";
 "NSDownloadsFolderUsageDescription" = "BStoeq speichert hier Downloads, ermittelt Dateigrößen, sucht nach alten Installationspaketen und doppelten Dateien und greift auf die Dateien zu, die du für Archiv-, Konvertierungs- oder Dateiaktionen auswählst, und konvertiert neue Dateien in überwachten Ordnern.";
+"NSAppleEventsUsageDescription" = "BStoeq bittet macOS um das Ausschalten, wenn der von dir gestellte Ruhezustand-Timer abläuft.";
+"NSBluetoothAlwaysUsageDescription" = "BStoeq schaltet Bluetooth mit dem Flugmodus aus und wieder ein.";
+"NSCameraUsageDescription" = "BStoeq nutzt die Kamera, wenn du ein Foto oder Video aufnimmst oder einen Barcode liest.";
+"NSMicrophoneUsageDescription" = "BStoeq nutzt das Mikrofon, wenn du Ton aufnimmst oder einer Aufnahme Ton hinzufügst.";
