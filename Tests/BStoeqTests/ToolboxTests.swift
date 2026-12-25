@@ -598,15 +598,13 @@ final class ToolFileTests: ToolboxTestCase {
     }
     static func movie(at url: URL, seconds: Int = 2) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4), input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 320, AVVideoHeightKey: 180])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 320, kCVPixelBufferHeightKey as String: 180])
-        writer.add(input); writer.startWriting(); writer.startSession(atSourceTime: .zero)
+        let pictures = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil); try writer.start(); writer.startSession(atSourceTime: .zero)
         for frame in 0..<(seconds * 20) {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-            var buffer: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer); CVPixelBufferLockBaseAddress(buffer!, [])
+            var buffer: CVPixelBuffer?; CVPixelBufferCreate(nil, 320, 180, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer); CVPixelBufferLockBaseAddress(buffer!, [])
             memset(CVPixelBufferGetBaseAddress(buffer!), Int32(frame * 5 % 256), CVPixelBufferGetDataSize(buffer!)); CVPixelBufferUnlockBaseAddress(buffer!, [])
-            adaptor.append(buffer!, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 20))
+            try await pictures.append(CVReadOnlyPixelBuffer(unsafeBuffer: buffer!), with: CMTime(value: CMTimeValue(frame), timescale: 20))
         }
-        input.markAsFinished(); await writer.finishWriting()
+        pictures.finish(); await writer.finishWriting()
     }
     /// Nothing can be written into the folder until the test is over.
     private func lock(_ folder: URL) throws {

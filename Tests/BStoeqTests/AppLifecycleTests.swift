@@ -180,7 +180,7 @@ final class AppLifecycleTests: XCTestCase {
             scroll.contentView.scroll(to: .zero)
             var clicks = 0
             row.action = { clicks += 1 }
-            func click(_ y: CGFloat) {
+            @MainActor func click(_ y: CGFloat) {
                 for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
                     guard let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: 100, y: y), modifierFlags: [],
                         timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return XCTFail() }
