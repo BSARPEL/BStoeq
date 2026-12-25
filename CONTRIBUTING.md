@@ -13,8 +13,9 @@ Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu �
 
 ## Kaynak düzeni
 
-- `Sources/BStoeq` menü çubuğu uygulamasını, ayarları ve kullanıcı işlemlerini yönetir.
-- `Sources/BStoeqCore` disk, temizlik ve kopya dosya taramalarını, uygulama kaldırmayı, indirme seçeneklerini ve ortak modelleri içerir.
+- `Sources/BStoeq` menü çubuğu uygulamasını, ayarları ve kullanıcı işlemlerini yönetir. `Toolbox` klasörü araç kutusunun araçlarını ve sayfalarını, `Climate` klasörü sıcaklık ve fan sayfasını, menü çubuğundaki sıcaklık simgesini ve uyarıları içerir.
+- `Sources/BStoeqCore` disk, temizlik ve kopya dosya taramalarını, uygulama kaldırmayı, indirme seçeneklerini ve ortak modelleri içerir. `Toolbox` klasöründe araçların arayüzden bağımsız mantığı durur: araç listesi, zaman hesapları, metin ve birim dönüştürme, pencere yerleşimi, pano geçmişi ve sistem ölçümleri. Yeni bir araç `ToolKind` listesine eklenir.
+- `Sources/FanCore` algılayıcı ve fan okumayı, fan kurallarını, sınırları, uyarıları ve kayıt dosyasını içerir. `Sources/FanHelper` fan hızını yönetici yetkisiyle değiştiren küçük yardımcı programdır; `Sources/DriveSMART` disk sıcaklığını Apple’ın IOKit arayüzüyle okur. Testler gerçek fanlara yazmaz, sahte bir denetleyici kullanır.
 - `Sources/BStoeqRuntime` ve `Sources/MenuBarBridge` menü çubuğuyla sistem düzeyindeki etkileşimi sağlar.
 - `Sources/ConvertCore` dosya dönüştürücünün motorunu, biçim ve hedef listelerini, dönüştürücüleri (görüntü, PDF, belge, altyazı, tablo, ses ve video) ve sürükleme halkasının saf mantığını içerir. Dönüştürücüler yalnızca Apple çatılarını ve kullanıcının kurduğu `ffmpeg` ile `cwebp` araçlarını kullanır. Yeni bir dönüştürücü `Converter` protokolünü uygular ve `ConversionEngine.standardConverters()` listesine eklenir; `StandardConvertersTests` aynı dönüştürmeyi iki dönüştürücünün üstlenmediğini denetler.
 - `Sources/ArchiveCore` arşiv biçimlerini, 7-Zip süreçlerini ve dosya işlemlerini yönetir. `Sources/ArchiveWorkspace` arşiv penceresini ve dosya gezginini içerir.

@@ -67,10 +67,10 @@ final class ConverterManagerTests: XCTestCase {
             .appendingPathComponent("Resources/Tools/7zz")
     }
 
-    @MainActor private func makeManager(_ converters: [any Converter], limiter: ConversionLimiter = ConversionLimiter(),
+    @MainActor private func makeManager(_ converters: [any Converter], limiter: ConversionLimiter = ConversionLimiter(), turkish: Bool = false,
                                         detect: @escaping @Sendable () -> ConversionEnvironment = { ConversionEnvironment() }) -> ConverterManager {
         let trash = trash!
-        return ConverterManager(defaults: defaults, settings: { ConverterSettings() }, detect: detect, converters: converters,
+        return ConverterManager(defaults: defaults, settings: { ConverterSettings() }, turkish: { turkish }, detect: detect, converters: converters,
                                 limiter: limiter, fallbackFolder: fallback, archiveTool: sevenZip, moveToTrash: { url in
             try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent))
         })
@@ -299,6 +299,8 @@ final class ConverterManagerTests: XCTestCase {
         XCTAssertEqual(manager.history[0].sources, [bad.path])
         XCTAssertEqual(manager.history[0].targetID, "jpg")
         XCTAssertEqual(manager.history[0].converted, 1)
+        XCTAssertEqual(manager.history[1].problems.map(\.source), [gone.path])
+        XCTAssertEqual(manager.history[1].unlisted, 0, "What was tried again is not \"one more\"")
         XCTAssertTrue(fm.fileExists(atPath: root.appendingPathComponent("in/bad.jpg").path))
     }
 
@@ -355,7 +357,7 @@ final class ConverterManagerTests: XCTestCase {
         manager.pending = [photo]
         XCTAssertTrue(manager.offersResize(for: try target("jpg")))
         XCTAssertTrue(manager.offersResize(for: try target("compress")))
-        XCTAssertFalse(manager.offersResize(for: try target("half")), "It has a size of its own")
+        XCTAssertTrue(manager.offersResize(for: try target("half")))
         XCTAssertFalse(manager.offersResize(for: try target("pdf")))
         manager.pending = [pdf, photo]
         XCTAssertTrue(manager.offersResize(for: try target("png")))
@@ -366,6 +368,26 @@ final class ConverterManagerTests: XCTestCase {
         manager.startPending()
         try await settle { manager.history.count == 1 }
         XCTAssertEqual(seen.value, [.original])
+    }
+
+    @MainActor func testInItsOwnFormatAPictureGetsTheChosenSizeAndHalfWithoutAChoice() async throws {
+        let seen = Box<[ImageResize]>([]), photo = try write("in/a.png")
+        let manager = makeManager([Stand(["png"]) { request, context in
+            seen.change { $0.append(request.options.imageResize) }
+            if seen.value.count == 2 { throw ConversionFailure("Dönüştürülemedi: %@", detail: "x") }
+            return try await Stand.write(request, context)
+        }])
+        for (count, size) in [(1, ImageResize.original), (2, .long1280)] {
+            manager.pending = [photo]; manager.targetID = "half"; manager.draftResize = size
+            manager.startPending()
+            try await settle { manager.history.count == count }
+        }
+        manager.retry(manager.history[0])
+        try await settle { manager.history.count == 3 }
+        XCTAssertEqual(seen.value, [.half, .long1280, .long1280])
+        let titles = ["Görsel boyutlandır", "Görsel boyutlandır", "Yarı boyuta küçült"]
+        XCTAssertEqual(manager.history.map(\.targetTitle), titles, "Half is named only where it was half")
+        XCTAssertEqual(manager.activities.map(\.targetTitle), titles)
     }
 
     @MainActor func testAfterAPageJobTheListKeepsFailedAndCancelledFilesAndTheDraftResets() async throws {
@@ -489,6 +511,17 @@ final class ConverterManagerTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: "converter.workFolders"), [])
     }
 
+    @MainActor func testTheToolOfACrashedRunIsEndedWithItsWorkFolder() async throws {
+        let stale = try write("x/TemporaryItems/NSIRD_BStoeq_1/partial.webm").deletingLastPathComponent()
+        defaults.set([stale.path], forKey: "converter.workFolders")
+        let tool = Task { try await ToolProcess.run(URL(fileURLWithPath: "/bin/sleep"), arguments: ["30"], markedIn: stale) }
+        try await settle("the mark") { (try? String(contentsOf: stale.appendingPathComponent(".tool"), encoding: .utf8))?.hasSuffix("/bin/sleep") == true }
+        makeManager([]).discardStaleWorkFolders()
+        let end = try await tool.value
+        XCTAssertEqual(end.status, SIGKILL)
+        XCTAssertFalse(fm.fileExists(atPath: stale.path))
+    }
+
     @MainActor func testTheIntroShowsOnceAfterTheFirstRingHasClosed() {
         let manager = makeManager([])
         manager.donutClosed()
@@ -599,12 +632,12 @@ final class ConverterManagerTests: XCTestCase {
         try XCTSkipUnless(fm.isExecutableFile(atPath: sevenZip.path), "The bundled 7-Zip is missing")
         let manager = makeManager([])
         let linked = try write("docs/linked/real.txt").deletingLastPathComponent()
-        try fm.createSymbolicLink(atPath: linked.appendingPathComponent("shortcut").path, withDestinationPath: "real.txt")
+        try fm.createSymbolicLink(atPath: linked.appendingPathComponent("shortcut").path, withDestinationPath: "../../real.txt")
         manager.perform(.zip, on: [linked], origin: .page)
         let zip = try XCTUnwrap(manager.activities.first)
         try await settle("the zip") { activity(manager, zip.id)?.phase == .finished }
         XCTAssertEqual(activity(manager, zip.id)?.problems,
-                       [.init(name: "linked", message: UserMessage("Kısayol içeren klasörler arşivlenemiyor: %@", detail: "shortcut"), failed: true)])
+                       [.init(name: "linked", message: UserMessage("Arşivin dışına çıkan bağlantılar ve sabit bağlantılar desteklenmiyor: %@", detail: "linked/shortcut"), failed: true)])
         XCTAssertEqual(manager.history.first?.retryable().map(\.path), [linked.path])
         XCTAssertEqual(names(in: "docs"), ["linked"])
 
@@ -613,6 +646,16 @@ final class ConverterManagerTests: XCTestCase {
         let refused = try XCTUnwrap(manager.activities.first)
         try await settle("the refused zip") { activity(manager, refused.id)?.phase == .finished }
         XCTAssertEqual(activity(manager, refused.id)?.problems.map(\.message), [UserMessage("Arşivde kullanılamayan ad veya yol: %@", detail: "tab\there.txt")])
+
+        let part = root.appendingPathComponent("rar/teile.part1.rar")
+        try write("rar/a.zip"); try Data(base64Encoded: "UmFyIRoHAQBTKjRFAwEAAbzePx0QAhICBASkgwJtSIOeAAEBYWFij4I9QgMFAAE=")!.write(to: part)
+        for (archive, message) in [(root.appendingPathComponent("rar/a.zip"), UserMessage("Arşiv bozuk veya eksik.")),
+                                   (part, UserMessage("Arşivin bir parçası eksik: %@", detail: "teile.part2.rar"))] {
+            manager.perform(.extract, on: [archive], origin: .page)
+            let broken = try XCTUnwrap(manager.activities.first)
+            try await settle("the broken archive") { activity(manager, broken.id)?.phase == .finished }
+            XCTAssertEqual(activity(manager, broken.id)?.problems.map(\.message), [message])
+        }
 
         let secret = try write("locked/secret.txt"), locked = root.appendingPathComponent("locked/secret.zip")
         _ = try await ArchiveService(tool: sevenZip).create(files: [secret], at: locked, options: ArchiveOptions(), password: "pw", control: JobControl())
@@ -625,6 +668,17 @@ final class ConverterManagerTests: XCTestCase {
         XCTAssertEqual(activity(manager, extract.id)?.failed, 0)
         XCTAssertNil(activity(manager, extract.id)?.recordID)
         XCTAssertEqual(names(in: "locked"), ["secret.txt", "secret.zip"])
+    }
+
+    /// An old ZIP does not say in which code page its names are.
+    @MainActor func testTheLanguageOfTheAppDecidesHowOldNamesAreRead() async throws {
+        try XCTSkipUnless(fm.isExecutableFile(atPath: sevenZip.path), "The bundled 7-Zip is missing")
+        let manager = makeManager([], turkish: true), archive = try write("old/eski.zip")
+        try XCTUnwrap(Data(base64Encoded: "UEsDBBQAAAAAAAAAIVmDFtyMAQAAAAEAAAAJAAAAjacvnp8udHh0eFBLAQIUABQAAAAAAAAAIVmDFtyMAQAAAAEAAAAJAAAAAAAAAAAAIAAAAAAAAACNpy+eny50eHRQSwUGAAAAAAEAAQA3AAAAKAAAAAAA")).write(to: archive)
+        manager.perform(.extract, on: [archive], origin: .donut(.zero))
+        try await settle("the extraction") { manager.activities.first?.phase == .finished }
+        XCTAssertEqual(names(in: "old/eski"), ["ığ"])
+        XCTAssertEqual(names(in: "old/eski/ığ"), ["Şş.txt"])
     }
 
     @MainActor func testOnlyTheFirstOfSeveralLockedArchivesIsOpenedAndTheOthersCountAsFailed() async throws {

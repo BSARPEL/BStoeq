@@ -58,6 +58,38 @@ final class FileOperationTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "new")
     }
 
+    /// "Locked" in the Finder comes along with a copy, which could then be neither moved into place nor removed.
+    func testLockedFilesAreCopiedAndStayLocked() throws {
+        let alone = try file("input/alone.txt"), whole = try file("input/whole/a.txt").deletingLastPathComponent(), inside = try file("input/open/b.txt"), aim = try file("aim.txt"), link = folder.appendingPathComponent("input/link")
+        try fm.createSymbolicLink(at: link, withDestinationURL: aim)
+        let locked = [alone, whole, inside, aim]
+        for url in locked { XCTAssertEqual(chflags(url.path, UInt32(UF_IMMUTABLE)), 0) }
+        func isLocked(_ url: URL) throws -> Bool { var info = stat(); XCTAssertEqual(lstat(url.path, &info), 0, url.path); return info.st_flags & UInt32(UF_IMMUTABLE) != 0 }
+        let output = folder.appendingPathComponent("output"), sources = [alone, whole, inside.deletingLastPathComponent(), link]
+        defer { for url in locked + [output.appendingPathComponent("open/b.txt")] { chflags(url.path, 0) } }
+        try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        XCTAssertEqual(try FileOperations.copy(sources, to: output, control: JobControl()).map(\.lastPathComponent), ["alone.txt", "whole", "open", "link"])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: output.path).sorted(), ["alone.txt", "link", "open", "whole"])
+        for url in locked { XCTAssertTrue(try isLocked(url), url.lastPathComponent) }
+        // Taken back as a whole when a later one fails.
+        let unreadable = try file("input/unreadable.txt"); chmod(unreadable.path, 0)
+        XCTAssertThrowsError(try FileOperations.copy([inside.deletingLastPathComponent(), unreadable], to: output, control: JobControl()))
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: output.path).sorted(), ["alone.txt", "link", "open", "whole"])
+    }
+
+    /// A folder from a disk image, and one that nobody may delete, like Documents: the copy has the same rights at first.
+    func testProtectedFoldersAreCopiedToo() throws {
+        let readOnly = try file("input/image/a.txt").deletingLastPathComponent(), kept = try file("input/kept/b.txt").deletingLastPathComponent()
+        chmod(readOnly.path, 0o555); defer { chmod(readOnly.path, 0o755) }
+        let rule = Process(); rule.executableURL = URL(fileURLWithPath: "/bin/chmod"); rule.arguments = ["+a", "group:everyone deny delete", kept.path]; try rule.run(); rule.waitUntilExit(); XCTAssertEqual(rule.terminationStatus, 0)
+        defer { if let empty = acl_init(0) { acl_set_link_np(kept.path, ACL_TYPE_EXTENDED, empty); acl_free(UnsafeMutableRawPointer(empty)) } }
+        let output = folder.appendingPathComponent("output"); try fm.createDirectory(at: output, withIntermediateDirectories: true)
+        XCTAssertEqual(try FileOperations.copy([readOnly, kept], to: output, control: JobControl()).map(\.lastPathComponent), ["image", "kept"])
+        XCTAssertEqual(try fm.contentsOfDirectory(atPath: output.path).sorted(), ["image", "kept"])
+        XCTAssertEqual(try ["image/a.txt", "kept/b.txt"].map { try String(contentsOf: output.appendingPathComponent($0), encoding: .utf8) }, ["original", "original"])
+        XCTAssertEqual(try fm.attributesOfItem(atPath: readOnly.path)[.posixPermissions] as? Int, 0o555)
+    }
+
     func testCopyRejectsDirectoryIntoItselfIncludingRootAndSymlinkAlias() throws {
         let source = try file("source/nested/item.txt").deletingLastPathComponent().deletingLastPathComponent()
         let nested = source.appendingPathComponent("nested")

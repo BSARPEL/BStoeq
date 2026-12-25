@@ -86,34 +86,25 @@ struct ProcessOutputFilter {
 }
 
 public enum ProcessRunner {
-    /// Has the shell put the bytes together from an ASCII script and then become the tool. Only arguments that
-    /// Process would change are in the script, as numbers, so nothing in a name is ever read as shell text.
-    /// `nil` when there is nothing to keep.
-    static func shellArguments(tool: URL, arguments: [String]) -> [String]? {
-        var script = "exec \"$0\"", plain: [String] = []
-        for argument in arguments {
-            if argument.utf8.elementsEqual(argument.decomposedStringWithCanonicalMapping.utf8) {
-                plain.append(argument)
-                script += " \"${\(plain.count)}\""
-            } else {
-                script += " \"$(printf '%b' '" + argument.utf8.map { "\\0" + String($0, radix: 8) }.joined() + "')\""
-            }
-        }
-        return plain.count == arguments.count ? nil : ["-c", script, tool.path] + plain
+    /// What the engine found wrong with the archive itself. The files it lists follow a line of dashes; their names say nothing.
+    static func verdict(in output: String) -> ArchiveError? {
+        let own = output.range(of: "\n----------\n").map { output[..<$0.lowerBound] } ?? output[...]
+        if let link = own.firstMatch(of: #/ERROR: Dangerous link path was ignored : (.+?) : /#) { return .linksUnsupported(String(link.1)) }
+        if let part = own.firstMatch(of: #/Missing volume : (.+)/#) { return .message("VOLUME_MISSING: " + part.1) }
+        let damaged = own.matches(of: #/ERROR: (?:Data Error|CRC Failed|Unexpected end of data|Unavailable data|Headers Error) : (.+)/#).map(\.1)
+        if !damaged.isEmpty { return .message("ARCHIVE_DAMAGED: " + damaged.prefix(5).joined(separator: "\n") + (damaged.count > 5 ? "\n…" : "")) }
+        let unreadable = ["Cannot open the file as ", "\nUnexpected end of archive", "\nHeaders Error"].contains { own.contains($0) }
+        return unreadable ? .message("ARCHIVE_UNREADABLE") : nil
     }
 
-    /// Process hands over every argument with its accents decomposed. `exactArguments` keeps the bytes as they are,
-    /// for names that must match what an archive made on another system holds.
-    public static func run(tool: URL, arguments: [String], exactArguments: Bool = false, directory: URL? = nil,
+    /// Process hands over every argument with its accents decomposed. Names that must match those in an archive go into a file.
+    public static func run(tool: URL, arguments: [String], directory: URL? = nil,
                            password: String = "", control: JobControl,
                            output: @escaping @Sendable (String) -> Void = { _ in }) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = tool; process.arguments = arguments; process.currentDirectoryURL = directory
-                if exactArguments, let shell = shellArguments(tool: tool, arguments: arguments) {
-                    process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = shell
-                }
                 var environment = ProcessInfo.processInfo.environment
                 environment["LC_ALL"] = "en_US.UTF-8"; environment["LANG"] = "en_US.UTF-8"
                 environment.removeValue(forKey: "RAR")
@@ -121,6 +112,8 @@ public enum ProcessRunner {
                 let pipe = Pipe(); process.standardOutput = pipe; process.standardError = pipe
                 let input = Pipe(); process.standardInput = password.isEmpty ? FileHandle.nullDevice : input
                 do {
+                    // For more, Process raises an exception that Swift cannot catch, and the whole app is gone. Only RAR still gets every name this way.
+                    guard arguments.count <= 4096 else { throw ArchiveError.message("TOO_MANY_FILES") }
                     try control.launch(process)
                     if !password.isEmpty {
                         // Interactive stdin avoids exposing the password in the process argument list.
@@ -160,6 +153,7 @@ public enum ProcessRunner {
                         if lower.contains("wrong password") || lower.contains("encrypted archive") || (password.isEmpty && lower.contains("enter password")) {
                             throw ArchiveError.password
                         }
+                        if let verdict = verdict(in: raw) { throw verdict }
                         throw ArchiveError.engine(process.terminationStatus, String(text.suffix(6000)))
                     }
                     continuation.resume(returning: raw)

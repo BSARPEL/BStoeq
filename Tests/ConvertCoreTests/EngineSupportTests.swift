@@ -1,3 +1,4 @@
+import AppKit
 import CoreText
 import os
 import XCTest
@@ -100,14 +101,14 @@ final class EngineSupportTests: XCTestCase {
         }
     }
 
-    func testTextIsRecognisedTopToBottomAndCancellingStopsIt() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["BSTOEQ_VISION_TESTS"] == "1", "Set BSTOEQ_VISION_TESTS=1 to run the Vision models")
-        let lines = ["Merhaba dünya", "İkinci satır burada", "Third line in English"]
-        let width = 1200, height = 500
-        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
-        context.setFillColor(CGColor(gray: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    /// A page 1200 pixels wide with a line of black text every 130 pixels.
+    private func page(_ lines: [String], height: Int, background: CGColor? = CGColor(gray: 1, alpha: 1)) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1200, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        if let background {
+            context.setFillColor(background)
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: height))
+        }
         let font = CTFontCreateWithName("Helvetica Neue" as CFString, 56, nil)
         for (row, text) in lines.enumerated() {
             let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: CGColor(gray: 0, alpha: 1)] as [CFString: Any]
@@ -115,12 +116,68 @@ final class EngineSupportTests: XCTestCase {
             context.textPosition = CGPoint(x: 60, y: height - 130 - row * 130)
             CTLineDraw(line, context)
         }
-        let image = try XCTUnwrap(context.makeImage())
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    func testLongPicturesAreCutAndTransparentOnesAreAlsoPutOnWhite() throws {
+        let page = try page([], height: 2400), long = try self.page([], height: 12_000)
+        XCTAssertEqual(page.visionParts(height: 1, overlap: 0.25).map(\.area), [CGRect(x: 0, y: 0, width: 1200, height: 2400)])
+        for (height, overlap) in [(1.0, 0.25), (2, 1)] {
+            let areas = long.visionParts(height: height, overlap: overlap).map(\.area)
+            XCTAssertGreaterThan(areas.count, 8)
+            XCTAssertEqual(areas.first?.minY, 0)
+            XCTAssertEqual(areas.last?.maxY, 12_000)
+            for (upper, lower) in zip(areas, areas.dropFirst()) { XCTAssertEqual(upper.maxY - lower.minY, 1200 * overlap) }
+        }
+        XCTAssertEqual(page.visionReadings.count, 1, "An alpha channel alone, as every screenshot has it, costs nothing")
+        XCTAssertEqual(try self.page(["Yazı"], height: 500, background: nil).visionReadings.count, 2)
+    }
+
+    func testTextIsRecognisedTopToBottomAndCancellingStopsIt() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["BSTOEQ_VISION_TESTS"] == "1", "Set BSTOEQ_VISION_TESTS=1 to run the Vision models")
+        let lines = ["Merhaba dünya", "İkinci satır burada", "Third line in English"]
+        let image = try page(lines, height: 500)
         let text = try TextRecognition.text(in: image, isCancelled: { false })
         // The order is what is tested here; the recogniser may read a dotted capital İ as I.
         func plain(_ line: String) -> String { line.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en")) }
         XCTAssertEqual(text.split(separator: "\n").map { plain(String($0)) }, lines.map(plain))
         XCTAssertTrue(text.contains("dünya") && text.contains("satır"), "Turkish letters come back as letters: \(text)")
         XCTAssertThrowsError(try TextRecognition.text(in: image, isCancelled: { true })) { XCTAssertTrue($0 is CancellationError) }
+    }
+
+    func testTextIsFoundInLongAndTransparentPicturesAndInOtherScripts() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["BSTOEQ_VISION_TESTS"] == "1", "Set BSTOEQ_VISION_TESTS=1 to run the Vision models")
+        let lines = (1...90).map { "\($0). paragraf burada" }
+        let found = try TextRecognition.text(in: page(lines, height: 12_000), isCancelled: { false }).split(separator: "\n").map(String.init)
+        XCTAssertEqual(found.count, lines.count, "Every line once")
+        XCTAssertGreaterThan(zip(found, lines).filter { $0 == $1 }.count, 80, "In order, though a digit may be misread")
+        XCTAssertEqual(try TextRecognition.text(in: page(["Siyah harfler"], height: 500, background: nil), isCancelled: { false }), "Siyah harfler")
+        XCTAssertEqual(try TextRecognition.text(in: page(["今天天气很好"], height: 500), isCancelled: { false }), "今天天气很好")
+        let lesson = ["Çince dersi: merhaba demek", "你好", "Teşekkür ederim", "谢谢", "Günaydın", "早上好"]
+        XCTAssertEqual(try TextRecognition.text(in: page(lesson, height: 900), isCancelled: { false }), lesson.joined(separator: "\n"))
+    }
+
+    func testIconsAreNotTakenForChineseCharacters() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["BSTOEQ_VISION_TESTS"] == "1", "Set BSTOEQ_VISION_TESTS=1 to run the Vision models")
+        let rows = [("square.grid.3x3", "Sağ üst köşe"), ("square.grid.2x2", "Sağ alt köşe"), ("trash", "Şifreler"), ("doc.on.doc", "Çöp Sepeti")]
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        for size in [20.0, 24, 32] {
+            let height = size * 9.2 + 110
+            let context = try XCTUnwrap(CGContext(data: nil, width: 700, height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            let white = NSImage.SymbolConfiguration(pointSize: size, weight: .regular).applying(.init(paletteColors: [.white]))
+            for (row, (icon, label)) in rows.enumerated() {
+                let y = height - 130 - Double(row) * size * 2.3
+                let symbol = try XCTUnwrap(NSImage(systemSymbolName: icon, accessibilityDescription: nil)?.withSymbolConfiguration(white))
+                symbol.draw(at: NSPoint(x: 60, y: y), from: .zero, operation: .sourceOver, fraction: 1)
+                NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.white])
+                    .draw(at: NSPoint(x: 60 + size * 2, y: y))
+            }
+            let text = try TextRecognition.text(in: XCTUnwrap(context.makeImage()), isCancelled: { false })
+            XCTAssertNil(text.firstMatch(of: #/[\p{L}--\p{Script=Latin}]/#), text)
+            for (_, label) in rows { XCTAssertTrue(text.contains(label), text) }
+        }
     }
 }

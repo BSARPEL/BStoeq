@@ -78,8 +78,9 @@ extension SMAppService: LoginItemService {
     let permissions = PermissionsManager()
     /// Lazy because its closures read the model, which does not exist yet while the stored properties are set.
     private(set) lazy var converter = ConverterManager(defaults: defaults, settings: { [weak self] in self?.preferences.converter ?? ConverterSettings() },
-                                                       localize: { [weak self] in self?.localizer.text($0) ?? $0 })
+                                                       localize: { [weak self] in self?.localizer.text($0) ?? $0 }, turkish: { [weak self] in self?.localizer.language == .turkish })
     private(set) lazy var watch = WatchFolderManager(converter: converter, settings: { [weak self] in self?.preferences.converter ?? ConverterSettings() })
+    private(set) lazy var toolbox = Toolbox(defaults: defaults, localize: { [weak self] in self?.localizer ?? Localizer(language: .system) })
     var onChange: (() -> Void)?
     var onShortcutChange: (() -> Void)?
     var onLanguageChange: (() -> Void)?

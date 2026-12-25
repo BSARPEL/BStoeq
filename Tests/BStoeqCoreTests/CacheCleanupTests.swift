@@ -1,10 +1,13 @@
+import AppKit
 import Darwin
 import XCTest
 @testable import BStoeqCore
 
 final class CacheCleanupTests: XCTestCase {
     private let manager = FileManager.default
-    private let now = Date()
+    // A forward clock: no call can set back when a fixture file itself came here.
+    private let now = Date().addingTimeInterval(60 * 86_400)
+    private let none = { RunningAppSnapshot() }
     private var home: URL!
     private var caches: URL!
     private var trash: URL!
@@ -42,7 +45,7 @@ final class CacheCleanupTests: XCTestCase {
     }
 
     private func scan(mounts: Set<String> = []) throws -> CacheScanResult {
-        try CacheCleanup.scan(home: home.path, now: now, mountPoints: mounts)
+        try CacheCleanup.scan(home: home.path, now: now, mountPoints: mounts, running: none)
     }
 
     private func moveToTestTrash(_ url: URL) throws {
@@ -109,7 +112,7 @@ final class CacheCleanupTests: XCTestCase {
         try handle.close()
         try setAge(of: rewritten, accessedDaysAgo: 45, modifiedDaysAgo: 35)
 
-        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: [], moveToTrash: moveToTestTrash)
+        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: [], running: none, moveToTrash: moveToTestTrash)
         XCTAssertEqual(result.moved.count, 1)
         XCTAssertEqual(result.skipped.count, 4)
         XCTAssertEqual(result.failed.count, 0)
@@ -129,7 +132,7 @@ final class CacheCleanupTests: XCTestCase {
         try manager.moveItem(at: parent, to: outside)
         try manager.createSymbolicLink(at: parent, withDestinationURL: outside)
         // The final file still has the reviewed device, inode and timestamps.
-        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: [], moveToTrash: moveToTestTrash)
+        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: [], running: none, moveToTrash: moveToTestTrash)
         XCTAssertEqual(result.skipped.count, 1)
         XCTAssertTrue(result.moved.isEmpty)
         XCTAssertTrue(manager.fileExists(atPath: outside.appendingPathComponent("cache.bin").path))
@@ -165,7 +168,7 @@ final class CacheCleanupTests: XCTestCase {
         XCTAssertEqual(reviewed.count, 2)
         XCTAssertEqual(try scan(mounts: mounts).groups.flatMap(\.files).map(\.path), [ordinary.path])
 
-        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: mounts, moveToTrash: moveToTestTrash)
+        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: mounts, running: none, moveToTrash: moveToTestTrash)
         XCTAssertEqual(result.skipped.count, 1)
         XCTAssertEqual(result.moved.count, 1)
         XCTAssertTrue(result.failed.isEmpty)
@@ -177,7 +180,7 @@ final class CacheCleanupTests: XCTestCase {
         let denied = try write("sample/a.bin")
         let allowed = try write("sample/b.bin")
         let reviewed = try scan().groups.flatMap(\.files).sorted { $0.path < $1.path }
-        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: []) { url in
+        let result = CacheCleanup.clean(reviewed, home: home.path, now: now, mountPoints: [], running: none) { url in
             if url.path == denied.path { throw CocoaError(.fileWriteNoPermission) }
             try self.moveToTestTrash(url)
         }
@@ -199,7 +202,7 @@ final class CacheCleanupTests: XCTestCase {
         XCTAssertEqual(offered.unreadable, 0)
 
         // Closed during the scan, opened again while the files are moving.
-        let reviewed = try CacheCleanup.scan(home: home.path, now: now, mountPoints: [], running: { RunningAppSnapshot() })
+        let reviewed = try scan()
         XCTAssertEqual(paths(reviewed), [daily.path, idle.path, container.path])
         let files = reviewed.groups.flatMap(\.files).sorted { $0.path == idle.path && $1.path != idle.path }
         var launched = false
@@ -211,5 +214,40 @@ final class CacheCleanupTests: XCTestCase {
         XCTAssertEqual(result.moved.map(\.path), [idle.path])
         XCTAssertEqual(Set(result.skipped.map(\.path)), [daily.path, container.path])
         XCTAssertTrue(manager.fileExists(atPath: daily.path))
+    }
+
+    func testOpenAppsAreKnownByNameBehindATeamAndInsideAVendorsFolder() throws {
+        let entry = "Cache/Cache_Data/abcd0123456789ef_0"
+        let used = ["Caches/Google/Chrome/Default/page.bin", "Caches/Google/AndroidStudio2026.1/index.bin", "Caches/com.example.mail.ShipIt/update.bin",
+                    "Logs/Slack/run.log.1", "Application Support/Slack/" + entry, "Group Containers/6N38VWS5BX.org.example.Sohbet/Library/Caches/x.bin",
+                    "Developer/Xcode/DerivedData/ModuleCache.noindex/a.pcm"]
+        let idle = ["Caches/loose.bin", "Caches/Google/DriveFS/page.bin", "Caches/Homebrew/downloads/slack/app.zip", "Application Support/Slackware/" + entry,
+                    "Group Containers/6N38VWS5BX.org.example.Sohbetim/Library/Caches/x.bin"]
+        for path in used + idle { try write("Library/" + path, in: home) }
+        for app in ["Slack", "Slackware"] { try write("Library/Application Support/\(app)/Local State", in: home) }
+        func paths(_ files: [CacheFile]) -> Set<String> { Set(files.map { String($0.path.dropFirst(home.path.count + "/Library/".count)) }) }
+        // The last name is that of a service of macOS: a text direction mark and nothing to see.
+        let open = RunningAppSnapshot(identifiers: ["com.example.Mail", "org.example.sohbet", "com.apple.dt.Xcode"],
+                                      names: ["Google Chrome", "Android Studio", "Slack", "\u{200E}"])
+        let offered = try CacheCleanup.scan(home: home.path, now: now, mountPoints: [], running: { open })
+        XCTAssertEqual(paths(offered.groups.flatMap(\.files)), Set(idle))
+        let all = try scan().groups.flatMap(\.files)
+        XCTAssertEqual(paths(all), Set(used + idle))
+        let result = CacheCleanup.clean(all, home: home.path, now: now, mountPoints: [], running: { open }) { _ in }
+        XCTAssertEqual(paths(result.moved), Set(idle))
+        XCTAssertEqual(paths(result.skipped), Set(used))
+    }
+
+    func testTheSnapshotOfOpenAppsHoldsBothTheirNames() throws {
+        let app = try XCTUnwrap(NSWorkspace.shared.runningApplications.first { $0.localizedName != nil && $0.bundleURL != nil })
+        let names = [app.localizedName, app.bundleURL?.deletingPathExtension().lastPathComponent].compactMap { $0 }
+        XCTAssertTrue(RunningAppSnapshot.current().names.isSuperset(of: names), "\(names)")
+    }
+
+    func testAFreshFileWithTheDatesOfItsOriginalIsNotOffered() throws {
+        // What a download or an unpacked archive looks like: read and written long ago, here since today.
+        let file = try write("Homebrew/downloads/abc--wget.bottle.tar.gz", accessedDaysAgo: 120, modifiedDaysAgo: 120)
+        XCTAssertTrue(try CacheCleanup.scan(home: home.path, mountPoints: [], running: none).groups.isEmpty)
+        XCTAssertEqual(try scan().groups.flatMap(\.files).map(\.path), [file.path])
     }
 }

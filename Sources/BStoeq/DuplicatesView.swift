@@ -41,7 +41,10 @@ struct DuplicatesView: View {
                 if let report = finder.report { outcome(report) }
                 // Above the result: "nothing found" means little when most files were not compared.
                 if let skipped = Self.skippedNote(finder.skipped, model.localizer) {
-                    note(skipped, icon: "icloud", color: Palette.accent).accessibilityIdentifier("duplicates-skipped")
+                    note(skipped, icon: "cloud", color: Palette.accent).accessibilityIdentifier("duplicates-skipped")
+                }
+                if let small = Self.tooSmallNote(finder.tooSmall, below: finder.minimumBytes, model.localizer) {
+                    note(small, icon: "line.3.horizontal.decrease.circle", color: Palette.accent).accessibilityIdentifier("duplicates-too-small")
                 }
                 result
                 if finder.unreadable > 0 { accessNote }
@@ -54,6 +57,12 @@ struct DuplicatesView: View {
         guard count > 0 else { return nil }
         let items = count == 1 ? localizer.text("1 öğe") : localizer.text("%d öğe", count)
         return localizer.text("Yalnızca bulutta ya da başka bir diskte olduğu için karşılaştırılmayan · %@", items)
+    }
+
+    static func tooSmallNote(_ count: Int, below limit: Int64, _ localizer: Localizer) -> String? {
+        guard count > 0 else { return nil }
+        let files = count == 1 ? localizer.text("1 dosya") : localizer.text("%d dosya", count)
+        return localizer.text("%@ sınırının altında kaldığı için karşılaştırılmayan · %@", DiskView.bytes(limit, language: localizer.language), files)
     }
 
     // MARK: Choosing what to scan
@@ -276,7 +285,7 @@ struct DuplicatesView: View {
                 }
                 Text(date).font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit()
                     .frame(minWidth: 82, alignment: .trailing)
-            }
+            }.contentShape(Rectangle())
         }.toggleStyle(.checkbox).disabled(busy || last)
             .help(last ? L("Her gruptan en az bir kopya yerinde kalır.") : "")
             .padding(.leading, 46).padding(.trailing, 14).padding(.vertical, 5)

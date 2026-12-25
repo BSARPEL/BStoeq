@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import BStoeqCore
 
 /// What macOS currently allows BStoeq to do. Accessibility is tracked by `AppModel`.
@@ -16,6 +17,9 @@ import BStoeqCore
     }
 
     @Published private(set) var fullDisk = PermissionState.unknown
+    @Published private(set) var screen = PermissionState.denied
+    @Published private(set) var camera = PermissionState.unknown
+    @Published private(set) var microphone = PermissionState.unknown
     @Published private(set) var folders: [Folder: PermissionState] = [:]
     @Published private(set) var checking = Set<Folder>()
 
@@ -45,9 +49,20 @@ import BStoeqCore
         fullDisk == .granted ? .granted : folders[folder] ?? .unknown
     }
 
+    private static func state(_ media: AVMediaType) -> PermissionState {
+        switch AVCaptureDevice.authorizationStatus(for: media) {
+        case .authorized: .granted
+        case .notDetermined: .unknown
+        default: .denied
+        }
+    }
+
     /// Reads the states that can be read without making macOS ask anything.
     func refresh() {
         generation += 1
+        // None of these three makes macOS ask.
+        screen = CGPreflightScreenCaptureAccess() ? .granted : .denied
+        camera = Self.state(.video); microphone = Self.state(.audio)
         let generation = generation
         let known = checked.map { ($0, path(of: $0)) }
         DispatchQueue.global(qos: .userInitiated).async { [weak self, fullDiskProbes] in

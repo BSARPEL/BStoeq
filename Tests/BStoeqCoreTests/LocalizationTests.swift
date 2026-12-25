@@ -23,6 +23,12 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(AppLanguage.system.resolved(preferred: ["fr-FR"]), .english)
         XCTAssertEqual(AppLanguage.turkish.resolved(preferred: ["de-DE"]), .turkish)
     }
+    func testAnotherLanguageKeepsTheHabitsOfThisMac() {
+        for language in [AppLanguage.turkish, .english, .german] {
+            let locale = Localizer(language: language).locale, mac = Locale.current; XCTAssertEqual(locale.language.languageCode?.identifier, language.rawValue)
+            XCTAssertEqual(locale.region, mac.region); XCTAssertEqual(locale.hourCycle, mac.hourCycle); XCTAssertEqual(locale.firstDayOfWeek, mac.firstDayOfWeek)
+        }
+    }
     func testLiveMessagesAndCountFormatting() {
         let message = UserMessage("Gizleme uygulanamadı: %@", detail: "example")
         XCTAssertEqual(message.text(using: Localizer(language: .english)), "Could not hide icons: example")

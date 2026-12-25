@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The host owns the application lifecycle, menus and language. File browsing and
 /// archiving start when the first window, Finder action or document is requested.
-@MainActor public final class ArchiveWindowController: NSObject {
+@MainActor public final class ArchiveWindowController: NSObject, NSWindowDelegate {
     private var language: AppLanguage
     private let changeLanguage: (String) -> Void
     private var model: AppModel?
@@ -46,6 +46,7 @@ import SwiftUI
 
     private func present(in initialFolder: URL) -> AppModel {
         if let window, let model {
+            model.isOpen = true
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate()
@@ -64,6 +65,7 @@ import SwiftUI
         window.titlebarAppearsTransparent = true
         window.minSize = NSSize(width: 940, height: 640)
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.contentView = NSHostingView(rootView: MainView(model: model).padding(.top, 28))
         window.center()
         window.setFrameAutosaveName("BStoeq.ArchiveWorkspace")
@@ -72,6 +74,8 @@ import SwiftUI
         NSApp.activate()
         return model
     }
+
+    public func windowWillClose(_ notification: Notification) { model?.isOpen = false }
 
     /// Called by the host's local key monitor before its own shortcuts.
     public func handleKeyEquivalent(_ event: NSEvent) -> Bool {
@@ -134,6 +138,12 @@ import SwiftUI
         return false
     }
 
+    public var busy: Bool { model?.busy == true }
+    /// Cancels the running operation and waits until it has taken its unfinished files away.
+    public func endWork() async {
+        model?.cancel()
+        while busy { try? await Task.sleep(for: .milliseconds(50)) }
+    }
     public func shutDown() {
         model?.cleanUp()
         window?.orderOut(nil)

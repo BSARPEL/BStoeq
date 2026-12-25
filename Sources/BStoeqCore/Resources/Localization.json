@@ -424,10 +424,10 @@
     "en": "TAKE YOUR SETTINGS WITH YOU",
     "de": "DEINE EINSTELLUNGEN MITNEHMEN"
   },
-  "Gruplarını ve tercihlerini yedekle.": {
-    "tr": "Gruplarını ve tercihlerini yedekle.",
-    "en": "Back up your groups and preferences.",
-    "de": "Sichere deine Gruppen und Einstellungen."
+  "Gruplarını ve tercihlerini yedekle. Araç kutusu ile sıcaklık ve fan ayarları dahil değildir.": {
+    "tr": "Gruplarını ve tercihlerini yedekle. Araç kutusu ile sıcaklık ve fan ayarları dahil değildir.",
+    "en": "Back up your groups and preferences. The settings of the toolbox and of temperature and fans are not included.",
+    "de": "Sichere deine Gruppen und Einstellungen. Die Einstellungen von Werkzeugkasten sowie Temperatur und Lüftern sind nicht enthalten."
   },
   "İçe aktar…": {
     "tr": "İçe aktar…",
@@ -1079,11 +1079,6 @@
     "en": "Wi‑Fi",
     "de": "WLAN"
   },
-  "Mac’inde, sana özel. Hesap yok, analitik yok; ağ yalnızca başlattığın indirmelerde kullanılır.": {
-    "tr": "Mac’inde, sana özel. Hesap yok, analitik yok; ağ yalnızca başlattığın indirmelerde kullanılır.",
-    "en": "Local to your Mac. No account, no analytics; the network is used only for downloads you start.",
-    "de": "Lokal auf deinem Mac. Kein Konto, keine Analysen; das Netzwerk wird nur für Downloads genutzt, die du startest."
-  },
   "İndirmeler": {
     "tr": "İndirmeler",
     "en": "Downloads",
@@ -1264,10 +1259,10 @@
     "en": "Check again",
     "de": "Erneut prüfen"
   },
-  "Yalnızca indirme hakkına sahip olduğun içerikleri indir. BStoeq ağı yalnızca senin başlattığın indirmeler için kullanır.": {
-    "tr": "Yalnızca indirme hakkına sahip olduğun içerikleri indir. BStoeq ağı yalnızca senin başlattığın indirmeler için kullanır.",
-    "en": "Only download content you have the right to download. BStoeq uses the network only for downloads you start.",
-    "de": "Lade nur Inhalte, die du herunterladen darfst. BStoeq nutzt das Netzwerk nur für Downloads, die du startest."
+  "Yalnızca indirme hakkına sahip olduğun içerikleri indir. Bu sayfa ağı yalnızca senin başlattığın indirmeler için kullanır.": {
+    "tr": "Yalnızca indirme hakkına sahip olduğun içerikleri indir. Bu sayfa ağı yalnızca senin başlattığın indirmeler için kullanır.",
+    "en": "Only download content you have the right to download. This page uses the network only for downloads you start.",
+    "de": "Lade nur Inhalte, die du herunterladen darfst. Diese Seite nutzt das Netzwerk nur für Downloads, die du startest."
   },
   "Video veya müzik indir…": {
     "tr": "Video veya müzik indir…",
@@ -2089,11 +2084,6 @@
     "en": "Saved window state",
     "de": "Gesicherter Fensterzustand"
   },
-  "Kitaplık’ta bu uygulamaya ait veri bulunamadı.": {
-    "tr": "Kitaplık’ta bu uygulamaya ait veri bulunamadı.",
-    "en": "No data belonging to this app was found in your Library.",
-    "de": "In deiner Library wurden keine Daten dieser App gefunden."
-  },
   "Kopya dosyalar": {
     "tr": "Kopya dosyalar",
     "en": "Duplicate files",
@@ -2274,10 +2264,15 @@
     "en": "Accessibility",
     "de": "Bedienungshilfen"
   },
-  "Simgeleri sürükleyerek sıralamak, gizli uygulamaların menülerini açmak ve üzerine gelince göstermek için.": {
-    "tr": "Simgeleri sürükleyerek sıralamak, gizli uygulamaların menülerini açmak ve üzerine gelince göstermek için.",
-    "en": "For reordering icons by dragging, opening the menus of hidden apps and revealing on hover.",
-    "de": "Zum Sortieren der Symbole per Ziehen, zum Öffnen der Menüs ausgeblendeter Apps und zum Einblenden beim Überfahren."
+  "Simgeleri sürükleyerek sıralamak, gizli uygulamaların menülerini açmak, üzerine gelince göstermek, araç kutusuyla pencereleri yerleştirmek ve sıcaklık simgesi menü çubuğuna sığmadığında haber vermek için.": {
+    "tr": "Simgeleri sürükleyerek sıralamak, gizli uygulamaların menülerini açmak, üzerine gelince göstermek, araç kutusuyla pencereleri yerleştirmek ve sıcaklık simgesi menü çubuğuna sığmadığında haber vermek için.",
+    "en": "For reordering icons by dragging, opening the menus of hidden apps, revealing on hover, placing windows with the toolbox and telling you when the temperature item does not fit in the menu bar.",
+    "de": "Zum Sortieren der Symbole per Ziehen, zum Öffnen der Menüs ausgeblendeter Apps, zum Einblenden beim Überfahren, zum Anordnen von Fenstern mit dem Werkzeugkasten und zum Melden, wenn das Temperatursymbol nicht in die Menüleiste passt."
+  },
+  "Bazı araçlar ilk kullanımda ayrıca izin isteyebilir: uçak modu “Bluetooth”, kapatmaya ayarlı uyku zamanlayıcısı “Otomasyon”, pano geçmişi “Diğer Uygulamalardan Yapıştır”.": {
+    "tr": "Bazı araçlar ilk kullanımda ayrıca izin isteyebilir: uçak modu “Bluetooth”, kapatmaya ayarlı uyku zamanlayıcısı “Otomasyon”, pano geçmişi “Diğer Uygulamalardan Yapıştır”.",
+    "en": "Some tools may ask for one more permission on first use: airplane mode for “Bluetooth”, a sleep timer set to shut down for “Automation”, and the clipboard history for “Paste from Other Apps”.",
+    "de": "Einige Werkzeuge können bei der ersten Verwendung eine weitere Berechtigung verlangen: der Flugmodus „Bluetooth“, der Ruhezustand-Timer zum Ausschalten „Automation“ und der Zwischenablage-Verlauf „Aus anderen Apps einsetzen“."
   },
   "Tam Disk Erişimi": {
     "tr": "Tam Disk Erişimi",
@@ -2419,6 +2414,16 @@
     "en": "This JSON cannot be converted to a plist.",
     "de": "Dieses JSON kann nicht in eine Plist konvertiert werden."
   },
+  "Yalnızca ilk 16.384 sütun dönüştürüldü.": {
+    "tr": "Yalnızca ilk 16.384 sütun dönüştürüldü.",
+    "en": "Only the first 16,384 columns were converted.",
+    "de": "Nur die ersten 16.384 Spalten wurden umgewandelt."
+  },
+  "Sonucu dosyada kayıtlı olmayan formüllerin hücreleri boş kaldı.": {
+    "tr": "Sonucu dosyada kayıtlı olmayan formüllerin hücreleri boş kaldı.",
+    "en": "Cells whose formulas have no saved result were left empty.",
+    "de": "Zellen, deren Formeln kein gespeichertes Ergebnis haben, blieben leer."
+  },
   "Yalnızca ilk 1.000.000 satır dönüştürüldü.": {
     "tr": "Yalnızca ilk 1.000.000 satır dönüştürüldü.",
     "en": "Only the first 1,000,000 rows were converted.",
@@ -2454,6 +2459,11 @@
     "en": "Only the first frame was converted.",
     "de": "Nur das erste Einzelbild wurde konvertiert."
   },
+  "Yalnızca ilk sayfa dönüştürüldü.": {
+    "tr": "Yalnızca ilk sayfa dönüştürüldü.",
+    "en": "Only the first page was converted.",
+    "de": "Nur die erste Seite wurde konvertiert."
+  },
   "Hareketli görüntüler bu araçla küçültülemez.": {
     "tr": "Hareketli görüntüler bu araçla küçültülemez.",
     "en": "Animated images can’t be made smaller with this tool.",
@@ -2484,11 +2494,6 @@
     "en": "Archive",
     "de": "Archiv"
   },
-  "Kısayol içeren klasörler arşivlenemiyor: %@": {
-    "tr": "Kısayol içeren klasörler arşivlenemiyor: %@",
-    "en": "Folders that contain links cannot be archived: %@",
-    "de": "Ordner mit Links können nicht archiviert werden: %@"
-  },
   "Arşiv işlemi başarısız: %@": {
     "tr": "Arşiv işlemi başarısız: %@",
     "en": "The archive operation failed: %@",
@@ -2513,6 +2518,11 @@
     "tr": "Değişen %@ dosya yerinde bırakıldı.",
     "en": "%@ files that changed were left in place.",
     "de": "%@ geänderte Dateien wurden an ihrem Platz gelassen."
+  },
+  "Dosya eksik veya bozuk; sonuç yalnızca okunabilen bölümünü içerir.": {
+    "tr": "Dosya eksik veya bozuk; sonuç yalnızca okunabilen bölümünü içerir.",
+    "en": "The file is incomplete or damaged; the result holds only the part that could be read.",
+    "de": "Die Datei ist unvollständig oder beschädigt; das Ergebnis enthält nur den lesbaren Teil."
   },
   "Bu ses veya video dosyası okunamadı.": {
     "tr": "Bu ses veya video dosyası okunamadı.",
@@ -3274,6 +3284,11 @@
     "en": "The archive is password-protected; it was opened in the archive manager.",
     "de": "Das Archiv ist passwortgeschützt; es wurde in der Archivverwaltung geöffnet."
   },
+  "Bazı metinler aktarılmadı: dipnotlar, üst ve alt bilgiler, açıklamalar veya metin kutuları.": {
+    "tr": "Bazı metinler aktarılmadı: dipnotlar, üst ve alt bilgiler, açıklamalar veya metin kutuları.",
+    "en": "Some text was not carried over: footnotes, headers, footers, comments or text boxes.",
+    "de": "Einige Texte wurden nicht übernommen: Fußnoten, Kopf- und Fußzeilen, Kommentare oder Textfelder."
+  },
   "Görseller aktarılmaz.": {
     "tr": "Görseller aktarılmaz.",
     "en": "Pictures are not carried over.",
@@ -3284,10 +3299,10 @@
     "en": "STARTUP",
     "de": "START"
   },
-  "Mac’ini açıp oturum açtığında BStoeq menü çubuğunda hazır olsun diye. Sistem Ayarları → Genel → Giriş Öğeleri’nde de görünür.": {
-    "tr": "Mac’ini açıp oturum açtığında BStoeq menü çubuğunda hazır olsun diye. Sistem Ayarları → Genel → Giriş Öğeleri’nde de görünür.",
-    "en": "So BStoeq is ready in the menu bar when you start your Mac and log in. It also appears under System Settings → General → Login Items.",
-    "de": "Damit BStoeq nach dem Start und der Anmeldung in der Menüleiste bereitsteht. Es erscheint auch unter Systemeinstellungen → Allgemein → Anmeldeobjekte."
+  "Mac’ini açıp oturum açtığında BStoeq menü çubuğunda hazır olsun diye. Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler’de de görünür.": {
+    "tr": "Mac’ini açıp oturum açtığında BStoeq menü çubuğunda hazır olsun diye. Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler’de de görünür.",
+    "en": "So BStoeq is ready in the menu bar when you start your Mac and log in. It also appears under System Settings → General → Login Items & Extensions.",
+    "de": "Damit BStoeq nach dem Start und der Anmeldung in der Menüleiste bereitsteht. Es erscheint auch unter Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen."
   },
   "Onay bekliyor": {
     "tr": "Onay bekliyor",
@@ -3348,11 +3363,6 @@
     "tr": "Arşivde kullanılamayan ad veya yol: %@",
     "en": "Name or path that cannot be used in an archive: %@",
     "de": "Im Archiv nicht verwendbarer Name oder Pfad: %@"
-  },
-  "En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık uygulamaların önbellekleri listelenmez.": {
-    "tr": "En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık uygulamaların önbellekleri listelenmez.",
-    "en": "Files unchanged for at least 30 days, with no newer access on record. macOS does not record every read; caches of open apps are not listed.",
-    "de": "Dateien, die seit mindestens 30 Tagen unverändert sind und für die kein neuerer Zugriff verzeichnet ist. macOS verzeichnet nicht jeden Lesezugriff; Caches geöffneter Apps werden nicht aufgeführt."
   },
   "Yalnızca bulutta ya da başka bir diskte olduğu için karşılaştırılmayan · %@": {
     "tr": "Yalnızca bulutta ya da başka bir diskte olduğu için karşılaştırılmayan · %@",
@@ -3443,5 +3453,3605 @@
     "tr": "Bazı taranmış sayfalar okunamadı; metinleri sonuçta yok.",
     "en": "Some scanned pages could not be read; their text is missing from the result.",
     "de": "Einige gescannte Seiten konnten nicht gelesen werden; ihr Text fehlt im Ergebnis."
+  },
+  "Araç kutusu": {
+    "tr": "Araç kutusu",
+    "en": "Toolbox",
+    "de": "Werkzeugkasten"
+  },
+  "ARAÇ KUTUSU": {
+    "tr": "ARAÇ KUTUSU",
+    "en": "TOOLBOX",
+    "de": "WERKZEUGKASTEN"
+  },
+  "Ekran ve Sistem Sesi Kaydı": {
+    "tr": "Ekran ve Sistem Sesi Kaydı",
+    "en": "Screen & System Audio Recording",
+    "de": "Aufnahme von Bildschirm & Systemaudio"
+  },
+  "Ekran görüntüsü almak, ekranı kaydetmek ve ekrandaki yazı ve kodları okumak için.": {
+    "tr": "Ekran görüntüsü almak, ekranı kaydetmek ve ekrandaki yazı ve kodları okumak için.",
+    "en": "To take screenshots, record the screen and read text and codes on it.",
+    "de": "Um Bildschirmfotos und Aufnahmen zu machen und Text und Codes auf dem Bildschirm zu lesen."
+  },
+  "Kamera": {
+    "tr": "Kamera",
+    "en": "Camera",
+    "de": "Kamera"
+  },
+  "Fotoğraf ve video çekmek, kamerayla barkod okumak için.": {
+    "tr": "Fotoğraf ve video çekmek, kamerayla barkod okumak için.",
+    "en": "To take photos and videos and to read barcodes with the camera.",
+    "de": "Um Fotos und Videos aufzunehmen und Barcodes mit der Kamera zu lesen."
+  },
+  "Sorulmadı": {
+    "tr": "Sorulmadı",
+    "en": "Not asked yet",
+    "de": "Noch nicht gefragt"
+  },
+  "Mikrofon": {
+    "tr": "Mikrofon",
+    "en": "Microphone",
+    "de": "Mikrofon"
+  },
+  "Ses kaydetmek ve videolara ses eklemek için.": {
+    "tr": "Ses kaydetmek ve videolara ses eklemek için.",
+    "en": "To record sound and add sound to videos.",
+    "de": "Um Ton aufzunehmen und Videos mit Ton zu versehen."
+  },
+  "Pencereleri yerleştirmek için Erişilebilirlik izni gerekiyor.": {
+    "tr": "Pencereleri yerleştirmek için Erişilebilirlik izni gerekiyor.",
+    "en": "Placing windows needs the Accessibility permission.",
+    "de": "Zum Anordnen von Fenstern ist die Berechtigung „Bedienungshilfen“ nötig."
+  },
+  "Yerleştirilecek bir pencere bulunamadı.": {
+    "tr": "Yerleştirilecek bir pencere bulunamadı.",
+    "en": "There is no window to place.",
+    "de": "Es gibt kein Fenster zum Anordnen."
+  },
+  "Bu pencere taşınamıyor.": {
+    "tr": "Bu pencere taşınamıyor.",
+    "en": "This window cannot be moved.",
+    "de": "Dieses Fenster lässt sich nicht bewegen."
+  },
+  "Komut tamamlanamadı: %@": {
+    "tr": "Komut tamamlanamadı: %@",
+    "en": "The command did not finish: %@",
+    "de": "Der Befehl wurde nicht abgeschlossen: %@"
+  },
+  "Uyku engellenemedi.": {
+    "tr": "Uyku engellenemedi.",
+    "en": "Sleep could not be prevented.",
+    "de": "Der Ruhezustand konnte nicht verhindert werden."
+  },
+  "Masaüstü ayarı değiştirilemedi.": {
+    "tr": "Masaüstü ayarı değiştirilemedi.",
+    "en": "The desktop setting could not be changed.",
+    "de": "Die Schreibtisch-Einstellung konnte nicht geändert werden."
+  },
+  "Finder ayarı değiştirilemedi.": {
+    "tr": "Finder ayarı değiştirilemedi.",
+    "en": "The Finder setting could not be changed.",
+    "de": "Die Finder-Einstellung konnte nicht geändert werden."
+  },
+  "Finder yeniden başlatılamadı. Değişiklik sonraki açılışta görünür.": {
+    "tr": "Finder yeniden başlatılamadı. Değişiklik sonraki açılışta görünür.",
+    "en": "Finder could not be restarted. The change shows after its next start.",
+    "de": "Der Finder konnte nicht neu gestartet werden. Die Änderung erscheint nach dem nächsten Start."
+  },
+  "Mikrofon bulunamadı.": {
+    "tr": "Mikrofon bulunamadı.",
+    "en": "No microphone was found.",
+    "de": "Es wurde kein Mikrofon gefunden."
+  },
+  "Bu mikrofon sessize alınamıyor.": {
+    "tr": "Bu mikrofon sessize alınamıyor.",
+    "en": "This microphone cannot be muted.",
+    "de": "Dieses Mikrofon lässt sich nicht stummschalten."
+  },
+  "Wi-Fi değiştirilemedi: %@": {
+    "tr": "Wi-Fi değiştirilemedi: %@",
+    "en": "Wi-Fi could not be changed: %@",
+    "de": "WLAN konnte nicht geändert werden: %@"
+  },
+  "Ekran kilitlenemedi.": {
+    "tr": "Ekran kilitlenemedi.",
+    "en": "The screen could not be locked.",
+    "de": "Der Bildschirm konnte nicht gesperrt werden."
+  },
+  "Mac uyutulamadı.": {
+    "tr": "Mac uyutulamadı.",
+    "en": "The Mac could not be put to sleep.",
+    "de": "Der Mac konnte nicht in den Ruhezustand versetzt werden."
+  },
+  "Mac kapatılamadı: %@": {
+    "tr": "Mac kapatılamadı: %@",
+    "en": "The Mac could not be shut down: %@",
+    "de": "Der Mac konnte nicht ausgeschaltet werden: %@"
+  },
+  "Kestirme çalıştırılamadı: %@": {
+    "tr": "Kestirme çalıştırılamadı: %@",
+    "en": "The shortcut could not be run: %@",
+    "de": "Der Kurzbefehl konnte nicht ausgeführt werden: %@"
+  },
+  "%@ saatine kadar": {
+    "tr": "%@ saatine kadar",
+    "en": "Until %@",
+    "de": "Bis %@"
+  },
+  "Süre": {
+    "tr": "Süre",
+    "en": "Duration",
+    "de": "Dauer"
+  },
+  "Ben kapatana kadar": {
+    "tr": "Ben kapatana kadar",
+    "en": "Until I turn it off",
+    "de": "Bis ich es ausschalte"
+  },
+  "%d dk": {
+    "tr": "%d dk",
+    "en": "%d min",
+    "de": "%d Min."
+  },
+  "%d saat": {
+    "tr": "%d saat",
+    "en": "%d h",
+    "de": "%d Std."
+  },
+  "Süre değişikliği bir sonraki açışta geçerli olur. Kapağı kapatırsan veya Mac’i kendin uyutursan Mac yine uyur.": {
+    "tr": "Süre değişikliği bir sonraki açışta geçerli olur. Kapağı kapatırsan veya Mac’i kendin uyutursan Mac yine uyur.",
+    "en": "A new duration applies the next time you turn this on. The Mac still sleeps when you close the lid or put it to sleep yourself.",
+    "de": "Eine neue Dauer gilt ab dem nächsten Einschalten. Der Mac schläft weiterhin, wenn du den Deckel schließt oder ihn selbst in den Ruhezustand versetzt."
+  },
+  "Harici ekran bağlanınca başlat": {
+    "tr": "Harici ekran bağlanınca başlat",
+    "en": "Start when an external display is connected",
+    "de": "Starten, wenn ein externer Bildschirm verbunden wird"
+  },
+  "Ekran ya da projektör takınca açılır, çıkarınca kapanır.": {
+    "tr": "Ekran ya da projektör takınca açılır, çıkarınca kapanır.",
+    "en": "Turns on when you plug in a display or projector and off when you unplug it.",
+    "de": "Schaltet sich ein, wenn du Bildschirm oder Beamer anschließt, und beim Trennen wieder aus."
+  },
+  "Masaüstünü gizle": {
+    "tr": "Masaüstünü gizle",
+    "en": "Hide desktop",
+    "de": "Schreibtisch ausblenden"
+  },
+  "Bildirimleri sustur": {
+    "tr": "Bildirimleri sustur",
+    "en": "Silence notifications",
+    "de": "Mitteilungen stummschalten"
+  },
+  "Önce Rahatsız etme aracında kestirmeleri seç.": {
+    "tr": "Önce Rahatsız etme aracında kestirmeleri seç.",
+    "en": "First choose the shortcuts in the Do not disturb tool.",
+    "de": "Wähle zuerst die Kurzbefehle im Werkzeug „Nicht stören“."
+  },
+  "Kestirmeler": {
+    "tr": "Kestirmeler",
+    "en": "Shortcuts app",
+    "de": "Kurzbefehle-App"
+  },
+  "Açan kestirme": {
+    "tr": "Açan kestirme",
+    "en": "Shortcut that turns it on",
+    "de": "Kurzbefehl zum Einschalten"
+  },
+  "Kapatan kestirme": {
+    "tr": "Kapatan kestirme",
+    "en": "Shortcut that turns it off",
+    "de": "Kurzbefehl zum Ausschalten"
+  },
+  "Kestirmeler’i aç": {
+    "tr": "Kestirmeler’i aç",
+    "en": "Open Shortcuts",
+    "de": "Kurzbefehle öffnen"
+  },
+  "Listeyi yenile": {
+    "tr": "Listeyi yenile",
+    "en": "Refresh list",
+    "de": "Liste aktualisieren"
+  },
+  "macOS, Odak’ı değiştirme yetkisini başka uygulamalara vermez; yalnızca Kestirmeler yapabilir. Kestirmeler’de “Odak Ayarla” eylemiyle biri açan, biri kapatan iki kestirme oluştur ve burada seç.": {
+    "tr": "macOS, Odak’ı değiştirme yetkisini başka uygulamalara vermez; yalnızca Kestirmeler yapabilir. Kestirmeler’de “Odak Ayarla” eylemiyle biri açan, biri kapatan iki kestirme oluştur ve burada seç.",
+    "en": "macOS does not let other apps change Focus; only Shortcuts can. In Shortcuts, create two shortcuts with the “Set Focus” action, one that turns it on and one that turns it off, and choose them here.",
+    "de": "macOS lässt andere Apps den Fokus nicht ändern; das kann nur „Kurzbefehle“. Erstelle dort mit der Aktion „Fokus einstellen“ zwei Kurzbefehle, einen zum Ein- und einen zum Ausschalten, und wähle sie hier."
+  },
+  "Bluetooth’u da kapat": {
+    "tr": "Bluetooth’u da kapat",
+    "en": "Turn off Bluetooth as well",
+    "de": "Auch Bluetooth ausschalten"
+  },
+  "Bluetooth klavye, fare ve kulaklığın bağlantısı kesilir.": {
+    "tr": "Bluetooth klavye, fare ve kulaklığın bağlantısı kesilir.",
+    "en": "Bluetooth keyboards, mice and headphones lose their connection.",
+    "de": "Bluetooth-Tastatur, -Maus und -Kopfhörer verlieren die Verbindung."
+  },
+  "Kapatınca yalnızca önceden açık olanlar geri açılır.": {
+    "tr": "Kapatınca yalnızca önceden açık olanlar geri açılır.",
+    "en": "Turning it off brings back only what was on before.",
+    "de": "Beim Ausschalten kommt nur zurück, was vorher an war."
+  },
+  "Karartma": {
+    "tr": "Karartma",
+    "en": "Dimming",
+    "de": "Abdunklung"
+  },
+  "Seçilmedi": {
+    "tr": "Seçilmedi",
+    "en": "Not chosen",
+    "de": "Nicht gewählt"
+  },
+  "Son kullandığın pencereyi yerleştir": {
+    "tr": "Son kullandığın pencereyi yerleştir",
+    "en": "Place the window you used last",
+    "de": "Das zuletzt benutzte Fenster anordnen"
+  },
+  "Kartlarda yazan ⌃ ⌥ kısayolları her uygulamada çalışır.": {
+    "tr": "Kartlarda yazan ⌃ ⌥ kısayolları her uygulamada çalışır.",
+    "en": "The ⌃ ⌥ shortcuts shown on the cards work in every app.",
+    "de": "Die ⌃ ⌥-Kurzbefehle auf den Karten funktionieren in jeder App."
+  },
+  "Kenara sürükleyince yerleştir": {
+    "tr": "Kenara sürükleyince yerleştir",
+    "en": "Place when dragged to an edge",
+    "de": "Beim Ziehen an den Rand anordnen"
+  },
+  "Pencereyi ekranın kenarına veya köşesine bırak. macOS’un kendi döşemesi de açıksa ikisi çakışabilir.": {
+    "tr": "Pencereyi ekranın kenarına veya köşesine bırak. macOS’un kendi döşemesi de açıksa ikisi çakışabilir.",
+    "en": "Drop a window at an edge or corner of the screen. It can clash with macOS’s own tiling if that is on, too.",
+    "de": "Lege ein Fenster am Rand oder in einer Ecke ab. Ist auch die Fensteranordnung von macOS aktiv, können sich beide stören."
+  },
+  "Pencereleri taşımak için Erişilebilirlik izni gerekir.": {
+    "tr": "Pencereleri taşımak için Erişilebilirlik izni gerekir.",
+    "en": "Moving windows needs the Accessibility permission.",
+    "de": "Zum Bewegen von Fenstern ist die Berechtigung „Bedienungshilfen“ nötig."
+  },
+  "Pilde düşük güç modu": {
+    "tr": "Pilde düşük güç modu",
+    "en": "Low power mode on battery",
+    "de": "Stromsparmodus im Batteriebetrieb"
+  },
+  "Denetleniyor…": {
+    "tr": "Denetleniyor…",
+    "en": "Checking…",
+    "de": "Wird geprüft …"
+  },
+  "Bu Mac düşük güç modunu bildirmiyor.": {
+    "tr": "Bu Mac düşük güç modunu bildirmiyor.",
+    "en": "This Mac does not report a low power mode.",
+    "de": "Dieser Mac meldet keinen Stromsparmodus."
+  },
+  "Mac pile geçince açılır, prize takınca kapanır. BStoeq kapalıyken de geçerlidir.": {
+    "tr": "Mac pile geçince açılır, prize takınca kapanır. BStoeq kapalıyken de geçerlidir.",
+    "en": "Turns on when the Mac runs on battery and off when it is plugged in. It works even when BStoeq is closed.",
+    "de": "Schaltet sich im Batteriebetrieb ein und am Netzteil wieder aus. Gilt auch, wenn BStoeq beendet ist."
+  },
+  "Pil: %%%d": {
+    "tr": "Pil: %%%d",
+    "en": "Battery: %d%%",
+    "de": "Batterie: %d %%"
+  },
+  "Pille çalışıyor": {
+    "tr": "Pille çalışıyor",
+    "en": "On battery",
+    "de": "Batteriebetrieb"
+  },
+  "Şarj oluyor": {
+    "tr": "Şarj oluyor",
+    "en": "Charging",
+    "de": "Wird geladen"
+  },
+  "Prize takılı": {
+    "tr": "Prize takılı",
+    "en": "Plugged in",
+    "de": "Am Netzteil"
+  },
+  "Düşük güç modu işlemci hızını ve ekran parlaklığını azaltır. macOS bu ayar için yönetici parolanı sorar; BStoeq parolayı görmez.": {
+    "tr": "Düşük güç modu işlemci hızını ve ekran parlaklığını azaltır. macOS bu ayar için yönetici parolanı sorar; BStoeq parolayı görmez.",
+    "en": "Low power mode lowers the processor speed and the screen brightness. macOS asks for your administrator password for this setting; BStoeq never sees it.",
+    "de": "Der Stromsparmodus senkt Prozessortempo und Bildschirmhelligkeit. macOS fragt dafür nach deinem Administratorpasswort; BStoeq sieht es nicht."
+  },
+  "İşlemci": {
+    "tr": "İşlemci",
+    "en": "Processor",
+    "de": "Prozessor"
+  },
+  "Disk": {
+    "tr": "Disk",
+    "en": "Disk",
+    "de": "Festplatte"
+  },
+  "%@ boş": {
+    "tr": "%@ boş",
+    "en": "%@ free",
+    "de": "%@ frei"
+  },
+  "Ağ": {
+    "tr": "Ağ",
+    "en": "Network",
+    "de": "Netzwerk"
+  },
+  "İşlemci sıcaklığı": {
+    "tr": "İşlemci sıcaklığı",
+    "en": "Processor temperature",
+    "de": "Prozessortemperatur"
+  },
+  "ortalama %@ · en yüksek %@": {
+    "tr": "ortalama %@ · en yüksek %@",
+    "en": "average %@ · highest %@",
+    "de": "Mittel %@ · höchste %@"
+  },
+  "Bu Mac bildirmiyor": {
+    "tr": "Bu Mac bildirmiyor",
+    "en": "Not reported by this Mac",
+    "de": "Von diesem Mac nicht gemeldet"
+  },
+  "Fanlar": {
+    "tr": "Fanlar",
+    "en": "Fans",
+    "de": "Lüfter"
+  },
+  "duruyor": {
+    "tr": "duruyor",
+    "en": "stopped",
+    "de": "steht"
+  },
+  "Bellek": {
+    "tr": "Bellek",
+    "en": "Memory",
+    "de": "Speicher"
+  },
+  "Uygulamalar %@ · sistem %@ · sıkıştırılmış %@ · önbellek %@": {
+    "tr": "Uygulamalar %@ · sistem %@ · sıkıştırılmış %@ · önbellek %@",
+    "en": "Apps %@ · system %@ · compressed %@ · cache %@",
+    "de": "Apps %@ · System %@ · komprimiert %@ · Cache %@"
+  },
+  "Önbelleği boşalt": {
+    "tr": "Önbelleği boşalt",
+    "en": "Empty the cache",
+    "de": "Cache leeren"
+  },
+  "macOS’un purge komutunu çalıştırır ve yönetici parolanı sorar.": {
+    "tr": "macOS’un purge komutunu çalıştırır ve yönetici parolanı sorar.",
+    "en": "Runs the purge command of macOS and asks for your administrator password.",
+    "de": "Führt den macOS-Befehl purge aus und fragt nach deinem Administratorpasswort."
+  },
+  "Boşalt": {
+    "tr": "Boşalt",
+    "en": "Empty",
+    "de": "Leeren"
+  },
+  "Önbellek boşaltıldı.": {
+    "tr": "Önbellek boşaltıldı.",
+    "en": "The cache was emptied.",
+    "de": "Der Cache wurde geleert."
+  },
+  "En çok bellek kullanan uygulamalar": {
+    "tr": "En çok bellek kullanan uygulamalar",
+    "en": "Apps using the most memory",
+    "de": "Apps mit dem größten Speicherbedarf"
+  },
+  "Uygulamadan çıkmasını ister; kaydedilmemiş belge varsa uygulama sorar.": {
+    "tr": "Uygulamadan çıkmasını ister; kaydedilmemiş belge varsa uygulama sorar.",
+    "en": "Asks the app to quit; the app asks about unsaved documents.",
+    "de": "Bittet die App, sich zu beenden; sie fragt bei ungesicherten Dokumenten nach."
+  },
+  "macOS boş belleği hızlanmak için kullanır; önbellek gerektiğinde kendiliğinden boşalır. Asıl kazanç, kullanmadığın büyük uygulamaları kapatmaktır.": {
+    "tr": "macOS boş belleği hızlanmak için kullanır; önbellek gerektiğinde kendiliğinden boşalır. Asıl kazanç, kullanmadığın büyük uygulamaları kapatmaktır.",
+    "en": "macOS uses free memory to be faster; the cache empties itself when needed. What really helps is quitting large apps you do not use.",
+    "de": "macOS nutzt freien Speicher, um schneller zu sein; der Cache leert sich bei Bedarf von selbst. Wirklich hilft es, große ungenutzte Apps zu beenden."
+  },
+  "İndirme": {
+    "tr": "İndirme",
+    "en": "Download",
+    "de": "Download"
+  },
+  "Yükleme": {
+    "tr": "Yükleme",
+    "en": "Upload",
+    "de": "Upload"
+  },
+  "Bugün": {
+    "tr": "Bugün",
+    "en": "Today",
+    "de": "Heute"
+  },
+  "Günlük toplamı sürekli ölç": {
+    "tr": "Günlük toplamı sürekli ölç",
+    "en": "Always measure the daily total",
+    "de": "Tagessumme ständig messen"
+  },
+  "Kapalıyken yalnızca bu sayfa veya menü çubuğu göstergesi açıkken ölçülür.": {
+    "tr": "Kapalıyken yalnızca bu sayfa veya menü çubuğu göstergesi açıkken ölçülür.",
+    "en": "When off, it is measured only while this page or the menu bar readout is open.",
+    "de": "Ausgeschaltet wird nur gemessen, solange diese Seite oder die Anzeige in der Menüleiste offen ist."
+  },
+  "Son günler": {
+    "tr": "Son günler",
+    "en": "Recent days",
+    "de": "Letzte Tage"
+  },
+  "Bu çözünürlük kalsın mı? %d saniye içinde eskisine döner.": {
+    "tr": "Bu çözünürlük kalsın mı? %d saniye içinde eskisine döner.",
+    "en": "Keep this resolution? It goes back in %d seconds.",
+    "de": "Diese Auflösung behalten? In %d Sekunden wird sie zurückgesetzt."
+  },
+  "Geri dön": {
+    "tr": "Geri dön",
+    "en": "Go back",
+    "de": "Zurücksetzen"
+  },
+  "Kalsın": {
+    "tr": "Kalsın",
+    "en": "Keep",
+    "de": "Behalten"
+  },
+  "Çıkarılacak disk yok.": {
+    "tr": "Çıkarılacak disk yok.",
+    "en": "There is no disk to eject.",
+    "de": "Es gibt keinen Datenträger zum Auswerfen."
+  },
+  "Ağ diski": {
+    "tr": "Ağ diski",
+    "en": "Network disk",
+    "de": "Netzlaufwerk"
+  },
+  "Çıkar": {
+    "tr": "Çıkar",
+    "en": "Eject",
+    "de": "Auswerfen"
+  },
+  "Ağ disklerini de çıkar": {
+    "tr": "Ağ disklerini de çıkar",
+    "en": "Eject network disks as well",
+    "de": "Auch Netzlaufwerke auswerfen"
+  },
+  "Hepsini çıkar": {
+    "tr": "Hepsini çıkar",
+    "en": "Eject all",
+    "de": "Alle auswerfen"
+  },
+  "Çıkarılamadı, bir uygulama kullanıyor olabilir: %@": {
+    "tr": "Çıkarılamadı, bir uygulama kullanıyor olabilir: %@",
+    "en": "Could not be ejected; an app may be using it: %@",
+    "de": "Auswerfen nicht möglich, vielleicht benutzt eine App ihn: %@"
+  },
+  "Süre doldu": {
+    "tr": "Süre doldu",
+    "en": "Time is up",
+    "de": "Die Zeit ist um"
+  },
+  "5 dk daha": {
+    "tr": "5 dk daha",
+    "en": "5 more minutes",
+    "de": "5 Min. mehr"
+  },
+  "Mac birazdan kapanacak": {
+    "tr": "Mac birazdan kapanacak",
+    "en": "The Mac is about to shut down",
+    "de": "Der Mac wird gleich ausgeschaltet"
+  },
+  "Ekran birazdan kilitlenecek": {
+    "tr": "Ekran birazdan kilitlenecek",
+    "en": "The screen is about to lock",
+    "de": "Der Bildschirm wird gleich gesperrt"
+  },
+  "Mac birazdan uyuyacak": {
+    "tr": "Mac birazdan uyuyacak",
+    "en": "The Mac is about to sleep",
+    "de": "Der Mac geht gleich in den Ruhezustand"
+  },
+  "15 dk ertele": {
+    "tr": "15 dk ertele",
+    "en": "Postpone 15 min",
+    "de": "15 Min. verschieben"
+  },
+  "Alarm": {
+    "tr": "Alarm",
+    "en": "Alarm",
+    "de": "Wecker"
+  },
+  "5 dk ertele": {
+    "tr": "5 dk ertele",
+    "en": "Snooze 5 min",
+    "de": "5 Min. später"
+  },
+  "Mola zamanı": {
+    "tr": "Mola zamanı",
+    "en": "Break time",
+    "de": "Pausenzeit"
+  },
+  "Molayı atla": {
+    "tr": "Molayı atla",
+    "en": "Skip the break",
+    "de": "Pause überspringen"
+  },
+  "Mola bitti, işe dönebilirsin": {
+    "tr": "Mola bitti, işe dönebilirsin",
+    "en": "The break is over, back to work",
+    "de": "Die Pause ist vorbei, weiter geht’s"
+  },
+  "Mac’i kapatmak için izin gerekiyor: Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon.": {
+    "tr": "Mac’i kapatmak için izin gerekiyor: Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon.",
+    "en": "Shutting down needs a permission: System Settings → Privacy & Security → Automation.",
+    "de": "Zum Ausschalten ist eine Berechtigung nötig: Systemeinstellungen → Datenschutz & Sicherheit → Automation."
+  },
+  "Kayıt klasörü bulunamadı: %@": {
+    "tr": "Kayıt klasörü bulunamadı: %@",
+    "en": "The folder for captures was not found: %@",
+    "de": "Der Ordner für Aufnahmen wurde nicht gefunden: %@"
+  },
+  "Ekranı yakalamak için izin gerekiyor: Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı. İzin verdikten sonra BStoeq’i yeniden aç.": {
+    "tr": "Ekranı yakalamak için izin gerekiyor: Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı. İzin verdikten sonra BStoeq’i yeniden aç.",
+    "en": "Capturing the screen needs a permission: System Settings → Privacy & Security → Screen & System Audio Recording. Reopen BStoeq after granting it.",
+    "de": "Für Bildschirmaufnahmen ist eine Berechtigung nötig: Systemeinstellungen → Datenschutz & Sicherheit → Aufnahme von Bildschirm & Systemaudio. Öffne BStoeq danach neu."
+  },
+  "Kaydedildi: %@": {
+    "tr": "Kaydedildi: %@",
+    "en": "Saved: %@",
+    "de": "Gesichert: %@"
+  },
+  "Görüntü panoya kopyalandı.": {
+    "tr": "Görüntü panoya kopyalandı.",
+    "en": "The picture was copied to the clipboard.",
+    "de": "Das Bild wurde in die Zwischenablage kopiert."
+  },
+  "Ekran kaydı": {
+    "tr": "Ekran kaydı",
+    "en": "Screen recording",
+    "de": "Bildschirmaufnahme"
+  },
+  "Pencere kaydı": {
+    "tr": "Pencere kaydı",
+    "en": "Window recording",
+    "de": "Fensteraufnahme"
+  },
+  "Pencere artık açık değil.": {
+    "tr": "Pencere artık açık değil.",
+    "en": "The window is no longer open.",
+    "de": "Das Fenster ist nicht mehr geöffnet."
+  },
+  "Kaydedilecek alanı sürükleyerek seç. Vazgeçmek için Esc.": {
+    "tr": "Kaydedilecek alanı sürükleyerek seç. Vazgeçmek için Esc.",
+    "en": "Drag to select the area to record. Press Esc to cancel.",
+    "de": "Ziehe den Bereich für die Aufnahme auf. Esc bricht ab."
+  },
+  "Alan kaydı": {
+    "tr": "Alan kaydı",
+    "en": "Area recording",
+    "de": "Bereichsaufnahme"
+  },
+  "Ekran bulunamadı.": {
+    "tr": "Ekran bulunamadı.",
+    "en": "The display was not found.",
+    "de": "Der Bildschirm wurde nicht gefunden."
+  },
+  "Mikrofon izni verilmedi.": {
+    "tr": "Mikrofon izni verilmedi.",
+    "en": "The microphone permission was not granted.",
+    "de": "Der Zugriff auf das Mikrofon wurde nicht erlaubt."
+  },
+  "Ses kaydı": {
+    "tr": "Ses kaydı",
+    "en": "Sound recording",
+    "de": "Tonaufnahme"
+  },
+  "Ses kaydı başlatılamadı.": {
+    "tr": "Ses kaydı başlatılamadı.",
+    "en": "The sound recording could not be started.",
+    "de": "Die Tonaufnahme konnte nicht gestartet werden."
+  },
+  "Kayıt tamamlanamadı.": {
+    "tr": "Kayıt tamamlanamadı.",
+    "en": "The recording could not be completed.",
+    "de": "Die Aufnahme konnte nicht abgeschlossen werden."
+  },
+  "Sayfa zamanında yüklenmedi.": {
+    "tr": "Sayfa zamanında yüklenmedi.",
+    "en": "The page did not load in time.",
+    "de": "Die Seite wurde nicht rechtzeitig geladen."
+  },
+  "Sayfa görüntüsü oluşturulamadı.": {
+    "tr": "Sayfa görüntüsü oluşturulamadı.",
+    "en": "The picture of the page could not be made.",
+    "de": "Das Bild der Seite konnte nicht erstellt werden."
+  },
+  "Dosyayı buraya bırak": {
+    "tr": "Dosyayı buraya bırak",
+    "en": "Drop the file here",
+    "de": "Datei hier ablegen"
+  },
+  "ya da seçmek için tıkla": {
+    "tr": "ya da seçmek için tıkla",
+    "en": "or click to choose",
+    "de": "oder zum Auswählen klicken"
+  },
+  "Karşılaştırmak için yayımlanan özeti yapıştır": {
+    "tr": "Karşılaştırmak için yayımlanan özeti yapıştır",
+    "en": "Paste the published checksum to compare",
+    "de": "Veröffentlichte Prüfsumme zum Vergleichen einsetzen"
+  },
+  "Eşleşiyor: %@": {
+    "tr": "Eşleşiyor: %@",
+    "en": "Matches: %@",
+    "de": "Stimmt überein: %@"
+  },
+  "Eşleşmiyor. Dosya farklı veya bozuk olabilir.": {
+    "tr": "Eşleşmiyor. Dosya farklı veya bozuk olabilir.",
+    "en": "No match. The file may be different or damaged.",
+    "de": "Keine Übereinstimmung. Die Datei ist vielleicht eine andere oder beschädigt."
+  },
+  "Şifrelenecek veya çözülecek dosyaları bırak": {
+    "tr": "Şifrelenecek veya çözülecek dosyaları bırak",
+    "en": "Drop files to encrypt or decrypt",
+    "de": "Dateien zum Ver- oder Entschlüsseln ablegen"
+  },
+  "Parola": {
+    "tr": "Parola",
+    "en": "Password",
+    "de": "Passwort"
+  },
+  "Parola (yeniden)": {
+    "tr": "Parola (yeniden)",
+    "en": "Password (again)",
+    "de": "Passwort (erneut)"
+  },
+  "Parolayı Anahtar Zinciri’nde sakla": {
+    "tr": "Parolayı Anahtar Zinciri’nde sakla",
+    "en": "Keep the password in the Keychain",
+    "de": "Passwort im Schlüsselbund sichern"
+  },
+  "Kayıtlı parolayı kullan": {
+    "tr": "Kayıtlı parolayı kullan",
+    "en": "Use the saved password",
+    "de": "Gesichertes Passwort verwenden"
+  },
+  "Çöz": {
+    "tr": "Çöz",
+    "en": "Decrypt",
+    "de": "Entschlüsseln"
+  },
+  "Şifrele": {
+    "tr": "Şifrele",
+    "en": "Encrypt",
+    "de": "Verschlüsseln"
+  },
+  "Parolalar aynı değil.": {
+    "tr": "Parolalar aynı değil.",
+    "en": "The passwords are not the same.",
+    "de": "Die Passwörter sind nicht gleich."
+  },
+  "AES-256 ile şifrelenmiş bir 7z dosyası oluşur; dosya adları da gizlenir ve Windows’ta 7-Zip ile açılır. Özgün dosyaların yerinde kalır. Parolayı unutursan dosya açılamaz.": {
+    "tr": "AES-256 ile şifrelenmiş bir 7z dosyası oluşur; dosya adları da gizlenir ve Windows’ta 7-Zip ile açılır. Özgün dosyaların yerinde kalır. Parolayı unutursan dosya açılamaz.",
+    "en": "Makes a 7z file encrypted with AES-256; the file names are hidden, too, and 7-Zip opens it on Windows. Your originals stay where they are. Without the password the file cannot be opened.",
+    "de": "Erstellt eine mit AES-256 verschlüsselte 7z-Datei; auch die Dateinamen sind verborgen, unter Windows öffnet 7-Zip sie. Deine Originale bleiben, wo sie sind. Ohne Passwort lässt sich die Datei nicht öffnen."
+  },
+  "şifreli dosyanın parolasını kullanmak": {
+    "tr": "şifreli dosyanın parolasını kullanmak",
+    "en": "use the password of the encrypted file",
+    "de": "das Passwort der verschlüsselten Datei verwenden"
+  },
+  "Dosya çözülemedi. Parola yanlış veya dosya bozuk olabilir.": {
+    "tr": "Dosya çözülemedi. Parola yanlış veya dosya bozuk olabilir.",
+    "en": "The file could not be decrypted. The password may be wrong or the file damaged.",
+    "de": "Die Datei konnte nicht entschlüsselt werden. Vielleicht ist das Passwort falsch oder die Datei beschädigt."
+  },
+  "Dosya şifrelenemedi.": {
+    "tr": "Dosya şifrelenemedi.",
+    "en": "The file could not be encrypted.",
+    "de": "Die Datei konnte nicht verschlüsselt werden."
+  },
+  "Videoyu buraya bırak": {
+    "tr": "Videoyu buraya bırak",
+    "en": "Drop the video here",
+    "de": "Video hier ablegen"
+  },
+  "Başlangıç": {
+    "tr": "Başlangıç",
+    "en": "Start",
+    "de": "Anfang"
+  },
+  "Bitiş": {
+    "tr": "Bitiş",
+    "en": "End",
+    "de": "Ende"
+  },
+  "Genişlik: %d px": {
+    "tr": "Genişlik: %d px",
+    "en": "Width: %d px",
+    "de": "Breite: %d px"
+  },
+  "Saniyede %d kare": {
+    "tr": "Saniyede %d kare",
+    "en": "%d frames per second",
+    "de": "%d Bilder pro Sekunde"
+  },
+  "Sürekli yinele": {
+    "tr": "Sürekli yinele",
+    "en": "Loop forever",
+    "de": "Endlos wiederholen"
+  },
+  "Üzerine yazı (isteğe bağlı)": {
+    "tr": "Üzerine yazı (isteğe bağlı)",
+    "en": "Caption (optional)",
+    "de": "Beschriftung (optional)"
+  },
+  "GIF yap": {
+    "tr": "GIF yap",
+    "en": "Make GIF",
+    "de": "GIF erstellen"
+  },
+  "Başka video": {
+    "tr": "Başka video",
+    "en": "Another video",
+    "de": "Anderes Video"
+  },
+  "En çok %d kare alınır; daha uzun bölümlerin sonu kesilir.": {
+    "tr": "En çok %d kare alınır; daha uzun bölümlerin sonu kesilir.",
+    "en": "At most %d frames are used; the end of longer parts is cut off.",
+    "de": "Höchstens %d Bilder werden verwendet; längere Abschnitte werden am Ende gekürzt."
+  },
+  "Bu dosyada görüntü yok.": {
+    "tr": "Bu dosyada görüntü yok.",
+    "en": "This file holds no video.",
+    "de": "Diese Datei enthält kein Video."
+  },
+  "Seç…": {
+    "tr": "Seç…",
+    "en": "Choose…",
+    "de": "Auswählen …"
+  },
+  "Görüntü al": {
+    "tr": "Görüntü al",
+    "en": "Take picture",
+    "de": "Bild aufnehmen"
+  },
+  "Üç görüntü aracı için ortak ayarlar": {
+    "tr": "Üç görüntü aracı için ortak ayarlar",
+    "en": "Settings shared by the three screenshot tools",
+    "de": "Gemeinsame Einstellungen der drei Bildschirmfoto-Werkzeuge"
+  },
+  "Dosya yerine panoya kopyala": {
+    "tr": "Dosya yerine panoya kopyala",
+    "en": "Copy to the clipboard instead of a file",
+    "de": "In die Zwischenablage statt in eine Datei"
+  },
+  "Pencere gölgesini dahil et": {
+    "tr": "Pencere gölgesini dahil et",
+    "en": "Include the window’s shadow",
+    "de": "Fensterschatten einbeziehen"
+  },
+  "Ekran görüntüsünden önce bekle: %d sn": {
+    "tr": "Ekran görüntüsünden önce bekle: %d sn",
+    "en": "Wait before a screen picture: %d s",
+    "de": "Vor einem Bildschirmfoto warten: %d s"
+  },
+  "Durdur ve kaydet": {
+    "tr": "Durdur ve kaydet",
+    "en": "Stop and save",
+    "de": "Stoppen und sichern"
+  },
+  "Ekran": {
+    "tr": "Ekran",
+    "en": "Display",
+    "de": "Bildschirm"
+  },
+  "Kaydı başlat": {
+    "tr": "Kaydı başlat",
+    "en": "Start recording",
+    "de": "Aufnahme starten"
+  },
+  "Mac’in sesini kaydet": {
+    "tr": "Mac’in sesini kaydet",
+    "en": "Record the Mac’s sound",
+    "de": "Ton des Mac aufnehmen"
+  },
+  "Mikrofonu kaydet": {
+    "tr": "Mikrofonu kaydet",
+    "en": "Record the microphone",
+    "de": "Mikrofon aufnehmen"
+  },
+  "Tıklamaları göster": {
+    "tr": "Tıklamaları göster",
+    "en": "Show clicks",
+    "de": "Klicks anzeigen"
+  },
+  "Sayfanın adresi: ornek.com": {
+    "tr": "Sayfanın adresi: ornek.com",
+    "en": "Address of the page: example.com",
+    "de": "Adresse der Seite: beispiel.de"
+  },
+  "Genişlik": {
+    "tr": "Genişlik",
+    "en": "Width",
+    "de": "Breite"
+  },
+  "Sayfa oturum açılmamış olarak yüklenir; yalnızca herkese açık içerik görünür.": {
+    "tr": "Sayfa oturum açılmamış olarak yüklenir; yalnızca herkese açık içerik görünür.",
+    "en": "The page loads without your sign-ins; only public content shows.",
+    "de": "Die Seite wird ohne deine Anmeldungen geladen; nur öffentliche Inhalte erscheinen."
+  },
+  "Bu bir web adresi değil.": {
+    "tr": "Bu bir web adresi değil.",
+    "en": "This is not a web address.",
+    "de": "Das ist keine Webadresse."
+  },
+  "Fotoğraf çek": {
+    "tr": "Fotoğraf çek",
+    "en": "Take photo",
+    "de": "Foto aufnehmen"
+  },
+  "Kopyaladıklarımı sakla": {
+    "tr": "Kopyaladıklarımı sakla",
+    "en": "Keep what I copy",
+    "de": "Kopiertes aufbewahren"
+  },
+  "Yalnızca bu Mac’te, senin hesabında durur. Parola yöneticilerinin gizli olarak işaretledikleri hiç alınmaz.": {
+    "tr": "Yalnızca bu Mac’te, senin hesabında durur. Parola yöneticilerinin gizli olarak işaretledikleri hiç alınmaz.",
+    "en": "Stays on this Mac, in your account. What password managers mark as secret is never taken.",
+    "de": "Bleibt auf diesem Mac, in deinem Benutzerkonto. Was Passwortmanager als geheim kennzeichnen, wird nie übernommen."
+  },
+  "%d gün sakla": {
+    "tr": "%d gün sakla",
+    "en": "Days to keep: %d",
+    "de": "Aufbewahrung in Tagen: %d"
+  },
+  "Kısayolla aç": {
+    "tr": "Kısayolla aç",
+    "en": "Open with a shortcut",
+    "de": "Mit Kurzbefehl öffnen"
+  },
+  "Alınmayacak uygulamalar": {
+    "tr": "Alınmayacak uygulamalar",
+    "en": "Apps to leave out",
+    "de": "Ausgenommene Apps"
+  },
+  "Uygulama ekle…": {
+    "tr": "Uygulama ekle…",
+    "en": "Add app…",
+    "de": "App hinzufügen …"
+  },
+  "Geçmişte ara": {
+    "tr": "Geçmişte ara",
+    "en": "Search the history",
+    "de": "Verlauf durchsuchen"
+  },
+  "Yalnızca yıldızlılar": {
+    "tr": "Yalnızca yıldızlılar",
+    "en": "Starred only",
+    "de": "Nur markierte"
+  },
+  "Temizle": {
+    "tr": "Temizle",
+    "en": "Clear",
+    "de": "Leeren"
+  },
+  "Yıldızlılar dışındakileri siler.": {
+    "tr": "Yıldızlılar dışındakileri siler.",
+    "en": "Deletes everything without a star.",
+    "de": "Löscht alles ohne Stern."
+  },
+  "Kopyalandı": {
+    "tr": "Kopyalandı",
+    "en": "Copied",
+    "de": "Kopiert"
+  },
+  "Bu öğe artık okunamıyor.": {
+    "tr": "Bu öğe artık okunamıyor.",
+    "en": "This item can no longer be read.",
+    "de": "Dieses Objekt lässt sich nicht mehr lesen."
+  },
+  "Panoya geri koy": {
+    "tr": "Panoya geri koy",
+    "en": "Put back on the clipboard",
+    "de": "Zurück in die Zwischenablage"
+  },
+  "Yıldızla": {
+    "tr": "Yıldızla",
+    "en": "Star",
+    "de": "Markieren"
+  },
+  "Sil": {
+    "tr": "Sil",
+    "en": "Delete",
+    "de": "Löschen"
+  },
+  "Eşleşen öğe yok": {
+    "tr": "Eşleşen öğe yok",
+    "en": "No matching item",
+    "de": "Kein passendes Objekt"
+  },
+  "Bir şey kopyaladığında burada görünür.": {
+    "tr": "Bir şey kopyaladığında burada görünür.",
+    "en": "What you copy shows up here.",
+    "de": "Was du kopierst, erscheint hier."
+  },
+  "Görsel": {
+    "tr": "Görsel",
+    "en": "Picture",
+    "de": "Bild"
+  },
+  "Metin": {
+    "tr": "Metin",
+    "en": "Text",
+    "de": "Text"
+  },
+  "%d karakter · %d sözcük · %d satır": {
+    "tr": "%d karakter · %d sözcük · %d satır",
+    "en": "Characters: %d · Words: %d · Lines: %d",
+    "de": "Zeichen: %d · Wörter: %d · Zeilen: %d"
+  },
+  "Büyük ve küçük harfler uygulamanın dilinin kurallarına göre çevrilir.": {
+    "tr": "Büyük ve küçük harfler uygulamanın dilinin kurallarına göre çevrilir.",
+    "en": "Capital and small letters follow the rules of the app’s language.",
+    "de": "Groß- und Kleinbuchstaben folgen den Regeln der Sprache der App."
+  },
+  "Örneğin 5 km, 70 kg lb, 100 usd try": {
+    "tr": "Örneğin 5 km, 70 kg lb, 100 usd try",
+    "en": "For example 5 km, 70 kg lb, 100 usd eur",
+    "de": "Zum Beispiel 5 km, 70 kg lb, 100 usd eur"
+  },
+  "Para birimleri için güncel kurlar gerekiyor.": {
+    "tr": "Para birimleri için güncel kurlar gerekiyor.",
+    "en": "Currencies need current rates.",
+    "de": "Für Währungen werden aktuelle Kurse gebraucht."
+  },
+  "Bir sayı ve birim yaz. İstersen ardına hedef birimi ekle.": {
+    "tr": "Bir sayı ve birim yaz. İstersen ardına hedef birimi ekle.",
+    "en": "Type a number and a unit. You can add the target unit after it.",
+    "de": "Gib eine Zahl und eine Einheit ein. Die Zieleinheit kannst du dahinter schreiben."
+  },
+  "Döviz kurları": {
+    "tr": "Döviz kurları",
+    "en": "Exchange rates",
+    "de": "Wechselkurse"
+  },
+  "Avrupa Merkez Bankası, %@": {
+    "tr": "Avrupa Merkez Bankası, %@",
+    "en": "European Central Bank, %@",
+    "de": "Europäische Zentralbank, %@"
+  },
+  "Henüz indirilmedi": {
+    "tr": "Henüz indirilmedi",
+    "en": "Not downloaded yet",
+    "de": "Noch nicht geladen"
+  },
+  "Kurlar yalnızca düğmeye bastığında indirilir. Bunlar günlük referans kurlarıdır; bankanın alım satım fiyatı farklı olabilir.": {
+    "tr": "Kurlar yalnızca düğmeye bastığında indirilir. Bunlar günlük referans kurlarıdır; bankanın alım satım fiyatı farklı olabilir.",
+    "en": "Rates are downloaded only when you press the button. They are daily reference rates; your bank’s prices can differ.",
+    "de": "Kurse werden nur geladen, wenn du die Taste drückst. Es sind tägliche Referenzkurse; die Preise deiner Bank können abweichen."
+  },
+  "Kurları güncelle": {
+    "tr": "Kurları güncelle",
+    "en": "Update rates",
+    "de": "Kurse aktualisieren"
+  },
+  "Kurlar okunamadı.": {
+    "tr": "Kurlar okunamadı.",
+    "en": "The rates could not be read.",
+    "de": "Die Kurse konnten nicht gelesen werden."
+  },
+  "Grubun adı": {
+    "tr": "Grubun adı",
+    "en": "Name of the group",
+    "de": "Name der Gruppe"
+  },
+  "Hepsini aç": {
+    "tr": "Hepsini aç",
+    "en": "Open all",
+    "de": "Alle öffnen"
+  },
+  "Uygulama, dosya veya klasör bırak": {
+    "tr": "Uygulama, dosya veya klasör bırak",
+    "en": "Drop apps, files or folders",
+    "de": "Apps, Dateien oder Ordner ablegen"
+  },
+  "Bağlantı ekle: ornek.com": {
+    "tr": "Bağlantı ekle: ornek.com",
+    "en": "Add a link: example.com",
+    "de": "Link hinzufügen: beispiel.de"
+  },
+  "Ekle": {
+    "tr": "Ekle",
+    "en": "Add",
+    "de": "Hinzufügen"
+  },
+  "Grup %d": {
+    "tr": "Grup %d",
+    "en": "Group %d",
+    "de": "Gruppe %d"
+  },
+  "Yeni grup": {
+    "tr": "Yeni grup",
+    "en": "New group",
+    "de": "Neue Gruppe"
+  },
+  "Açılamadı: %@": {
+    "tr": "Açılamadı: %@",
+    "en": "Could not be opened: %@",
+    "de": "Konnte nicht geöffnet werden: %@"
+  },
+  "Görseli buraya bırak": {
+    "tr": "Görseli buraya bırak",
+    "en": "Drop the picture here",
+    "de": "Bild hier ablegen"
+  },
+  "Görsel okunamadı.": {
+    "tr": "Görsel okunamadı.",
+    "en": "The picture could not be read.",
+    "de": "Das Bild konnte nicht gelesen werden."
+  },
+  "Ekrandan alan seç": {
+    "tr": "Ekrandan alan seç",
+    "en": "Select an area of the screen",
+    "de": "Bereich vom Bildschirm wählen"
+  },
+  "Panoda görsel yok.": {
+    "tr": "Panoda görsel yok.",
+    "en": "There is no picture on the clipboard.",
+    "de": "In der Zwischenablage ist kein Bild."
+  },
+  "Panodaki görsel": {
+    "tr": "Panodaki görsel",
+    "en": "Picture on the clipboard",
+    "de": "Bild aus der Zwischenablage"
+  },
+  "Bu görselde yazı bulunamadı.": {
+    "tr": "Bu görselde yazı bulunamadı.",
+    "en": "No text was found in this picture.",
+    "de": "In diesem Bild wurde kein Text gefunden."
+  },
+  "Tanınan metin": {
+    "tr": "Tanınan metin",
+    "en": "Recognized text",
+    "de": "Erkannter Text"
+  },
+  "Metin veya bağlantı": {
+    "tr": "Metin veya bağlantı",
+    "en": "Text or link",
+    "de": "Text oder Link"
+  },
+  "PNG olarak kaydet…": {
+    "tr": "PNG olarak kaydet…",
+    "en": "Save as PNG…",
+    "de": "Als PNG sichern …"
+  },
+  "Code 128 en çok 80 karakter alır; Türkçe harf ve emoji içeremez.": {
+    "tr": "Code 128 en çok 80 karakter alır; Türkçe harf ve emoji içeremez.",
+    "en": "Code 128 takes up to 80 characters, without accented letters or emoji.",
+    "de": "Code 128 fasst bis zu 80 Zeichen, ohne Umlaute und Emoji."
+  },
+  "Bu metin seçtiğin biçime sığmıyor.": {
+    "tr": "Bu metin seçtiğin biçime sığmıyor.",
+    "en": "This text does not fit the chosen format.",
+    "de": "Dieser Text passt nicht in das gewählte Format."
+  },
+  "Dosya yazılamadı.": {
+    "tr": "Dosya yazılamadı.",
+    "en": "The file could not be written.",
+    "de": "Die Datei konnte nicht geschrieben werden."
+  },
+  "Kamerayı kapat": {
+    "tr": "Kamerayı kapat",
+    "en": "Turn off the camera",
+    "de": "Kamera ausschalten"
+  },
+  "Kod içeren görseli bırak": {
+    "tr": "Kod içeren görseli bırak",
+    "en": "Drop a picture with a code",
+    "de": "Bild mit einem Code ablegen"
+  },
+  "Kamerayla oku": {
+    "tr": "Kamerayla oku",
+    "en": "Read with the camera",
+    "de": "Mit der Kamera lesen"
+  },
+  "Bu görselde kod bulunamadı.": {
+    "tr": "Bu görselde kod bulunamadı.",
+    "en": "No code was found in this picture.",
+    "de": "In diesem Bild wurde kein Code gefunden."
+  },
+  "Okunan kodlar": {
+    "tr": "Okunan kodlar",
+    "en": "Codes read",
+    "de": "Gelesene Codes"
+  },
+  "Tüm araçları aç…": {
+    "tr": "Tüm araçları aç…",
+    "en": "Open all tools…",
+    "de": "Alle Werkzeuge öffnen …"
+  },
+  "Kamera izni verilmedi.": {
+    "tr": "Kamera izni verilmedi.",
+    "en": "The camera permission was not granted.",
+    "de": "Der Zugriff auf die Kamera wurde nicht erlaubt."
+  },
+  "Kamera bulunamadı.": {
+    "tr": "Kamera bulunamadı.",
+    "en": "No camera was found.",
+    "de": "Es wurde keine Kamera gefunden."
+  },
+  "Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.": {
+    "tr": "Kamera açılamadı. Başka bir uygulama kullanıyor olabilir.",
+    "en": "The camera could not be opened. Another app may be using it.",
+    "de": "Die Kamera konnte nicht geöffnet werden. Vielleicht benutzt eine andere App sie."
+  },
+  "Fotoğraf çekilemedi.": {
+    "tr": "Fotoğraf çekilemedi.",
+    "en": "The photo could not be taken.",
+    "de": "Das Foto konnte nicht aufgenommen werden."
+  },
+  "Fotoğraf": {
+    "tr": "Fotoğraf",
+    "en": "Photo",
+    "de": "Foto"
+  },
+  "Küçük işler, tek tık.": {
+    "tr": "Küçük işler, tek tık.",
+    "en": "Small jobs, one click.",
+    "de": "Kleine Aufgaben, ein Klick."
+  },
+  "%d araç bir arada. Karta tıkla; aç-kapa araçları hemen çalışır, diğerleri kendi sayfasını açar.": {
+    "tr": "%d araç bir arada. Karta tıkla; aç-kapa araçları hemen çalışır, diğerleri kendi sayfasını açar.",
+    "en": "%d tools in one place. Click a card: switches work at once, the others open a page of their own.",
+    "de": "%d Werkzeuge an einem Ort. Klicke auf eine Karte: Schalter wirken sofort, die anderen öffnen eine eigene Seite."
+  },
+  "Tüm araçlar": {
+    "tr": "Tüm araçlar",
+    "en": "All tools",
+    "de": "Alle Werkzeuge"
+  },
+  "Sık kullanılanlar": {
+    "tr": "Sık kullanılanlar",
+    "en": "Favorites",
+    "de": "Favoriten"
+  },
+  "Araç ara…": {
+    "tr": "Araç ara…",
+    "en": "Search tools…",
+    "de": "Werkzeuge suchen …"
+  },
+  "Bu aramaya uyan araç yok": {
+    "tr": "Bu aramaya uyan araç yok",
+    "en": "No tool matches this search",
+    "de": "Kein Werkzeug passt zu dieser Suche"
+  },
+  "Açık (durum)": {
+    "tr": "Açık",
+    "en": "On",
+    "de": "An"
+  },
+  "Araç ayarları": {
+    "tr": "Araç ayarları",
+    "en": "Tool settings",
+    "de": "Werkzeug-Einstellungen"
+  },
+  "GIF yazılamadı.": {
+    "tr": "GIF yazılamadı.",
+    "en": "The GIF could not be written.",
+    "de": "Das GIF konnte nicht geschrieben werden."
+  },
+  "Önce dosya ekle.": {
+    "tr": "Önce dosya ekle.",
+    "en": "Add a file first.",
+    "de": "Füge zuerst eine Datei hinzu."
+  },
+  "Parola boş olamaz.": {
+    "tr": "Parola boş olamaz.",
+    "en": "The password cannot be empty.",
+    "de": "Das Passwort darf nicht leer sein."
+  },
+  "Çözünürlük değiştirilemedi.": {
+    "tr": "Çözünürlük değiştirilemedi.",
+    "en": "The resolution could not be changed.",
+    "de": "Die Auflösung konnte nicht geändert werden."
+  },
+  "Bir sorun oldu": {
+    "tr": "Bir sorun oldu",
+    "en": "Something went wrong",
+    "de": "Etwas ist schiefgegangen"
+  },
+  "Araç kutusunu aç": {
+    "tr": "Araç kutusunu aç",
+    "en": "Open the toolbox",
+    "de": "Werkzeugkasten öffnen"
+  },
+  "İşlem tamamlanamadı: %@": {
+    "tr": "İşlem tamamlanamadı: %@",
+    "en": "The operation could not be completed: %@",
+    "de": "Der Vorgang konnte nicht abgeschlossen werden: %@"
+  },
+  "Finder yeniden başlatılsın mı?": {
+    "tr": "Finder yeniden başlatılsın mı?",
+    "en": "Restart Finder?",
+    "de": "Finder neu starten?"
+  },
+  "Finder bu ayarı yalnızca açılırken okur. Pencerelerin kapanıp yeniden açılır.": {
+    "tr": "Finder bu ayarı yalnızca açılırken okur. Pencerelerin kapanıp yeniden açılır.",
+    "en": "Finder reads this setting only when it starts. Its windows close and open again.",
+    "de": "Der Finder liest diese Einstellung nur beim Start. Seine Fenster schließen sich und öffnen sich wieder."
+  },
+  "Yeniden başlat": {
+    "tr": "Yeniden başlat",
+    "en": "Restart",
+    "de": "Neu starten"
+  },
+  "Uçak modu açılsın mı?": {
+    "tr": "Uçak modu açılsın mı?",
+    "en": "Turn on airplane mode?",
+    "de": "Flugmodus einschalten?"
+  },
+  "Wi-Fi ve Bluetooth kapanır. Bluetooth klavye ya da fare kullanıyorsan bağlantısı kesilir; geri açmak için dahili klavye ve izleme dörtgeni ya da kablolu bir aygıt gerekir.": {
+    "tr": "Wi-Fi ve Bluetooth kapanır. Bluetooth klavye ya da fare kullanıyorsan bağlantısı kesilir; geri açmak için dahili klavye ve izleme dörtgeni ya da kablolu bir aygıt gerekir.",
+    "en": "Wi-Fi and Bluetooth turn off. A Bluetooth keyboard or mouse loses its connection; to turn them back on you need the built-in keyboard and trackpad or a wired device.",
+    "de": "WLAN und Bluetooth werden ausgeschaltet. Bluetooth-Tastatur oder -Maus verlieren die Verbindung; zum Wiedereinschalten brauchst du die eingebaute Tastatur und das Trackpad oder ein kabelgebundenes Gerät."
+  },
+  "Önce Odak’ı açan ve kapatan kestirmeleri seç.": {
+    "tr": "Önce Odak’ı açan ve kapatan kestirmeleri seç.",
+    "en": "First choose the shortcuts that turn Focus on and off.",
+    "de": "Wähle zuerst die Kurzbefehle, die den Fokus ein- und ausschalten."
+  },
+  "Kablosuz donanım bulunamadı.": {
+    "tr": "Kablosuz donanım bulunamadı.",
+    "en": "No wireless hardware was found.",
+    "de": "Es wurde keine Funkhardware gefunden."
+  },
+  "Yeni alarm": {
+    "tr": "Yeni alarm",
+    "en": "New alarm",
+    "de": "Neuer Wecker"
+  },
+  "Ad (isteğe bağlı)": {
+    "tr": "Ad (isteğe bağlı)",
+    "en": "Name (optional)",
+    "de": "Name (optional)"
+  },
+  "Ses": {
+    "tr": "Ses",
+    "en": "Sound",
+    "de": "Ton"
+  },
+  "Alarm ekle": {
+    "tr": "Alarm ekle",
+    "en": "Add alarm",
+    "de": "Wecker hinzufügen"
+  },
+  "Gün seçmezsen alarm bir kez çalar.": {
+    "tr": "Gün seçmezsen alarm bir kez çalar.",
+    "en": "Without a day the alarm rings once.",
+    "de": "Ohne Tag klingelt der Wecker einmal."
+  },
+  "Alarmların": {
+    "tr": "Alarmların",
+    "en": "Your alarms",
+    "de": "Deine Wecker"
+  },
+  "Bir kez": {
+    "tr": "Bir kez",
+    "en": "Once",
+    "de": "Einmal"
+  },
+  "Her gün": {
+    "tr": "Her gün",
+    "en": "Every day",
+    "de": "Jeden Tag"
+  },
+  "Alarmlar BStoeq açıkken çalar. Mac uykudayken zamanı gelen alarm, Mac uyanınca çalar.": {
+    "tr": "Alarmlar BStoeq açıkken çalar. Mac uykudayken zamanı gelen alarm, Mac uyanınca çalar.",
+    "en": "Alarms ring while BStoeq is open. One that is due while the Mac sleeps rings when it wakes.",
+    "de": "Wecker klingeln, solange BStoeq geöffnet ist. Ist einer fällig, während der Mac schläft, klingelt er nach dem Aufwachen."
+  },
+  "Duraklat": {
+    "tr": "Duraklat",
+    "en": "Pause",
+    "de": "Pausieren"
+  },
+  "Sürdür": {
+    "tr": "Sürdür",
+    "en": "Resume",
+    "de": "Fortsetzen"
+  },
+  "Başlat": {
+    "tr": "Başlat",
+    "en": "Start",
+    "de": "Starten"
+  },
+  "Sıfırla": {
+    "tr": "Sıfırla",
+    "en": "Reset",
+    "de": "Zurücksetzen"
+  },
+  "Menü çubuğunda göster": {
+    "tr": "Menü çubuğunda göster",
+    "en": "Show in the menu bar",
+    "de": "In der Menüleiste anzeigen"
+  },
+  "BStoeq simgesinin yanında küçük bir gösterge açar.": {
+    "tr": "BStoeq simgesinin yanında gösterir.",
+    "en": "Shows it beside the BStoeq icon.",
+    "de": "Zeigt es neben dem BStoeq-Symbol an."
+  },
+  "Tur": {
+    "tr": "Tur",
+    "en": "Lap",
+    "de": "Runde"
+  },
+  "Turlar": {
+    "tr": "Turlar",
+    "en": "Laps",
+    "de": "Runden"
+  },
+  "%d. tur": {
+    "tr": "%d. tur",
+    "en": "Lap %d",
+    "de": "Runde %d"
+  },
+  "Kronometre, bu pencereyi kapatsan veya Mac’i yeniden başlatsan da saymayı sürdürür.": {
+    "tr": "Kronometre, bu pencereyi kapatsan veya Mac’i yeniden başlatsan da saymayı sürdürür.",
+    "en": "The stopwatch keeps counting when you close this window or restart the Mac.",
+    "de": "Die Stoppuhr läuft weiter, auch wenn du dieses Fenster schließt oder den Mac neu startest."
+  },
+  "Yeni geri sayım": {
+    "tr": "Yeni geri sayım",
+    "en": "New countdown",
+    "de": "Neuer Countdown"
+  },
+  "Örneğin tatil": {
+    "tr": "Örneğin tatil",
+    "en": "For example vacation",
+    "de": "Zum Beispiel Urlaub"
+  },
+  "Tarih": {
+    "tr": "Tarih",
+    "en": "Date",
+    "de": "Datum"
+  },
+  "Yarın": {
+    "tr": "Yarın",
+    "en": "Tomorrow",
+    "de": "Morgen"
+  },
+  "%d gün kaldı": {
+    "tr": "%d gün kaldı",
+    "en": "%d days left",
+    "de": "Noch %d Tage"
+  },
+  "Dün": {
+    "tr": "Dün",
+    "en": "Yesterday",
+    "de": "Gestern"
+  },
+  "%d gün geçti": {
+    "tr": "%d gün geçti",
+    "en": "%d days ago",
+    "de": "Vor %d Tagen"
+  },
+  "Sonraki molaya": {
+    "tr": "Sonraki molaya",
+    "en": "Until the next break",
+    "de": "Bis zur nächsten Pause"
+  },
+  "Molanın bitmesine": {
+    "tr": "Molanın bitmesine",
+    "en": "Until the break ends",
+    "de": "Bis zum Ende der Pause"
+  },
+  "Çalışma: %d dk": {
+    "tr": "Çalışma: %d dk",
+    "en": "Work: %d min",
+    "de": "Arbeit: %d Min."
+  },
+  "Mola: %d dk": {
+    "tr": "Mola: %d dk",
+    "en": "Break: %d min",
+    "de": "Pause: %d Min."
+  },
+  "Mola zamanı gelince ekranın köşesinde bir pencere açılır. İstersen ertele, istersen atla.": {
+    "tr": "Mola zamanı gelince ekranın köşesinde bir pencere açılır. İstersen ertele, istersen atla.",
+    "en": "A small window opens in the corner of the screen when it is time for a break. You can postpone or skip it.",
+    "de": "Wenn Zeit für eine Pause ist, öffnet sich ein kleines Fenster in der Bildschirmecke. Du kannst sie verschieben oder überspringen."
+  },
+  "Süre dolunca": {
+    "tr": "Süre dolunca",
+    "en": "When the time is up",
+    "de": "Wenn die Zeit um ist"
+  },
+  "%d dk sonra": {
+    "tr": "%d dk sonra",
+    "en": "In %d min",
+    "de": "In %d Min."
+  },
+  "Son dakikada bir uyarı çıkar; oradan erteleyebilir veya vazgeçebilirsin. Kapatırken kaydedilmemiş belgesi olan uygulamalar yine sorar.": {
+    "tr": "Son dakikada bir uyarı çıkar; oradan erteleyebilir veya vazgeçebilirsin. Kapatırken kaydedilmemiş belgesi olan uygulamalar yine sorar.",
+    "en": "A notice appears in the last minute, where you can postpone or cancel. When shutting down, apps with unsaved documents still ask.",
+    "de": "In der letzten Minute erscheint ein Hinweis zum Verschieben oder Abbrechen. Beim Ausschalten fragen Apps mit ungesicherten Dokumenten weiterhin nach."
+  },
+  "Zaman çevirici": {
+    "tr": "Zaman çevirici",
+    "en": "Time converter",
+    "de": "Zeitumrechner"
+  },
+  "Şimdi": {
+    "tr": "Şimdi",
+    "en": "Now",
+    "de": "Jetzt"
+  },
+  "%@ saat": {
+    "tr": "%@ saat",
+    "en": "%@ h",
+    "de": "%@ Std."
+  },
+  "Şehir ekle": {
+    "tr": "Şehir ekle",
+    "en": "Add city",
+    "de": "Stadt hinzufügen"
+  },
+  "Şehir veya bölge ara": {
+    "tr": "Şehir veya bölge ara",
+    "en": "Search for a city or region",
+    "de": "Stadt oder Region suchen"
+  },
+  "Gündüz": {
+    "tr": "Gündüz",
+    "en": "Day",
+    "de": "Tag"
+  },
+  "Gece": {
+    "tr": "Gece",
+    "en": "Night",
+    "de": "Nacht"
+  },
+  "Buradaki saat": {
+    "tr": "Buradaki saat",
+    "en": "Local time",
+    "de": "Ortszeit"
+  },
+  "Sol yarı": {
+    "tr": "Sol yarı",
+    "en": "Left half",
+    "de": "Linke Hälfte"
+  },
+  "Sağ yarı": {
+    "tr": "Sağ yarı",
+    "en": "Right half",
+    "de": "Rechte Hälfte"
+  },
+  "Üst yarı": {
+    "tr": "Üst yarı",
+    "en": "Top half",
+    "de": "Obere Hälfte"
+  },
+  "Alt yarı": {
+    "tr": "Alt yarı",
+    "en": "Bottom half",
+    "de": "Untere Hälfte"
+  },
+  "Sol üst köşe": {
+    "tr": "Sol üst köşe",
+    "en": "Top left",
+    "de": "Oben links"
+  },
+  "Sağ üst köşe": {
+    "tr": "Sağ üst köşe",
+    "en": "Top right",
+    "de": "Oben rechts"
+  },
+  "Sol alt köşe": {
+    "tr": "Sol alt köşe",
+    "en": "Bottom left",
+    "de": "Unten links"
+  },
+  "Sağ alt köşe": {
+    "tr": "Sağ alt köşe",
+    "en": "Bottom right",
+    "de": "Unten rechts"
+  },
+  "Sol üçte bir": {
+    "tr": "Sol üçte bir",
+    "en": "Left third",
+    "de": "Linkes Drittel"
+  },
+  "Orta üçte bir": {
+    "tr": "Orta üçte bir",
+    "en": "Middle third",
+    "de": "Mittleres Drittel"
+  },
+  "Sağ üçte bir": {
+    "tr": "Sağ üçte bir",
+    "en": "Right third",
+    "de": "Rechtes Drittel"
+  },
+  "Sol üçte iki": {
+    "tr": "Sol üçte iki",
+    "en": "Left two thirds",
+    "de": "Linke zwei Drittel"
+  },
+  "Sağ üçte iki": {
+    "tr": "Sağ üçte iki",
+    "en": "Right two thirds",
+    "de": "Rechte zwei Drittel"
+  },
+  "Ekranı kapla": {
+    "tr": "Ekranı kapla",
+    "en": "Fill screen",
+    "de": "Bildschirm füllen"
+  },
+  "Ortala": {
+    "tr": "Ortala",
+    "en": "Center",
+    "de": "Zentrieren"
+  },
+  "Süren zamanlayıcı": {
+    "tr": "Süren zamanlayıcı",
+    "en": "Running timer",
+    "de": "Laufender Timer"
+  },
+  "Sıcaklık": {
+    "tr": "Sıcaklık",
+    "en": "Temperature",
+    "de": "Temperatur"
+  },
+  "Ağ hızı": {
+    "tr": "Ağ hızı",
+    "en": "Network speed",
+    "de": "Netzwerktempo"
+  },
+  "Dünya saati": {
+    "tr": "Dünya saati",
+    "en": "World clock",
+    "de": "Weltuhr"
+  },
+  "Uyku": {
+    "tr": "Uyku",
+    "en": "Sleep",
+    "de": "Ruhezustand"
+  },
+  "Ekranı kilitle": {
+    "tr": "Ekranı kilitle",
+    "en": "Lock screen",
+    "de": "Bildschirm sperren"
+  },
+  "Kapat (Mac)": {
+    "tr": "Kapat",
+    "en": "Shut down",
+    "de": "Ausschalten"
+  },
+  "BÜYÜK HARF": {
+    "tr": "BÜYÜK HARF",
+    "en": "UPPERCASE",
+    "de": "GROSSBUCHSTABEN"
+  },
+  "küçük harf": {
+    "tr": "küçük harf",
+    "en": "lowercase",
+    "de": "kleinbuchstaben"
+  },
+  "Baş Harfler Büyük": {
+    "tr": "Baş Harfler Büyük",
+    "en": "Title Case",
+    "de": "Wortanfänge Groß"
+  },
+  "Cümle düzeni": {
+    "tr": "Cümle düzeni",
+    "en": "Sentence case",
+    "de": "Satzanfang groß"
+  },
+  "camelCase": {
+    "tr": "camelCase",
+    "en": "camelCase",
+    "de": "camelCase"
+  },
+  "snake_case": {
+    "tr": "snake_case",
+    "en": "snake_case",
+    "de": "snake_case"
+  },
+  "kebab-case": {
+    "tr": "kebab-case",
+    "en": "kebab-case",
+    "de": "kebab-case"
+  },
+  "RaSTgeLe": {
+    "tr": "RaSTgeLe",
+    "en": "RaNDoM",
+    "de": "ZuFäLLiG"
+  },
+  "Satır boşluklarını kırp": {
+    "tr": "Satır boşluklarını kırp",
+    "en": "Trim lines",
+    "de": "Zeilen kürzen"
+  },
+  "Boş satırları sil": {
+    "tr": "Boş satırları sil",
+    "en": "Remove empty lines",
+    "de": "Leere Zeilen löschen"
+  },
+  "Yinelenen satırları sil": {
+    "tr": "Yinelenen satırları sil",
+    "en": "Remove duplicate lines",
+    "de": "Doppelte Zeilen löschen"
+  },
+  "Satırları sırala": {
+    "tr": "Satırları sırala",
+    "en": "Sort lines",
+    "de": "Zeilen sortieren"
+  },
+  "Satırları ters çevir": {
+    "tr": "Satırları ters çevir",
+    "en": "Reverse lines",
+    "de": "Zeilen umkehren"
+  },
+  "Metni ters çevir": {
+    "tr": "Metni ters çevir",
+    "en": "Reverse text",
+    "de": "Text umkehren"
+  },
+  "Üretkenlik": {
+    "tr": "Üretkenlik",
+    "en": "Productivity",
+    "de": "Produktivität"
+  },
+  "Günlük işler": {
+    "tr": "Günlük işler",
+    "en": "Everyday",
+    "de": "Alltag"
+  },
+  "Medya": {
+    "tr": "Medya",
+    "en": "Media",
+    "de": "Medien"
+  },
+  "Gizlilik": {
+    "tr": "Gizlilik",
+    "en": "Privacy",
+    "de": "Datenschutz"
+  },
+  "Kayıt": {
+    "tr": "Kayıt",
+    "en": "Capture",
+    "de": "Aufnehmen"
+  },
+  "Sunum modu": {
+    "tr": "Sunum modu",
+    "en": "Presentation mode",
+    "de": "Präsentationsmodus"
+  },
+  "Pano geçmişi": {
+    "tr": "Pano geçmişi",
+    "en": "Clipboard history",
+    "de": "Zwischenablage-Verlauf"
+  },
+  "Menü simgelerini gizle": {
+    "tr": "Menü simgelerini gizle",
+    "en": "Hide menu icons",
+    "de": "Menüsymbole ausblenden"
+  },
+  "Pencereye odaklan": {
+    "tr": "Pencereye odaklan",
+    "en": "Dim other windows",
+    "de": "Fenster hervorheben"
+  },
+  "Masaüstünü göster": {
+    "tr": "Masaüstünü göster",
+    "en": "Show desktop",
+    "de": "Schreibtisch zeigen"
+  },
+  "Kronometre": {
+    "tr": "Kronometre",
+    "en": "Stopwatch",
+    "de": "Stoppuhr"
+  },
+  "Zamanlayıcı": {
+    "tr": "Zamanlayıcı",
+    "en": "Timer",
+    "de": "Timer"
+  },
+  "Tarihe geri sayım": {
+    "tr": "Tarihe geri sayım",
+    "en": "Days until a date",
+    "de": "Tage bis zu einem Datum"
+  },
+  "Metin dönüştür": {
+    "tr": "Metin dönüştür",
+    "en": "Tidy up text",
+    "de": "Text aufräumen"
+  },
+  "Toplu aç": {
+    "tr": "Toplu aç",
+    "en": "Open together",
+    "de": "Gemeinsam öffnen"
+  },
+  "Metin tanı": {
+    "tr": "Metin tanı",
+    "en": "Text from pictures",
+    "de": "Text aus Bildern"
+  },
+  "Uyku zamanlayıcısı": {
+    "tr": "Uyku zamanlayıcısı",
+    "en": "Sleep timer",
+    "de": "Ruhezustand-Timer"
+  },
+  "Rahatsız etme": {
+    "tr": "Rahatsız etme",
+    "en": "Do not disturb",
+    "de": "Nicht stören"
+  },
+  "Pencere yöneticisi": {
+    "tr": "Pencere yöneticisi",
+    "en": "Window layouts",
+    "de": "Fensteranordnung"
+  },
+  "Arşivle": {
+    "tr": "Arşivle",
+    "en": "Create archive",
+    "de": "Archiv erstellen"
+  },
+  "Arşiv aç": {
+    "tr": "Arşiv aç",
+    "en": "Open archive",
+    "de": "Archiv öffnen"
+  },
+  "Gizli dosyalar": {
+    "tr": "Gizli dosyalar",
+    "en": "Hidden files",
+    "de": "Versteckte Dateien"
+  },
+  "Uyumasın": {
+    "tr": "Uyumasın",
+    "en": "Stay awake",
+    "de": "Wach bleiben"
+  },
+  "Birim çevirici": {
+    "tr": "Birim çevirici",
+    "en": "Units and currencies",
+    "de": "Einheiten und Währungen"
+  },
+  "Barkod oluştur": {
+    "tr": "Barkod oluştur",
+    "en": "Create barcode",
+    "de": "Barcode erstellen"
+  },
+  "Barkod oku": {
+    "tr": "Barkod oku",
+    "en": "Read barcode",
+    "de": "Barcode lesen"
+  },
+  "Enerji tasarrufu": {
+    "tr": "Enerji tasarrufu",
+    "en": "Save energy",
+    "de": "Energie sparen"
+  },
+  "Belleği boşalt": {
+    "tr": "Belleği boşalt",
+    "en": "Free memory",
+    "de": "Speicher freigeben"
+  },
+  "Ağ kullanımı": {
+    "tr": "Ağ kullanımı",
+    "en": "Network activity",
+    "de": "Netzwerkaktivität"
+  },
+  "Sistem izleyici": {
+    "tr": "Sistem izleyici",
+    "en": "System monitor",
+    "de": "Systemmonitor"
+  },
+  "Uçak modu": {
+    "tr": "Uçak modu",
+    "en": "Airplane mode",
+    "de": "Flugmodus"
+  },
+  "Çözünürlük değiştir": {
+    "tr": "Çözünürlük değiştir",
+    "en": "Screen resolution",
+    "de": "Bildschirmauflösung"
+  },
+  "Video indir": {
+    "tr": "Video indir",
+    "en": "Download video",
+    "de": "Video laden"
+  },
+  "Müzik indir": {
+    "tr": "Müzik indir",
+    "en": "Download music",
+    "de": "Musik laden"
+  },
+  "Video dönüştür": {
+    "tr": "Video dönüştür",
+    "en": "Convert video",
+    "de": "Video umwandeln"
+  },
+  "Ses dönüştür": {
+    "tr": "Ses dönüştür",
+    "en": "Convert audio",
+    "de": "Audio umwandeln"
+  },
+  "Görsel boyutlandır": {
+    "tr": "Görsel boyutlandır",
+    "en": "Resize images",
+    "de": "Bilder skalieren"
+  },
+  "Video çek": {
+    "tr": "Video çek",
+    "en": "Take video",
+    "de": "Video aufnehmen"
+  },
+  "Mikrofonu kapat": {
+    "tr": "Mikrofonu kapat",
+    "en": "Mute microphone",
+    "de": "Mikrofon stummschalten"
+  },
+  "Diskleri çıkar": {
+    "tr": "Diskleri çıkar",
+    "en": "Eject drives",
+    "de": "Laufwerke auswerfen"
+  },
+  "Dosya şifrele": {
+    "tr": "Dosya şifrele",
+    "en": "Encrypt files",
+    "de": "Dateien verschlüsseln"
+  },
+  "Sağlama toplamı": {
+    "tr": "Sağlama toplamı",
+    "en": "Checksum",
+    "de": "Prüfsumme"
+  },
+  "Alan görüntüsü": {
+    "tr": "Alan görüntüsü",
+    "en": "Area screenshot",
+    "de": "Foto eines Bereichs"
+  },
+  "Pencere görüntüsü": {
+    "tr": "Pencere görüntüsü",
+    "en": "Window screenshot",
+    "de": "Foto eines Fensters"
+  },
+  "Ekran görüntüsü": {
+    "tr": "Ekran görüntüsü",
+    "en": "Full screenshot",
+    "de": "Bildschirmfoto"
+  },
+  "Web sayfası görüntüsü": {
+    "tr": "Web sayfası görüntüsü",
+    "en": "Web page as a picture",
+    "de": "Webseite als Bild"
+  },
+  "Uykuyu engeller, masaüstünü gizler, bildirimleri susturur.": {
+    "tr": "Uykuyu engeller, masaüstünü gizler, bildirimleri susturur.",
+    "en": "No sleep, a clean desktop and no notifications.",
+    "de": "Wach, aufgeräumt und ohne Mitteilungen."
+  },
+  "Kopyaladığın metin ve görselleri saklar.": {
+    "tr": "Kopyaladığın metin ve görselleri saklar.",
+    "en": "Keeps the text and pictures you copy.",
+    "de": "Bewahrt kopierte Texte und Bilder auf."
+  },
+  "Menü çubuğunda yalnızca gerekenler kalsın.": {
+    "tr": "Menü çubuğunda yalnızca gerekenler kalsın.",
+    "en": "Leaves only what you need in the menu bar.",
+    "de": "Lässt nur das Nötige in der Menüleiste."
+  },
+  "Düzenli aralıklarla mola vermeni hatırlatır.": {
+    "tr": "Düzenli aralıklarla mola vermeni hatırlatır.",
+    "en": "Reminds you to take regular breaks.",
+    "de": "Erinnert dich an regelmäßige Pausen."
+  },
+  "Başka şehirlerde saatin kaç olduğunu gösterir.": {
+    "tr": "Başka şehirlerde saatin kaç olduğunu gösterir.",
+    "en": "Shows the time in other cities.",
+    "de": "Zeigt die Uhrzeit in anderen Städten."
+  },
+  "Kullandığın pencere dışındakileri karartır.": {
+    "tr": "Kullandığın pencere dışındakileri karartır.",
+    "en": "Dims everything but the window you use.",
+    "de": "Dunkelt alles außer dem benutzten Fenster ab."
+  },
+  "Açık uygulamaları gizler, yeniden geri getirir.": {
+    "tr": "Açık uygulamaları gizler, yeniden geri getirir.",
+    "en": "Hides open apps and brings them back.",
+    "de": "Blendet offene Apps aus und wieder ein."
+  },
+  "Seçtiğin gün ve saatte çalar.": {
+    "tr": "Seçtiğin gün ve saatte çalar.",
+    "en": "Rings on the day and time you choose.",
+    "de": "Klingelt am gewählten Tag zur gewählten Zeit."
+  },
+  "Geçen süreyi ve turları ölçer.": {
+    "tr": "Geçen süreyi ve turları ölçer.",
+    "en": "Measures elapsed time and laps.",
+    "de": "Misst Zeit und Runden."
+  },
+  "Belirlediğin süreden geriye sayar.": {
+    "tr": "Belirlediğin süreden geriye sayar.",
+    "en": "Counts down from the time you set.",
+    "de": "Zählt von der eingestellten Zeit herunter."
+  },
+  "Önemli bir güne kaç gün kaldığını gösterir.": {
+    "tr": "Önemli bir güne kaç gün kaldığını gösterir.",
+    "en": "Shows how many days are left until a date.",
+    "de": "Zeigt, wie viele Tage bis zu einem Datum bleiben."
+  },
+  "Büyük-küçük harf, satır ve boşluk düzenler.": {
+    "tr": "Büyük-küçük harf, satır ve boşluk düzenler.",
+    "en": "Changes letter case, lines and spaces.",
+    "de": "Ändert Schreibweise, Zeilen und Leerzeichen."
+  },
+  "Bir grup uygulama, dosya ve bağlantıyı birlikte açar.": {
+    "tr": "Bir grup uygulama, dosya ve bağlantıyı birlikte açar.",
+    "en": "Opens a set of apps, files and links together.",
+    "de": "Öffnet mehrere Apps, Dateien und Links zusammen."
+  },
+  "Görseldeki veya ekrandaki yazıyı metne çevirir.": {
+    "tr": "Görseldeki veya ekrandaki yazıyı metne çevirir.",
+    "en": "Turns writing in a picture or on the screen into text.",
+    "de": "Macht aus Schrift in Bildern oder auf dem Bildschirm Text."
+  },
+  "Süre dolunca Mac’i uyutur, kilitler veya kapatır.": {
+    "tr": "Süre dolunca Mac’i uyutur, kilitler veya kapatır.",
+    "en": "Sleeps, locks or shuts down the Mac when time is up.",
+    "de": "Nach Ablauf ruhen, sperren oder ausschalten."
+  },
+  "Bildirimleri bir Kestirmeler kısayoluyla susturur.": {
+    "tr": "Bildirimleri bir Kestirmeler kısayoluyla susturur.",
+    "en": "Silences notifications with a shortcut from Shortcuts.",
+    "de": "Schaltet Mitteilungen mit einem Kurzbefehl stumm."
+  },
+  "Pencereleri ekranın yarısına, üçte birine, köşesine yerleştirir.": {
+    "tr": "Pencereleri ekranın yarısına, üçte birine, köşesine yerleştirir.",
+    "en": "Places windows in halves, thirds and corners of the screen.",
+    "de": "Ordnet Fenster in Hälften, Dritteln und Ecken an."
+  },
+  "Dosyaları sıkıştırır, istersen şifreler.": {
+    "tr": "Dosyaları sıkıştırır, istersen şifreler.",
+    "en": "Compresses files, with a password if you like.",
+    "de": "Komprimiert Dateien, auf Wunsch mit Passwort."
+  },
+  "ZIP, RAR, 7z ve diğer arşivleri açar.": {
+    "tr": "ZIP, RAR, 7z ve diğer arşivleri açar.",
+    "en": "Opens ZIP, RAR, 7z and other archives.",
+    "de": "Öffnet ZIP, RAR, 7z und andere Archive."
+  },
+  "Uygulamayı verileriyle birlikte kaldırır.": {
+    "tr": "Uygulamayı verileriyle birlikte kaldırır.",
+    "en": "Removes an app together with its data.",
+    "de": "Entfernt eine App samt ihren Daten."
+  },
+  "Finder’da gizli dosyaları gösterir.": {
+    "tr": "Finder’da gizli dosyaları gösterir.",
+    "en": "Shows hidden files in Finder.",
+    "de": "Zeigt versteckte Dateien im Finder."
+  },
+  "Ekranın kararmasını ve uykuyu engeller.": {
+    "tr": "Ekranın kararmasını ve uykuyu engeller.",
+    "en": "Keeps the screen on and the Mac awake.",
+    "de": "Hält Bildschirm und Mac wach."
+  },
+  "Ölçü ve para birimlerini çevirir.": {
+    "tr": "Ölçü ve para birimlerini çevirir.",
+    "en": "Converts units and currencies.",
+    "de": "Rechnet Einheiten und Währungen um."
+  },
+  "İçeriği aynı olan dosyaları bulur.": {
+    "tr": "İçeriği aynı olan dosyaları bulur.",
+    "en": "Finds files with the same content.",
+    "de": "Findet Dateien mit gleichem Inhalt."
+  },
+  "Metin veya bağlantıdan QR kod ve barkod üretir.": {
+    "tr": "Metin veya bağlantıdan QR kod ve barkod üretir.",
+    "en": "Makes QR codes and barcodes from text or links.",
+    "de": "Erstellt QR-Codes und Barcodes aus Text oder Links."
+  },
+  "Görselden veya kameradan kod okur.": {
+    "tr": "Görselden veya kameradan kod okur.",
+    "en": "Reads codes from a picture or the camera.",
+    "de": "Liest Codes aus Bildern oder mit der Kamera."
+  },
+  "Pille çalışırken düşük güç modunu açar.": {
+    "tr": "Pille çalışırken düşük güç modunu açar.",
+    "en": "Turns on low power mode on battery.",
+    "de": "Schaltet im Batteriebetrieb den Stromsparmodus ein."
+  },
+  "Önbellekleri ve eski dosyaları temizler.": {
+    "tr": "Önbellekleri ve eski dosyaları temizler.",
+    "en": "Cleans caches and old files.",
+    "de": "Entfernt Caches und alte Dateien."
+  },
+  "Bellek durumunu gösterir, kullanılmayanı boşaltır.": {
+    "tr": "Bellek durumunu gösterir, kullanılmayanı boşaltır.",
+    "en": "Shows memory use and empties what is unused.",
+    "de": "Zeigt die Speichernutzung und gibt Ungenutztes frei."
+  },
+  "Anlık hızı ve günlük toplamı gösterir.": {
+    "tr": "Anlık hızı ve günlük toplamı gösterir.",
+    "en": "Shows the current speed and the daily total.",
+    "de": "Zeigt das aktuelle Tempo und die Tagessumme."
+  },
+  "İşlemci, bellek, disk, ağ ve pil tek yerde.": {
+    "tr": "İşlemci, bellek, disk, ağ ve pil tek yerde.",
+    "en": "CPU, memory, disk, network and battery in one place.",
+    "de": "Prozessor, Speicher, Festplatte, Netzwerk und Batterie."
+  },
+  "Wi-Fi ve Bluetooth’u birlikte kapatır.": {
+    "tr": "Wi-Fi ve Bluetooth’u birlikte kapatır.",
+    "en": "Turns off Wi-Fi and Bluetooth together.",
+    "de": "Schaltet WLAN und Bluetooth zusammen aus."
+  },
+  "Ekran çözünürlüğünü hızla değiştirir.": {
+    "tr": "Ekran çözünürlüğünü hızla değiştirir.",
+    "en": "Changes the display resolution quickly.",
+    "de": "Wechselt schnell die Bildschirmauflösung."
+  },
+  "Bağlantıdan video indirir.": {
+    "tr": "Bağlantıdan video indirir.",
+    "en": "Downloads a video from a link.",
+    "de": "Lädt ein Video über einen Link."
+  },
+  "Bağlantıdan MP3 veya M4A indirir.": {
+    "tr": "Bağlantıdan MP3 veya M4A indirir.",
+    "en": "Downloads MP3 or M4A from a link.",
+    "de": "Lädt MP3 oder M4A über einen Link."
+  },
+  "Videoları başka biçime çevirir.": {
+    "tr": "Videoları başka biçime çevirir.",
+    "en": "Converts videos to another format.",
+    "de": "Wandelt Videos in ein anderes Format um."
+  },
+  "Ses dosyalarını başka biçime çevirir.": {
+    "tr": "Ses dosyalarını başka biçime çevirir.",
+    "en": "Converts sound files to another format.",
+    "de": "Wandelt Tondateien in ein anderes Format um."
+  },
+  "Görselleri küçültür ve biçimini değiştirir.": {
+    "tr": "Görselleri küçültür ve biçimini değiştirir.",
+    "en": "Makes images smaller and changes their format.",
+    "de": "Verkleinert Bilder und ändert ihr Format."
+  },
+  "Videonun bir bölümünden yazılı GIF yapar.": {
+    "tr": "Videonun bir bölümünden yazılı GIF yapar.",
+    "en": "Makes a captioned GIF from part of a video.",
+    "de": "Erstellt aus einem Videoausschnitt ein GIF mit Text."
+  },
+  "Mac’inin kamerasıyla fotoğraf çeker.": {
+    "tr": "Mac’inin kamerasıyla fotoğraf çeker.",
+    "en": "Takes a photo with your Mac’s camera.",
+    "de": "Nimmt ein Foto mit der Kamera deines Mac auf."
+  },
+  "Mac’inin kamerasıyla video çeker.": {
+    "tr": "Mac’inin kamerasıyla video çeker.",
+    "en": "Takes a video with your Mac’s camera.",
+    "de": "Nimmt ein Video mit der Kamera deines Mac auf."
+  },
+  "Masaüstündeki dosya ve klasörleri gizler.": {
+    "tr": "Masaüstündeki dosya ve klasörleri gizler.",
+    "en": "Hides the files and folders on the desktop.",
+    "de": "Blendet Dateien und Ordner auf dem Schreibtisch aus."
+  },
+  "Mikrofonları susturur, susturulamayanı söyler.": {
+    "tr": "Mikrofonları susturur, susturulamayanı söyler.",
+    "en": "Mutes the microphones and names any that stay live.",
+    "de": "Schaltet Mikrofone stumm und nennt, welche an bleiben."
+  },
+  "Ekranı hemen parolayla kilitler.": {
+    "tr": "Ekranı hemen parolayla kilitler.",
+    "en": "Locks the screen with your password at once.",
+    "de": "Sperrt den Bildschirm sofort mit deinem Passwort."
+  },
+  "Harici diskleri ve disk görüntülerini çıkarır.": {
+    "tr": "Harici diskleri ve disk görüntülerini çıkarır.",
+    "en": "Ejects external disks and disk images.",
+    "de": "Wirft externe Datenträger und Images aus."
+  },
+  "Dosyaları AES-256 ile şifreler ve çözer.": {
+    "tr": "Dosyaları AES-256 ile şifreler ve çözer.",
+    "en": "Encrypts and decrypts files with AES-256.",
+    "de": "Ver- und entschlüsselt Dateien mit AES-256."
+  },
+  "Dosyanın özetini hesaplar ve karşılaştırır.": {
+    "tr": "Dosyanın özetini hesaplar ve karşılaştırır.",
+    "en": "Calculates and compares a file’s checksum.",
+    "de": "Berechnet und vergleicht die Prüfsumme einer Datei."
+  },
+  "Seçtiğin alanın görüntüsünü alır.": {
+    "tr": "Seçtiğin alanın görüntüsünü alır.",
+    "en": "Takes a picture of the area you select.",
+    "de": "Nimmt ein Bild des gewählten Bereichs auf."
+  },
+  "Tek bir pencerenin görüntüsünü alır.": {
+    "tr": "Tek bir pencerenin görüntüsünü alır.",
+    "en": "Takes a picture of one window.",
+    "de": "Nimmt ein Bild eines Fensters auf."
+  },
+  "Tüm ekranların görüntüsünü alır.": {
+    "tr": "Tüm ekranların görüntüsünü alır.",
+    "en": "Takes a picture of every display.",
+    "de": "Nimmt ein Bild aller Bildschirme auf."
+  },
+  "Ekranın bir bölümünü videoya kaydeder.": {
+    "tr": "Ekranın bir bölümünü videoya kaydeder.",
+    "en": "Records part of the screen as a video.",
+    "de": "Nimmt einen Teil des Bildschirms als Video auf."
+  },
+  "Tek bir pencereyi videoya kaydeder.": {
+    "tr": "Tek bir pencereyi videoya kaydeder.",
+    "en": "Records one window as a video.",
+    "de": "Nimmt ein Fenster als Video auf."
+  },
+  "Bir ekranı videoya kaydeder.": {
+    "tr": "Bir ekranı videoya kaydeder.",
+    "en": "Records a display as a video.",
+    "de": "Nimmt einen Bildschirm als Video auf."
+  },
+  "Mikrofondan ses kaydeder.": {
+    "tr": "Mikrofondan ses kaydeder.",
+    "en": "Records sound from the microphone.",
+    "de": "Nimmt Ton vom Mikrofon auf."
+  },
+  "Sayfanın tamamını tek dosyaya kaydeder.": {
+    "tr": "Sayfanın tamamını tek dosyaya kaydeder.",
+    "en": "Saves a whole page as one file.",
+    "de": "Sichert eine ganze Seite als eine Datei."
+  },
+  "sa": {
+    "tr": "sa",
+    "en": "h",
+    "de": "Std."
+  },
+  "dk": {
+    "tr": "dk",
+    "en": "min",
+    "de": "Min."
+  },
+  "sn": {
+    "tr": "sn",
+    "en": "s",
+    "de": "s"
+  },
+  "Çalma saati": {
+    "tr": "Çalma saati",
+    "en": "Time",
+    "de": "Uhrzeit"
+  },
+  "Kayıt sürerken BStoeq’in menü çubuğundaki simgesi kırmızıya döner; durdurmak için ona tıkla.": {
+    "tr": "Kayıt sürerken BStoeq’in menü çubuğundaki simgesi kırmızıya döner; durdurmak için ona tıkla.",
+    "en": "While recording, BStoeq’s menu bar icon turns red; click it to stop.",
+    "de": "Während der Aufnahme wird das BStoeq-Symbol in der Menüleiste rot; klicke darauf, um zu stoppen."
+  },
+  "%d sa %d dk": {
+    "tr": "%d sa %d dk",
+    "en": "%d h %d min",
+    "de": "%d Std. %d Min."
+  },
+  "Ölçülüyor…": {
+    "tr": "Ölçülüyor…",
+    "en": "Measuring…",
+    "de": "Wird gemessen …"
+  },
+  "az önce": {
+    "tr": "az önce",
+    "en": "just now",
+    "de": "gerade eben"
+  },
+  "Bu arşiv parolalı değil.": {
+    "tr": "Bu arşiv parolalı değil.",
+    "en": "This archive has no password.",
+    "de": "Dieses Archiv hat kein Passwort."
+  },
+  "Dosya şifrelendi, ama parola Anahtar Zinciri’ne kaydedilemedi. Parolayı kendin not et.": {
+    "tr": "Dosya şifrelendi, ama parola Anahtar Zinciri’ne kaydedilemedi. Parolayı kendin not et.",
+    "en": "The file was encrypted, but the password could not be saved in the keychain. Write the password down yourself.",
+    "de": "Die Datei wurde verschlüsselt, das Passwort aber nicht im Schlüsselbund gesichert. Notiere es dir selbst."
+  },
+  "İşlem": {
+    "tr": "İşlem",
+    "en": "Action",
+    "de": "Aktion"
+  },
+  "Dosya şifrelemesi sürüyor": {
+    "tr": "Dosyalar şifreleniyor veya çözülüyor",
+    "en": "Files are being encrypted or decrypted",
+    "de": "Dateien werden ver- oder entschlüsselt"
+  },
+  "Şimdi çıkarsan işlem iptal edilir; özgün dosyaların yerinde kalır.": {
+    "tr": "Şimdi çıkarsan işlem iptal edilir; özgün dosyaların yerinde kalır.",
+    "en": "Quitting now cancels this; your original files stay in place.",
+    "de": "Beim Beenden wird das abgebrochen; deine Originale bleiben erhalten."
+  },
+  "macOS bu Mac’e gelen veriyi ağ sayacında göstermiyor; bunu virüsten koruma gibi bir ağ süzgeci yapıyor olabilir. Bu yüzden indirme hızı ve toplamı ölçülemiyor.": {
+    "tr": "macOS bu Mac’e gelen veriyi ağ sayacında göstermiyor; bunu virüsten koruma gibi bir ağ süzgeci yapıyor olabilir. Bu yüzden indirme hızı ve toplamı ölçülemiyor.",
+    "en": "macOS does not count the data arriving on this Mac; a network filter such as antivirus software may be the reason. Download speed and totals cannot be measured.",
+    "de": "macOS zählt die ankommenden Daten auf diesem Mac nicht; ein Netzwerkfilter wie ein Virenschutz kann der Grund sein. Download-Tempo und -Summe lassen sich deshalb nicht messen."
+  },
+  "Sıcaklık ve fan": {
+    "tr": "Sıcaklık ve fan",
+    "en": "Temperature & fans",
+    "de": "Temperatur & Lüfter"
+  },
+  "İşlemci, ortalama": {
+    "tr": "İşlemci, ortalama",
+    "en": "Processor, average",
+    "de": "Prozessor, Mittel"
+  },
+  "En sıcak işlemci çekirdeği": {
+    "tr": "En sıcak işlemci çekirdeği",
+    "en": "Hottest processor core",
+    "de": "Heißester Prozessorkern"
+  },
+  "Grafik, ortalama": {
+    "tr": "Grafik, ortalama",
+    "en": "Graphics, average",
+    "de": "Grafik, Mittel"
+  },
+  "Sıcaklık sayfasını aç": {
+    "tr": "Sıcaklık sayfasını aç",
+    "en": "Open the temperature page",
+    "de": "Temperaturseite öffnen"
+  },
+  "Tam hız": {
+    "tr": "Tam hız",
+    "en": "Full speed",
+    "de": "Volle Drehzahl"
+  },
+  "BStoeq yalnızca ölçer, fanlara dokunmaz.": {
+    "tr": "BStoeq yalnızca ölçer, fanlara dokunmaz.",
+    "en": "BStoeq only measures and leaves the fans alone.",
+    "de": "BStoeq misst nur und lässt die Lüfter in Ruhe."
+  },
+  "Fanlar seçtiğin hızda döner.": {
+    "tr": "Fanlar seçtiğin hızda döner.",
+    "en": "The fans run at the speed you choose.",
+    "de": "Die Lüfter laufen mit der gewählten Drehzahl."
+  },
+  "Bütün fanlar en yüksek hızda döner.": {
+    "tr": "Bütün fanlar en yüksek hızda döner.",
+    "en": "All fans run at their highest speed.",
+    "de": "Alle Lüfter laufen mit höchster Drehzahl."
+  },
+  "Bir kural tuttuğunda fanlar tam hızda döner; tutmadığında macOS yönetir.": {
+    "tr": "Bir kural tuttuğunda fanlar tam hızda döner; tutmadığında macOS yönetir.",
+    "en": "While a rule applies, the fans run at full speed; otherwise macOS is in charge.",
+    "de": "Solange eine Regel zutrifft, laufen die Lüfter mit voller Drehzahl; sonst steuert macOS."
+  },
+  "Tutan kuralların en yüksek hızı uygulanır; hiçbiri tutmadığında macOS yönetir.": {
+    "tr": "Tutan kuralların en yüksek hızı uygulanır; hiçbiri tutmadığında macOS yönetir.",
+    "en": "The highest speed of all applying rules counts; if none applies, macOS is in charge.",
+    "de": "Es gilt die höchste Drehzahl aller zutreffenden Regeln; trifft keine zu, steuert macOS."
+  },
+  "Performans çekirdekleri": {
+    "tr": "Performans çekirdekleri",
+    "en": "Performance cores",
+    "de": "Leistungskerne"
+  },
+  "Verimlilik çekirdekleri": {
+    "tr": "Verimlilik çekirdekleri",
+    "en": "Efficiency cores",
+    "de": "Effizienzkerne"
+  },
+  "Grafik işlemcisi": {
+    "tr": "Grafik işlemcisi",
+    "en": "Graphics processor",
+    "de": "Grafikprozessor"
+  },
+  "Hava akışı": {
+    "tr": "Hava akışı",
+    "en": "Airflow",
+    "de": "Luftstrom"
+  },
+  "Kasa": {
+    "tr": "Kasa",
+    "en": "Enclosure",
+    "de": "Gehäuse"
+  },
+  "Kablosuz": {
+    "tr": "Kablosuz",
+    "en": "Wireless",
+    "de": "Funk"
+  },
+  "Güç": {
+    "tr": "Güç",
+    "en": "Power",
+    "de": "Strom"
+  },
+  "Diğer algılayıcılar": {
+    "tr": "Diğer algılayıcılar",
+    "en": "Other sensors",
+    "de": "Weitere Sensoren"
+  },
+  "Genel bakış": {
+    "tr": "Genel bakış",
+    "en": "Overview",
+    "de": "Überblick"
+  },
+  "Uyarılar ve kayıt": {
+    "tr": "Uyarılar ve kayıt",
+    "en": "Alerts and log",
+    "de": "Hinweise und Protokoll"
+  },
+  "Tanılama": {
+    "tr": "Tanılama",
+    "en": "Diagnostics",
+    "de": "Diagnose"
+  },
+  "Seçenekler": {
+    "tr": "Seçenekler",
+    "en": "Options",
+    "de": "Optionen"
+  },
+  "Serin kafa, sessiz fan.": {
+    "tr": "Serin kafa, sessiz fan.",
+    "en": "Cool head, quiet fans.",
+    "de": "Kühler Kopf, leise Lüfter."
+  },
+  "Sıcaklıkları izle, fanları kendin ya da kurallarla yönet.": {
+    "tr": "Sıcaklıkları izle, fanları kendin ya da kurallarla yönet.",
+    "en": "Watch the temperatures and run the fans yourself or by rules.",
+    "de": "Temperaturen beobachten, Lüfter selbst oder nach Regeln steuern."
+  },
+  "Çok sıcak": {
+    "tr": "Çok sıcak",
+    "en": "Very hot",
+    "de": "Sehr heiß"
+  },
+  "Sıcak": {
+    "tr": "Sıcak",
+    "en": "Hot",
+    "de": "Heiß"
+  },
+  "Fanları birlikte ayarla": {
+    "tr": "Fanları birlikte ayarla",
+    "en": "Set the fans together",
+    "de": "Lüfter gemeinsam einstellen"
+  },
+  "Bu Mac’te fan yok ya da macOS onu bildirmiyor. Sıcaklıklar yine de ölçülür.": {
+    "tr": "Bu Mac’te fan yok ya da macOS onu bildirmiyor. Sıcaklıklar yine de ölçülür.",
+    "en": "This Mac has no fan, or macOS does not report it. Temperatures are measured all the same.",
+    "de": "Dieser Mac hat keinen Lüfter, oder macOS meldet ihn nicht. Temperaturen werden trotzdem gemessen."
+  },
+  "%1$d – %2$d rpm": {
+    "tr": "%1$d – %2$d rpm",
+    "en": "%1$d – %2$d rpm",
+    "de": "%1$d – %2$d U/min"
+  },
+  "Mac serin olduğu için macOS fanları durdurmuş. Bu normaldir.": {
+    "tr": "Mac serin olduğu için macOS fanları durdurmuş. Bu normaldir.",
+    "en": "The Mac is cool, so macOS has stopped the fans. That is normal.",
+    "de": "Der Mac ist kühl, deshalb hat macOS die Lüfter angehalten. Das ist normal."
+  },
+  "Fanları yönetmek için yardımcı program gerekli": {
+    "tr": "Fanları yönetmek için yardımcı program gerekli",
+    "en": "Controlling the fans needs a helper",
+    "de": "Zum Steuern der Lüfter ist ein Hilfsprogramm nötig"
+  },
+  "Yardımcı program yenilenmeli": {
+    "tr": "Yardımcı program yenilenmeli",
+    "en": "The helper needs an update",
+    "de": "Das Hilfsprogramm muss erneuert werden"
+  },
+  "Yardımcı program kapalı": {
+    "tr": "Yardımcı program kapalı",
+    "en": "The helper is switched off",
+    "de": "Das Hilfsprogramm ist ausgeschaltet"
+  },
+  "Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler bölümünde “Uygulamanın Arka Plan Aktivitesi” listesinden aç.": {
+    "tr": "Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler bölümünde “Uygulamanın Arka Plan Aktivitesi” listesinden aç.",
+    "en": "Switch it on in System Settings → General → Login Items & Extensions, in the list “App Background Activity”.",
+    "de": "Schalte es in den Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen in der Liste „App-Hintergrundaktivitäten“ ein."
+  },
+  "Kurulu yardımcı program BStoeq’in başka bir sürümüne ait. Yenilemek için macOS yönetici parolanı sorar.": {
+    "tr": "Kurulu yardımcı program BStoeq’in başka bir sürümüne ait. Yenilemek için macOS yönetici parolanı sorar.",
+    "en": "The installed helper belongs to another version of BStoeq. macOS asks for your administrator password to replace it.",
+    "de": "Das installierte Hilfsprogramm gehört zu einer anderen Version von BStoeq. Zum Erneuern fragt macOS nach dem Administratorpasswort."
+  },
+  "macOS fan hızını yalnızca yönetici yetkisiyle çalışan bir programa açar. Kurulumda yönetici parolanı bir kez sorar. Program yalnızca fan hızını değiştirebilir.": {
+    "tr": "macOS fan hızını yalnızca yönetici yetkisiyle çalışan bir programa açar. Kurulumda yönetici parolanı bir kez sorar. Program yalnızca fan hızını değiştirebilir.",
+    "en": "macOS lets only a program with administrator rights change the fan speed. It asks for your administrator password once, for the installation. The program can do nothing but change the fan speed.",
+    "de": "macOS lässt nur ein Programm mit Administratorrechten die Drehzahl ändern. Bei der Installation fragt es einmal nach dem Administratorpasswort. Das Programm kann nichts anderes, als die Drehzahl zu ändern."
+  },
+  "Kur…": {
+    "tr": "Kur…",
+    "en": "Install…",
+    "de": "Installieren…"
+  },
+  "Yenile…": {
+    "tr": "Yenile…",
+    "en": "Update…",
+    "de": "Erneuern…"
+  },
+  "Fanları kim yönetsin?": {
+    "tr": "Fanları kim yönetsin?",
+    "en": "Who runs the fans?",
+    "de": "Wer steuert die Lüfter?"
+  },
+  "Yardımcı program yanıt vermiyor; fanları macOS yönetiyor. Seçenekler bölümünden yeniden kurabilirsin.": {
+    "tr": "Yardımcı program yanıt vermiyor; fanları macOS yönetiyor. Seçenekler bölümünden yeniden kurabilirsin.",
+    "en": "The helper does not answer; macOS is running the fans. You can install it again under Options.",
+    "de": "Das Hilfsprogramm antwortet nicht; macOS steuert die Lüfter. Unter „Optionen“ kannst du es neu installieren."
+  },
+  "Mac çok sıcak: soğuyana kadar fanlar ayarına bakılmadan tam hızda döner.": {
+    "tr": "Mac çok sıcak: soğuyana kadar fanlar ayarına bakılmadan tam hızda döner.",
+    "en": "The Mac is very hot: until it has cooled down, the fans run at full speed whatever you have set.",
+    "de": "Der Mac ist sehr heiß: Bis er abgekühlt ist, laufen die Lüfter unabhängig von deiner Einstellung mit voller Drehzahl."
+  },
+  "macOS fanları bırakıyor. Bu yarım dakikayı bulabilir.": {
+    "tr": "macOS fanları bırakıyor. Bu yarım dakikayı bulabilir.",
+    "en": "macOS is letting go of the fans. This can take half a minute.",
+    "de": "macOS gibt die Lüfter frei. Das kann eine halbe Minute dauern."
+  },
+  "Fanları BStoeq yönetiyor. BStoeq kapanır ya da takılırsa fanlar kendiliğinden macOS’a döner.": {
+    "tr": "Fanları BStoeq yönetiyor. BStoeq kapanır ya da takılırsa fanlar kendiliğinden macOS’a döner.",
+    "en": "BStoeq is running the fans. If BStoeq quits or hangs, they return to macOS by themselves.",
+    "de": "BStoeq steuert die Lüfter. Wird es beendet oder hängt es, übernimmt macOS von selbst."
+  },
+  "Fanları şu an %@ yönetiyor. Orada fanları sisteme bırak ya da uygulamadan çık; BStoeq birazdan yeniden dener.": {
+    "tr": "Fanları şu an %@ yönetiyor. Orada fanları sisteme bırak ya da uygulamadan çık; BStoeq birazdan yeniden dener.",
+    "en": "%@ is running the fans. Hand them back to the system there or quit that app; BStoeq will try again shortly.",
+    "de": "%@ steuert gerade die Lüfter. Gib sie dort an das System zurück oder beende die App; BStoeq versucht es gleich noch einmal."
+  },
+  "Fanlar başka bir programın bıraktığı ayarda duruyor.": {
+    "tr": "Fanlar başka bir programın bıraktığı ayarda duruyor.",
+    "en": "The fans are still set the way another program left them.",
+    "de": "Die Lüfter stehen noch so, wie ein anderes Programm sie hinterlassen hat."
+  },
+  "Fanları devral": {
+    "tr": "Fanları devral",
+    "en": "Take over the fans",
+    "de": "Lüfter übernehmen"
+  },
+  "macOS fanları şimdi bırakmadı; fanları macOS yönetiyor. BStoeq birazdan yeniden dener.": {
+    "tr": "macOS fanları şimdi bırakmadı; fanları macOS yönetiyor. BStoeq birazdan yeniden dener.",
+    "en": "macOS did not let go of the fans and is running them. BStoeq will try again shortly.",
+    "de": "macOS hat die Lüfter nicht freigegeben und steuert sie weiter. BStoeq versucht es bald noch einmal."
+  },
+  "Fanlar macOS’a geri veriliyor.": {
+    "tr": "Fanlar macOS’a geri veriliyor.",
+    "en": "Handing the fans back to macOS.",
+    "de": "Die Lüfter gehen zurück an macOS."
+  },
+  "Şu an tutan kural yok; fanları macOS yönetiyor.": {
+    "tr": "Şu an tutan kural yok; fanları macOS yönetiyor.",
+    "en": "No rule applies right now; macOS is running the fans.",
+    "de": "Gerade trifft keine Regel zu; macOS steuert die Lüfter."
+  },
+  "Kurallar": {
+    "tr": "Kurallar",
+    "en": "Rules",
+    "de": "Regeln"
+  },
+  "Güç bağlıyken": {
+    "tr": "Güç bağlıyken",
+    "en": "On power adapter",
+    "de": "Am Netzteil"
+  },
+  "Pildeyken": {
+    "tr": "Pildeyken",
+    "en": "On battery",
+    "de": "Im Batteriebetrieb"
+  },
+  "Güç kurallarını buraya kopyala": {
+    "tr": "Güç kurallarını buraya kopyala",
+    "en": "Copy the adapter rules here",
+    "de": "Netzteil-Regeln hierher kopieren"
+  },
+  "Pil kurallarını buraya kopyala": {
+    "tr": "Pil kurallarını buraya kopyala",
+    "en": "Copy the battery rules here",
+    "de": "Batterie-Regeln hierher kopieren"
+  },
+  "Henüz kural yok; fanları macOS yönetir.": {
+    "tr": "Henüz kural yok; fanları macOS yönetir.",
+    "en": "No rules yet; macOS runs the fans.",
+    "de": "Noch keine Regeln; macOS steuert die Lüfter."
+  },
+  "Şu an tutuyor": {
+    "tr": "Şu an tutuyor",
+    "en": "Applies right now",
+    "de": "Trifft gerade zu"
+  },
+  "Şu an tutmuyor": {
+    "tr": "Şu an tutmuyor",
+    "en": "Does not apply right now",
+    "de": "Trifft gerade nicht zu"
+  },
+  "Eşik": {
+    "tr": "Eşik",
+    "en": "Threshold",
+    "de": "Schwelle"
+  },
+  "Tüm fanlar": {
+    "tr": "Tüm fanlar",
+    "en": "All fans",
+    "de": "Alle Lüfter"
+  },
+  "Fan hızı": {
+    "tr": "Fan hızı",
+    "en": "Fan speed",
+    "de": "Drehzahl"
+  },
+  "Kural ekle": {
+    "tr": "Kural ekle",
+    "en": "Add rule",
+    "de": "Regel hinzufügen"
+  },
+  "Mac şu an pilde.": {
+    "tr": "Mac şu an pilde.",
+    "en": "The Mac is on battery now.",
+    "de": "Der Mac läuft gerade mit Batterie."
+  },
+  "Mac şu an güce bağlı.": {
+    "tr": "Mac şu an güce bağlı.",
+    "en": "The Mac is on power now.",
+    "de": "Der Mac hängt gerade am Netzteil."
+  },
+  "Her zaman": {
+    "tr": "Her zaman",
+    "en": "Always",
+    "de": "Immer"
+  },
+  "Algılayıcı": {
+    "tr": "Algılayıcı",
+    "en": "Sensor",
+    "de": "Sensor"
+  },
+  "Sıcaklıklar": {
+    "tr": "Sıcaklıklar",
+    "en": "Temperatures",
+    "de": "Temperaturen"
+  },
+  "Gösterilen gruplar": {
+    "tr": "Gösterilen gruplar",
+    "en": "Groups shown",
+    "de": "Gezeigte Gruppen"
+  },
+  "En yüksekleri sıfırla": {
+    "tr": "En yüksekleri sıfırla",
+    "en": "Reset maximums",
+    "de": "Höchstwerte zurücksetzen"
+  },
+  "Bu bölüm şu an uykuda.": {
+    "tr": "Bu bölüm şu an uykuda.",
+    "en": "This part is asleep right now.",
+    "de": "Dieser Teil schläft gerade."
+  },
+  "Uyarılar": {
+    "tr": "Uyarılar",
+    "en": "Alerts",
+    "de": "Hinweise"
+  },
+  "Bir algılayıcı bu sıcaklığa ulaşınca": {
+    "tr": "Bir algılayıcı bu sıcaklığa ulaşınca",
+    "en": "When any sensor reaches this temperature",
+    "de": "Wenn ein Sensor diese Temperatur erreicht"
+  },
+  "Bir işlemci çekirdeği bu sıcaklığa ulaşınca": {
+    "tr": "Bir işlemci çekirdeği bu sıcaklığa ulaşınca",
+    "en": "When a processor core reaches this temperature",
+    "de": "Wenn ein Prozessorkern diese Temperatur erreicht"
+  },
+  "Fan kuralı başlayıp bitince": {
+    "tr": "Fan kuralı başlayıp bitince",
+    "en": "When a fan rule begins and ends",
+    "de": "Wenn eine Lüfterregel beginnt und endet"
+  },
+  "Mac düzgün kapanmamışsa": {
+    "tr": "Mac düzgün kapanmamışsa",
+    "en": "If the Mac was not shut down properly",
+    "de": "Wenn der Mac nicht ordentlich ausgeschaltet wurde"
+  },
+  "BStoeq açılırken macOS’un kayıtlarına bakar.": {
+    "tr": "BStoeq açılırken macOS’un kayıtlarına bakar.",
+    "en": "BStoeq looks at the records of macOS when it starts.",
+    "de": "BStoeq sieht beim Start in den Aufzeichnungen von macOS nach."
+  },
+  "Pilin servise ihtiyacı olunca": {
+    "tr": "Pilin servise ihtiyacı olunca",
+    "en": "When the battery needs service",
+    "de": "Wenn die Batterie gewartet werden muss"
+  },
+  "Ses çal": {
+    "tr": "Ses çal",
+    "en": "Play a sound",
+    "de": "Ton abspielen"
+  },
+  "E-posta ile uyarı": {
+    "tr": "E-posta ile uyarı",
+    "en": "Alerts by e-mail",
+    "de": "Hinweise per E-Mail"
+  },
+  "Uyarıları e-posta ile de gönder": {
+    "tr": "Uyarıları e-posta ile de gönder",
+    "en": "Send alerts by e-mail, too",
+    "de": "Hinweise auch per E-Mail senden"
+  },
+  "Kendi e-posta hesabını kullanır; bağlantı her zaman şifrelidir. Parola Anahtar Zinciri’nde saklanır.": {
+    "tr": "Kendi e-posta hesabını kullanır; bağlantı her zaman şifrelidir. Parola Anahtar Zinciri’nde saklanır.",
+    "en": "Uses your own mail account; the connection is always encrypted. The password is kept in the keychain.",
+    "de": "Nutzt dein eigenes E-Mail-Konto; die Verbindung ist immer verschlüsselt. Das Passwort liegt im Schlüsselbund."
+  },
+  "SMTP sunucusu": {
+    "tr": "SMTP sunucusu",
+    "en": "SMTP server",
+    "de": "SMTP-Server"
+  },
+  "Bağlantı noktası": {
+    "tr": "Bağlantı noktası",
+    "en": "Port",
+    "de": "Port"
+  },
+  "Kullanıcı adı": {
+    "tr": "Kullanıcı adı",
+    "en": "User name",
+    "de": "Benutzername"
+  },
+  "Kayıtlı; değiştirmek için yaz": {
+    "tr": "Kayıtlı; değiştirmek için yaz",
+    "en": "Saved; type to change it",
+    "de": "Gespeichert; zum Ändern eingeben"
+  },
+  "Uygulama parolası": {
+    "tr": "Uygulama parolası",
+    "en": "App password",
+    "de": "App-Passwort"
+  },
+  "Parola kaydedildi.": {
+    "tr": "Parola kaydedildi.",
+    "en": "Password saved.",
+    "de": "Passwort gespeichert."
+  },
+  "Parola Anahtar Zinciri’ne kaydedilemedi.": {
+    "tr": "Parola Anahtar Zinciri’ne kaydedilemedi.",
+    "en": "The password could not be saved in the keychain.",
+    "de": "Das Passwort ließ sich nicht im Schlüsselbund speichern."
+  },
+  "Gönderen": {
+    "tr": "Gönderen",
+    "en": "Sender",
+    "de": "Absender"
+  },
+  "Alıcı": {
+    "tr": "Alıcı",
+    "en": "Recipient",
+    "de": "Empfänger"
+  },
+  "Gmail ve iCloud gibi hizmetler uygulamaya özel parola ister.": {
+    "tr": "Gmail ve iCloud gibi hizmetler uygulamaya özel parola ister.",
+    "en": "Services such as Gmail and iCloud require an app-specific password.",
+    "de": "Dienste wie Gmail und iCloud verlangen ein App-spezifisches Passwort."
+  },
+  "Deneme gönder": {
+    "tr": "Deneme gönder",
+    "en": "Send a test",
+    "de": "Test senden"
+  },
+  "Kayıt dosyası": {
+    "tr": "Kayıt dosyası",
+    "en": "Log file",
+    "de": "Protokolldatei"
+  },
+  "Ölçümleri dosyaya yaz": {
+    "tr": "Ölçümleri dosyaya yaz",
+    "en": "Write measurements to a file",
+    "de": "Messwerte in eine Datei schreiben"
+  },
+  "Numbers ve Excel’in açtığı CSV biçiminde; sıcaklıklar °C, fanlar rpm.": {
+    "tr": "Numbers ve Excel’in açtığı CSV biçiminde; sıcaklıklar °C, fanlar rpm.",
+    "en": "As CSV, which Numbers and Excel open; temperatures in °C, fans in rpm.",
+    "de": "Als CSV, das Numbers und Excel öffnen; Temperaturen in °C, Lüfter in U/min."
+  },
+  "Her %d saniyede bir": {
+    "tr": "Her %d saniyede bir",
+    "en": "Every %d s",
+    "de": "Alle %d s"
+  },
+  "Yeni dosya": {
+    "tr": "Yeni dosya",
+    "en": "New file",
+    "de": "Neue Datei"
+  },
+  "hiçbir zaman": {
+    "tr": "hiçbir zaman",
+    "en": "never",
+    "de": "nie"
+  },
+  "BStoeq her açıldığında": {
+    "tr": "BStoeq her açıldığında",
+    "en": "at every start of BStoeq",
+    "de": "bei jedem Start von BStoeq"
+  },
+  "her gün": {
+    "tr": "her gün",
+    "en": "every day",
+    "de": "jeden Tag"
+  },
+  "Kayıt dosyasına yazılamıyor. Başka bir klasör seç.": {
+    "tr": "Kayıt dosyasına yazılamıyor. Başka bir klasör seç.",
+    "en": "The log file cannot be written. Choose another folder.",
+    "de": "Die Protokolldatei lässt sich nicht schreiben. Wähle einen anderen Ordner."
+  },
+  "Donanım durumu": {
+    "tr": "Donanım durumu",
+    "en": "Hardware condition",
+    "de": "Zustand der Hardware"
+  },
+  "Algılayıcılar": {
+    "tr": "Algılayıcılar",
+    "en": "Sensors",
+    "de": "Sensoren"
+  },
+  "%d algılayıcı yanıt veriyor": {
+    "tr": "%d algılayıcı yanıt veriyor",
+    "en": "%d sensors answer",
+    "de": "%d Sensoren antworten"
+  },
+  "Olanaksız değer bildiren: %@": {
+    "tr": "Olanaksız değer bildiren: %@",
+    "en": "Reporting impossible values: %@",
+    "de": "Melden unmögliche Werte: %@"
+  },
+  "en yüksek kapasite %@": {
+    "tr": "en yüksek kapasite %@",
+    "en": "maximum capacity %@",
+    "de": "maximale Kapazität %@"
+  },
+  "%d çevrim": {
+    "tr": "%d çevrim",
+    "en": "%d cycles",
+    "de": "%d Zyklen"
+  },
+  "servis öneriliyor": {
+    "tr": "servis öneriliyor",
+    "en": "service recommended",
+    "de": "Wartung empfohlen"
+  },
+  "durumu normal": {
+    "tr": "durumu normal",
+    "en": "condition normal",
+    "de": "Zustand normal"
+  },
+  "Son kapanış": {
+    "tr": "Son kapanış",
+    "en": "Last shutdown",
+    "de": "Letztes Ausschalten"
+  },
+  "macOS’un kayıtlarında bilgi yok": {
+    "tr": "macOS’un kayıtlarında bilgi yok",
+    "en": "macOS has no record of it",
+    "de": "macOS hat dazu keine Aufzeichnung"
+  },
+  "düzgün kapanmış": {
+    "tr": "düzgün kapanmış",
+    "en": "shut down properly",
+    "de": "ordentlich ausgeschaltet"
+  },
+  "kapanış kaydı yok; elektrik kesilmiş, güç düğmesine uzun basılmış ya da sistem çökmüş olabilir": {
+    "tr": "kapanış kaydı yok; elektrik kesilmiş, güç düğmesine uzun basılmış ya da sistem çökmüş olabilir",
+    "en": "not recorded; the power may have failed, the power button may have been held, or the system may have crashed",
+    "de": "nicht aufgezeichnet; vielleicht fiel der Strom aus, der Einschalter wurde lange gedrückt oder das System ist abgestürzt"
+  },
+  "Mac %@ tarihinde açıldı.": {
+    "tr": "Mac %@ tarihinde açıldı.",
+    "en": "The Mac was started on %@.",
+    "de": "Der Mac wurde am %@ gestartet."
+  },
+  "macOS’un teknik notu: %@": {
+    "tr": "macOS’un teknik notu: %@",
+    "en": "Technical note from macOS: %@",
+    "de": "Technische Notiz von macOS: %@"
+  },
+  "kullanılan ömür %@": {
+    "tr": "kullanılan ömür %@",
+    "en": "life used %@",
+    "de": "verbrauchte Lebensdauer %@"
+  },
+  "Bu sayfa donanımın kendi bildirdiklerini gösterir. Sorun görürsen Apple Tanılama’yı çalıştır ya da servise danış.": {
+    "tr": "Bu sayfa donanımın kendi bildirdiklerini gösterir. Sorun görürsen Apple Tanılama’yı çalıştır ya da servise danış.",
+    "en": "This page shows what the hardware reports about itself. If you see a problem, run Apple Diagnostics or ask a service provider.",
+    "de": "Diese Seite zeigt, was die Hardware selbst meldet. Siehst du ein Problem, starte die Apple-Diagnose oder frage eine Werkstatt."
+  },
+  "istenen hıza çıkmayan: %@": {
+    "tr": "istenen hıza çıkmayan: %@",
+    "en": "not reaching the requested speed: %@",
+    "de": "erreicht die verlangte Drehzahl nicht: %@"
+  },
+  "Sorun yok": {
+    "tr": "Sorun yok",
+    "en": "No problem",
+    "de": "Kein Problem"
+  },
+  "Dikkat": {
+    "tr": "Dikkat",
+    "en": "Attention",
+    "de": "Achtung"
+  },
+  "Ölçüm": {
+    "tr": "Ölçüm",
+    "en": "Measuring",
+    "de": "Messung"
+  },
+  "Birim": {
+    "tr": "Birim",
+    "en": "Unit",
+    "de": "Einheit"
+  },
+  "Yenileme sıklığı": {
+    "tr": "Yenileme sıklığı",
+    "en": "Update interval",
+    "de": "Aktualisierung"
+  },
+  "Disklerin kendi sıcaklığını oku": {
+    "tr": "Disklerin kendi sıcaklığını oku",
+    "en": "Read the drives’ own temperature",
+    "de": "Eigene Temperatur der Laufwerke lesen"
+  },
+  "Dahili ve Thunderbolt NVMe disklere SMART ile sorar. USB diskler bunu macOS’ta bildirmez.": {
+    "tr": "Dahili ve Thunderbolt NVMe disklere SMART ile sorar. USB diskler bunu macOS’ta bildirmez.",
+    "en": "Asks built-in and Thunderbolt NVMe drives through SMART. USB drives do not report it on macOS.",
+    "de": "Fragt interne und per Thunderbolt verbundene NVMe-Laufwerke über SMART. USB-Laufwerke melden sie unter macOS nicht."
+  },
+  "Birinci sıcaklık": {
+    "tr": "Birinci sıcaklık",
+    "en": "First temperature",
+    "de": "Erste Temperatur"
+  },
+  "İkinci sıcaklık": {
+    "tr": "İkinci sıcaklık",
+    "en": "Second temperature",
+    "de": "Zweite Temperatur"
+  },
+  "Gösterme": {
+    "tr": "Gösterme",
+    "en": "Do not show",
+    "de": "Nicht zeigen"
+  },
+  "En hızlı fan": {
+    "tr": "En hızlı fan",
+    "en": "Fastest fan",
+    "de": "Schnellster Lüfter"
+  },
+  "Fanların ortalaması": {
+    "tr": "Fanların ortalaması",
+    "en": "Average of the fans",
+    "de": "Mittel der Lüfter"
+  },
+  "Fan denetimi": {
+    "tr": "Fan denetimi",
+    "en": "Fan control",
+    "de": "Lüftersteuerung"
+  },
+  "Yeni hıza geçiş süresi": {
+    "tr": "Yeni hıza geçiş süresi",
+    "en": "Time to reach a new speed",
+    "de": "Dauer bis zur neuen Drehzahl"
+  },
+  "Yardımcı program": {
+    "tr": "Yardımcı program",
+    "en": "Helper",
+    "de": "Hilfsprogramm"
+  },
+  "Kurulu, ama yanıt vermiyor": {
+    "tr": "Kurulu, ama yanıt vermiyor",
+    "en": "Installed, but does not answer",
+    "de": "Installiert, antwortet aber nicht"
+  },
+  "Kurulu": {
+    "tr": "Kurulu",
+    "en": "Installed",
+    "de": "Installiert"
+  },
+  "Kurulu değil": {
+    "tr": "Kurulu değil",
+    "en": "Not installed",
+    "de": "Nicht installiert"
+  },
+  "Yeniden kur…": {
+    "tr": "Yeniden kur…",
+    "en": "Install again…",
+    "de": "Neu installieren…"
+  },
+  "Fanlar uykuya geçerken her zaman macOS’a döner ve uyanınca geri alınır. İşlemci ya da grafik ortalaması 95 °C’yi aşarsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.": {
+    "tr": "Fanlar uykuya geçerken her zaman macOS’a döner ve uyanınca geri alınır. İşlemci ya da grafik ortalaması 95 °C’yi aşarsa yardımcı program fanları kendiliğinden tam hıza çıkarır. BStoeq’i silmeden önce yardımcı programı buradan kaldır.",
+    "en": "When the Mac goes to sleep, the fans always return to macOS and are taken back after waking up. If the processor or graphics average exceeds 95 °C, the helper runs the fans at full speed on its own. Remove the helper here before you delete BStoeq.",
+    "de": "Vor dem Ruhezustand gehen die Lüfter immer zurück an macOS und werden nach dem Aufwachen wieder übernommen. Übersteigt das Mittel von Prozessor oder Grafik 95 °C, stellt das Hilfsprogramm die Lüfter von selbst auf volle Drehzahl. Entferne das Hilfsprogramm hier, bevor du BStoeq löschst."
+  },
+  "Bu sayfanın ayarlarını sıfırla": {
+    "tr": "Bu sayfanın ayarlarını sıfırla",
+    "en": "Reset the settings of this page",
+    "de": "Einstellungen dieser Seite zurücksetzen"
+  },
+  "Ayarlar sıfırlansın mı?": {
+    "tr": "Ayarlar sıfırlansın mı?",
+    "en": "Reset the settings?",
+    "de": "Einstellungen zurücksetzen?"
+  },
+  "BStoeq’in imzası okunamadı; yardımcı program kurulamaz.": {
+    "tr": "BStoeq’in imzası okunamadı; yardımcı program kurulamaz.",
+    "en": "BStoeq’s signature could not be read; the helper cannot be installed.",
+    "de": "Die Signatur von BStoeq ließ sich nicht lesen; das Hilfsprogramm kann nicht installiert werden."
+  },
+  "BStoeq’in dosyaları değişmiş ya da eksik. Uygulamayı yeniden kur.": {
+    "tr": "BStoeq’in dosyaları değişmiş ya da eksik. Uygulamayı yeniden kur.",
+    "en": "Files of BStoeq have been changed or are missing. Install the app again.",
+    "de": "Dateien von BStoeq wurden verändert oder fehlen. Installiere die App neu."
+  },
+  "Fanlar macOS’ta": {
+    "tr": "Fanlar macOS’ta",
+    "en": "macOS is running the fans",
+    "de": "macOS steuert die Lüfter"
+  },
+  "Fan denetimi için yardımcı programın yeniden kurulması gerekiyor.": {
+    "tr": "Fan denetimi için yardımcı programın yeniden kurulması gerekiyor.",
+    "en": "Fan control needs the helper to be installed again.",
+    "de": "Für die Lüftersteuerung muss das Hilfsprogramm neu installiert werden."
+  },
+  "Yardımcı program kuruldu.": {
+    "tr": "Yardımcı program kuruldu.",
+    "en": "Helper installed.",
+    "de": "Hilfsprogramm installiert."
+  },
+  "Yardımcı program kaldırıldı.": {
+    "tr": "Yardımcı program kaldırıldı.",
+    "en": "Helper removed.",
+    "de": "Hilfsprogramm entfernt."
+  },
+  "Hava akışı, sol": {
+    "tr": "Hava akışı, sol",
+    "en": "Airflow, left",
+    "de": "Luftstrom, links"
+  },
+  "Hava akışı, sağ": {
+    "tr": "Hava akışı, sağ",
+    "en": "Airflow, right",
+    "de": "Luftstrom, rechts"
+  },
+  "Şarj devresi": {
+    "tr": "Şarj devresi",
+    "en": "Charging circuit",
+    "de": "Ladeschaltung"
+  },
+  "Güç kaynağı": {
+    "tr": "Güç kaynağı",
+    "en": "Power supply",
+    "de": "Netzteil"
+  },
+  "Grafik %d": {
+    "tr": "Grafik %d",
+    "en": "Graphics %d",
+    "de": "Grafik %d"
+  },
+  "Bellek %d": {
+    "tr": "Bellek %d",
+    "en": "Memory %d",
+    "de": "Speicher %d"
+  },
+  "Pil %d": {
+    "tr": "Pil %d",
+    "en": "Battery %d",
+    "de": "Batterie %d"
+  },
+  "Kasa %d": {
+    "tr": "Kasa %d",
+    "en": "Enclosure %d",
+    "de": "Gehäuse %d"
+  },
+  "Kablosuz %d": {
+    "tr": "Kablosuz %d",
+    "en": "Wireless %d",
+    "de": "Funk %d"
+  },
+  "Fan": {
+    "tr": "Fan",
+    "en": "Fan",
+    "de": "Lüfter"
+  },
+  "Fan %d": {
+    "tr": "Fan %d",
+    "en": "Fan %d",
+    "de": "Lüfter %d"
+  },
+  "Sol fan": {
+    "tr": "Sol fan",
+    "en": "Left fan",
+    "de": "Linker Lüfter"
+  },
+  "Sağ fan": {
+    "tr": "Sağ fan",
+    "en": "Right fan",
+    "de": "Rechter Lüfter"
+  },
+  "Mac çok sıcak": {
+    "tr": "Mac çok sıcak",
+    "en": "The Mac is very hot",
+    "de": "Der Mac ist sehr heiß"
+  },
+  "%1$@: %2$@": {
+    "tr": "%1$@: %2$@",
+    "en": "%1$@: %2$@",
+    "de": "%1$@: %2$@"
+  },
+  "Fan kuralı devrede": {
+    "tr": "Fan kuralı devrede",
+    "en": "A fan rule applies",
+    "de": "Eine Lüfterregel greift"
+  },
+  "En sıcak işlemci çekirdeği: %@": {
+    "tr": "En sıcak işlemci çekirdeği: %@",
+    "en": "Hottest processor core: %@",
+    "de": "Heißester Prozessorkern: %@"
+  },
+  "Fan kuralı bitti": {
+    "tr": "Fan kuralı bitti",
+    "en": "The fan rule has ended",
+    "de": "Die Lüfterregel ist beendet"
+  },
+  "Fanları yeniden macOS yönetiyor.": {
+    "tr": "Fanları yeniden macOS yönetiyor.",
+    "en": "macOS is running the fans again.",
+    "de": "macOS steuert die Lüfter wieder."
+  },
+  "Fan dönmüyor": {
+    "tr": "Fan dönmüyor",
+    "en": "A fan does not turn",
+    "de": "Ein Lüfter dreht sich nicht"
+  },
+  "%@ istenen hıza çıkmıyor. Mac’i kapatıp servise danış.": {
+    "tr": "%@ istenen hıza çıkmıyor. Mac’i kapatıp servise danış.",
+    "en": "%@ does not reach the requested speed. Shut the Mac down and ask a service provider.",
+    "de": "%@ erreicht die verlangte Drehzahl nicht. Schalte den Mac aus und frage eine Werkstatt."
+  },
+  "Deneme e-postası": {
+    "tr": "Deneme e-postası",
+    "en": "Test message",
+    "de": "Testnachricht"
+  },
+  "Uyarılar bu adrese gelecek.": {
+    "tr": "Uyarılar bu adrese gelecek.",
+    "en": "Alerts will arrive at this address.",
+    "de": "Hinweise kommen an diese Adresse."
+  },
+  "Deneme e-postası gönderildi.": {
+    "tr": "Deneme e-postası gönderildi.",
+    "en": "Test message sent.",
+    "de": "Testnachricht gesendet."
+  },
+  "Son kapanış kayıtlı değil": {
+    "tr": "Son kapanış kayıtlı değil",
+    "en": "The last shutdown was not recorded",
+    "de": "Das letzte Ausschalten wurde nicht aufgezeichnet"
+  },
+  "Elektrik kesilmiş, güç düğmesine uzun basılmış ya da sistem çökmüş olabilir.": {
+    "tr": "Elektrik kesilmiş, güç düğmesine uzun basılmış ya da sistem çökmüş olabilir.",
+    "en": "The power may have failed, the power button may have been held, or the system may have crashed.",
+    "de": "Vielleicht fiel der Strom aus, der Einschalter wurde lange gedrückt oder das System ist abgestürzt."
+  },
+  "Pilin servise ihtiyacı var": {
+    "tr": "Pilin servise ihtiyacı var",
+    "en": "The battery needs service",
+    "de": "Die Batterie muss gewartet werden"
+  },
+  "macOS pil için servis öneriyor. Kalan kapasite: %@": {
+    "tr": "macOS pil için servis öneriyor. Kalan kapasite: %@",
+    "en": "macOS recommends service for the battery. Remaining capacity: %@",
+    "de": "macOS empfiehlt eine Wartung der Batterie. Verbleibende Kapazität: %@"
+  },
+  "E-posta ayarları eksik ya da hatalı.": {
+    "tr": "E-posta ayarları eksik ya da hatalı.",
+    "en": "The mail settings are incomplete or wrong.",
+    "de": "Die E-Mail-Einstellungen sind unvollständig oder falsch."
+  },
+  "E-posta gönderilemedi: %@": {
+    "tr": "E-posta gönderilemedi: %@",
+    "en": "The message could not be sent: %@",
+    "de": "Die Nachricht ließ sich nicht senden: %@"
+  },
+  "Sıcaklıkları gösterir, fanları kurallarla yönetir.": {
+    "tr": "Sıcaklıkları gösterir, fanları kurallarla yönetir.",
+    "en": "Shows temperatures and runs the fans by rules.",
+    "de": "Zeigt Temperaturen und steuert Lüfter nach Regeln."
+  },
+  "Performans %d": {
+    "tr": "Performans %d",
+    "en": "Performance %d",
+    "de": "Leistung %d"
+  },
+  "Verimlilik %d": {
+    "tr": "Verimlilik %d",
+    "en": "Efficiency %d",
+    "de": "Effizienz %d"
+  },
+  "Fanları şu an %@ yönetiyor.": {
+    "tr": "Fanları şu an %@ yönetiyor.",
+    "en": "%@ is running the fans right now.",
+    "de": "%@ steuert gerade die Lüfter."
+  },
+  "Mac’inde, sana özel. Hesap yok, analitik yok; ağ yalnızca senin başlattığın işlerde kullanılır: indirme, sayfa görüntüsü, döviz kuru ve e-posta uyarısı.": {
+    "tr": "Mac’inde, sana özel. Hesap yok, analitik yok; ağ yalnızca senin başlattığın işlerde kullanılır: indirme, sayfa görüntüsü, döviz kuru ve e-posta uyarısı.",
+    "en": "On your Mac, just for you. No account, no analytics; the network is used only for things you start: downloads, web page captures, exchange rates and alerts by e-mail.",
+    "de": "Auf deinem Mac, nur für dich. Kein Konto, keine Analyse; das Netz wird nur für das genutzt, was du startest: Downloads, Webseitenbilder, Wechselkurse und Hinweise per E-Mail."
+  },
+  "E-posta parolası okunamadı. Uyarılar bölümünde yeniden kaydet.": {
+    "tr": "E-posta parolası okunamadı. Uyarılar bölümünde yeniden kaydet.",
+    "en": "The mail password could not be read. Save it again under Alerts.",
+    "de": "Das E-Mail-Passwort konnte nicht gelesen werden. Speichere es unter Hinweise noch einmal."
+  },
+  "90 °C’den sonra turuncu, 100 °C’den sonra kırmızı.": {
+    "tr": "90 °C’den sonra turuncu, 100 °C’den sonra kırmızı.",
+    "en": "Orange from 90 °C, red from 100 °C.",
+    "de": "Ab 90 °C orange, ab 100 °C rot."
+  },
+  "Açılan menü": {
+    "tr": "Açılan menü",
+    "en": "Its menu",
+    "de": "Das Menü dazu"
+  },
+  "BStoeq’in yanında ayrı bir simge olarak durur; tıklayınca fanlar ve bütün sıcaklıklar açılır.": {
+    "tr": "BStoeq’in yanında ayrı bir simge olarak durur; tıklayınca fanlar ve bütün sıcaklıklar açılır.",
+    "en": "An item of its own beside BStoeq’s icon. A click opens the fans and all temperatures.",
+    "de": "Ein eigenes Symbol neben dem von BStoeq. Ein Klick zeigt die Lüfter und alle Temperaturen."
+  },
+  "Birimleri gizle": {
+    "tr": "Birimleri gizle",
+    "en": "Hide units",
+    "de": "Einheiten ausblenden"
+  },
+  "Bu sayfayı açan kısayol": {
+    "tr": "Bu sayfayı açan kısayol",
+    "en": "Shortcut that opens this page",
+    "de": "Tastenkürzel für diese Seite"
+  },
+  "Menüyü açan kısayol": {
+    "tr": "Menüyü açan kısayol",
+    "en": "Shortcut that opens the menu",
+    "de": "Tastenkürzel für das Menü"
+  },
+  "Dizilim": {
+    "tr": "Dizilim",
+    "en": "Layout",
+    "de": "Anordnung"
+  },
+  "Elle": {
+    "tr": "Elle",
+    "en": "Manual",
+    "de": "Manuell"
+  },
+  "Oto. tam hız": {
+    "tr": "Oto. tam hız",
+    "en": "Auto full",
+    "de": "Auto voll"
+  },
+  "En sıcak algılayıcı": {
+    "tr": "En sıcak algılayıcı",
+    "en": "Hottest sensor",
+    "de": "Heißester Sensor"
+  },
+  "Fan denetimini etkinleştir…": {
+    "tr": "Fan denetimini etkinleştir…",
+    "en": "Turn on fan control…",
+    "de": "Lüftersteuerung einrichten…"
+  },
+  "Fan kuralları, uyarılar, menü çubuğu ve diğer sıcaklık ayarları ilk hâline döner.": {
+    "tr": "Fan kuralları, uyarılar, menü çubuğu ve diğer sıcaklık ayarları ilk hâline döner.",
+    "en": "Fan rules, alerts, the menu bar and the other temperature settings go back to their defaults.",
+    "de": "Lüfterregeln, Hinweise, Menüleiste und die übrigen Temperatureinstellungen kehren zum Ausgangszustand zurück."
+  },
+  "Fanları BStoeq yönetiyor": {
+    "tr": "Fanları BStoeq yönetiyor",
+    "en": "BStoeq is running the fans",
+    "de": "BStoeq steuert die Lüfter"
+  },
+  "Her kuralın kendi hızı olur; kapalıyken tutan ilk kural fanları tam hıza çıkarır.": {
+    "tr": "Her kuralın kendi hızı olur; kapalıyken tutan ilk kural fanları tam hıza çıkarır.",
+    "en": "Every rule has a speed of its own. When this is off, any rule that applies runs the fans at full speed.",
+    "de": "Jede Regel hat ihre eigene Drehzahl. Ist das aus, laufen die Lüfter bei jeder zutreffenden Regel mit voller Drehzahl."
+  },
+  "Hızı kendin belirlersin; kapalıyken tek dokunuşla tam hız seçilir.": {
+    "tr": "Hızı kendin belirlersin; kapalıyken tek dokunuşla tam hız seçilir.",
+    "en": "You choose the speed yourself. When this is off, one click means full speed.",
+    "de": "Du bestimmst die Drehzahl selbst. Ist das aus, genügt ein Klick für die volle Drehzahl."
+  },
+  "ISO 8601 tarih": {
+    "tr": "ISO 8601 tarih",
+    "en": "ISO 8601 dates",
+    "de": "Datum nach ISO 8601"
+  },
+  "Kurallar fanları kademeli hızlandırsın": {
+    "tr": "Kurallar fanları kademeli hızlandırsın",
+    "en": "Rules speed the fans up in steps",
+    "de": "Regeln erhöhen die Drehzahl in Stufen"
+  },
+  "Küçük yazı": {
+    "tr": "Küçük yazı",
+    "en": "Small type",
+    "de": "Kleine Schrift"
+  },
+  "Kısayol seç…": {
+    "tr": "Kısayol seç…",
+    "en": "Choose shortcut…",
+    "de": "Kürzel wählen…"
+  },
+  "Kısayolu kaldır": {
+    "tr": "Kısayolu kaldır",
+    "en": "Remove shortcut",
+    "de": "Tastenkürzel entfernen"
+  },
+  "Menü çubuğunda yer kalmadı": {
+    "tr": "Menü çubuğunda yer kalmadı",
+    "en": "No room in the menu bar",
+    "de": "Kein Platz in der Menüleiste"
+  },
+  "Menü çubuğunda yer kalmadığında uyarır. Erişilebilirlik izni gerekir.": {
+    "tr": "Menü çubuğunda yer kalmadığında uyarır. Erişilebilirlik izni gerekir.",
+    "en": "Tells you when the menu bar has no room left. Requires Accessibility access.",
+    "de": "Meldet sich, wenn in der Menüleiste kein Platz mehr ist. Benötigt Zugriff auf Bedienungshilfen."
+  },
+  "Pil durumu": {
+    "tr": "Pil durumu",
+    "en": "Battery health",
+    "de": "Batteriezustand"
+  },
+  "Sayfa ve ayar bağlantıları": {
+    "tr": "Sayfa ve ayar bağlantıları",
+    "en": "Links to the page and its settings",
+    "de": "Links zur Seite und zu ihren Einstellungen"
+  },
+  "Simge sığmazsa haber ver": {
+    "tr": "Simge sığmazsa haber ver",
+    "en": "Tell me when the item does not fit",
+    "de": "Melden, wenn das Symbol nicht hineinpasst"
+  },
+  "Sıcak değerleri renklendir": {
+    "tr": "Sıcak değerleri renklendir",
+    "en": "Color hot values",
+    "de": "Heiße Werte einfärben"
+  },
+  "Sıcaklık ayarları…": {
+    "tr": "Sıcaklık ayarları…",
+    "en": "Temperature Settings…",
+    "de": "Temperatureinstellungen…"
+  },
+  "Sıcaklık sayfasını aç…": {
+    "tr": "Sıcaklık sayfasını aç…",
+    "en": "Open the Temperature Page…",
+    "de": "Temperaturseite öffnen…"
+  },
+  "Sıcaklık simgesi görünmüyor. Birkaç simgeyi gizleyerek ya da ⌘ tuşuyla sürükleyerek yer açabilirsin.": {
+    "tr": "Sıcaklık simgesi görünmüyor. Birkaç simgeyi gizleyerek ya da ⌘ tuşuyla sürükleyerek yer açabilirsin.",
+    "en": "The temperature item cannot be seen. Hide a few icons or drag them with ⌘ to make room.",
+    "de": "Das Temperatursymbol ist nicht zu sehen. Blende ein paar Symbole aus oder verschiebe sie mit ⌘, um Platz zu schaffen."
+  },
+  "Sıcaklık ve fan hızını menü çubuğunda göster": {
+    "tr": "Sıcaklık ve fan hızını menü çubuğunda göster",
+    "en": "Show temperatures and fan speed in the menu bar",
+    "de": "Temperaturen und Drehzahl in der Menüleiste zeigen"
+  },
+  "Sıcaklıkların altında": {
+    "tr": "Sıcaklıkların altında",
+    "en": "Below the temperatures",
+    "de": "Unter den Temperaturen"
+  },
+  "Sıcaklıkların üstünde": {
+    "tr": "Sıcaklıkların üstünde",
+    "en": "Above the temperatures",
+    "de": "Über den Temperaturen"
+  },
+  "Tarihi saat dilimiyle yazar: 2026-05-31T18:30:00+03:00": {
+    "tr": "Tarihi saat dilimiyle yazar: 2026-05-31T18:30:00+03:00",
+    "en": "Writes dates with their time zone: 2026-05-31T18:30:00+03:00",
+    "de": "Schreibt das Datum mit Zeitzone: 2026-05-31T18:30:00+03:00"
+  },
+  "Tek satır": {
+    "tr": "Tek satır",
+    "en": "One line",
+    "de": "Eine Zeile"
+  },
+  "İki satır": {
+    "tr": "İki satır",
+    "en": "Two lines",
+    "de": "Zwei Zeilen"
+  },
+  "Termometre simgesi": {
+    "tr": "Termometre simgesi",
+    "en": "Thermometer icon",
+    "de": "Thermometersymbol"
+  },
+  "“87°C 5372 RPM” yerine “87 5372” yazar.": {
+    "tr": "“87°C 5372 RPM” yerine “87 5372” yazar.",
+    "en": "Writes “87 5372” instead of “87°C 5372 RPM”.",
+    "de": "Schreibt „87 5372“ statt „87°C 5372 RPM“."
+  },
+  "“Tam hız” yerine “Elle” seçeneğini sun": {
+    "tr": "“Tam hız” yerine “Elle” seçeneğini sun",
+    "en": "Offer “Manual” instead of “Full speed”",
+    "de": "„Manuell“ statt „Volle Drehzahl“ anbieten"
+  },
+  "● işareti kırmızı olsun": {
+    "tr": "● işareti kırmızı olsun",
+    "en": "Red ● mark",
+    "de": "Rotes Zeichen ●"
+  },
+  "●, fanları macOS yerine BStoeq’in yönettiğini gösterir.": {
+    "tr": "●, fanları macOS yerine BStoeq’in yönettiğini gösterir.",
+    "en": "● means that BStoeq is running the fans instead of macOS.",
+    "de": "● bedeutet, dass BStoeq statt macOS die Lüfter steuert."
+  },
+  "Çubuğun sonu 105 °C’dir; dikey çizgi ölçülen en yüksek değeri gösterir. Apple algılayıcıların adlarını yayımlamadığından gruplar açık kaynak projelerin ortak bilgisine dayanır. Bir çekirdeğin birden çok ölçüm noktası varsa ortalamaları gösterilir.": {
+    "tr": "Çubuğun sonu 105 °C’dir; dikey çizgi ölçülen en yüksek değeri gösterir. Apple algılayıcıların adlarını yayımlamadığından gruplar açık kaynak projelerin ortak bilgisine dayanır. Bir çekirdeğin birden çok ölçüm noktası varsa ortalamaları gösterilir.",
+    "en": "The bar ends at 105 °C; the vertical line marks the highest value measured. Apple does not publish the names of the sensors, so the groups rest on what open source projects agree on. A core with several measuring points shows their average.",
+    "de": "Der Balken endet bei 105 °C; der senkrechte Strich zeigt den höchsten gemessenen Wert. Apple veröffentlicht die Namen der Sensoren nicht, die Gruppen beruhen daher auf dem gemeinsamen Wissen quelloffener Projekte. Hat ein Kern mehrere Messpunkte, wird ihr Mittel gezeigt."
+  },
+  "Bazı kısayollar BStoeq’in diğer kısayollarıyla aynı. Kısayollar sayfasında ya da Sıcaklık ve fan → Seçenekler bölümünde değiştirebilirsin.": {
+    "tr": "Bazı kısayollar BStoeq’in diğer kısayollarıyla aynı. Kısayollar sayfasında ya da Sıcaklık ve fan → Seçenekler bölümünde değiştirebilirsin.",
+    "en": "Some shortcuts are the same as other shortcuts of BStoeq. You can change those on the Shortcuts page or under Temperature & fans → Options.",
+    "de": "Einige Kurzbefehle sind mit anderen Tastenkürzeln von BStoeq identisch. Du kannst sie auf der Seite „Tastenkürzel“ oder unter „Temperatur & Lüfter“ → „Optionen“ ändern."
+  },
+  "Sık kullanılanlara ekle": {
+    "tr": "Sık kullanılanlara ekle",
+    "en": "Add to favorites",
+    "de": "Zu den Favoriten"
+  },
+  "Sık kullanılanlardan çıkar": {
+    "tr": "Sık kullanılanlardan çıkar",
+    "en": "Remove from favorites",
+    "de": "Aus den Favoriten entfernen"
+  },
+  "Bir fan için birden çok kural tutarsa en yüksek hız geçerlidir. Sıfır, fanın en düşük hızıdır. Soğurken fan 15 saniye sonra bir alttaki kuralın hızına iner; son kural, sıcaklık 15 saniye boyunca eşiğin 3 °C altında kalınca biter.": {
+    "tr": "Bir fan için birden çok kural tutarsa en yüksek hız geçerlidir. Sıfır, fanın en düşük hızıdır. Soğurken fan 15 saniye sonra bir alttaki kuralın hızına iner; son kural, sıcaklık 15 saniye boyunca eşiğin 3 °C altında kalınca biter.",
+    "en": "If several rules apply to a fan, the highest speed counts. Zero is the fan’s lowest speed. As the Mac cools down, the fan drops to the speed of the next lower rule after 15 seconds; the last one ends once the temperature has stayed 3 °C below its threshold for 15 seconds.",
+    "de": "Treffen mehrere Regeln für einen Lüfter zu, gilt die höchste Drehzahl. Null ist seine niedrigste Drehzahl. Kühlt der Mac ab, geht der Lüfter nach 15 Sekunden auf die Drehzahl der nächstniedrigeren Regel zurück; die letzte endet, wenn die Temperatur 15 Sekunden lang 3 °C unter ihrer Schwelle geblieben ist."
+  },
+  "Mac sıcak kaldıkça uyarı 10 dakikada bir yinelenir. Bir çekirdek için ölçüm noktalarının ortalaması sayılır; tek tek noktalar 10 °C kadar daha sıcak olabilir. Yoğun işte tek bir çekirdeğin 100 °C’yi geçmesi olağandır.": {
+    "tr": "Mac sıcak kaldıkça uyarı 10 dakikada bir yinelenir. Bir çekirdek için ölçüm noktalarının ortalaması sayılır; tek tek noktalar 10 °C kadar daha sıcak olabilir. Yoğun işte tek bir çekirdeğin 100 °C’yi geçmesi olağandır.",
+    "en": "While the Mac stays hot, the alert is repeated every 10 minutes. For a core, the average of its measuring points counts; single points can be about 10 °C hotter. Under heavy load it is normal for a single core to exceed 100 °C.",
+    "de": "Solange der Mac heiß bleibt, kommt der Hinweis alle 10 Minuten wieder. Für einen Kern zählt das Mittel seiner Messpunkte; einzelne Punkte können etwa 10 °C heißer sein. Unter hoher Last ist es normal, dass ein einzelner Kern 100 °C überschreitet."
+  },
+  "Bu kurallar yalnızca “%@” seçiliyken uygulanır.": {
+    "tr": "Bu kurallar yalnızca “%@” seçiliyken uygulanır.",
+    "en": "These rules only apply while “%@” is selected.",
+    "de": "Diese Regeln gelten nur, solange „%@“ gewählt ist."
+  },
+  "Kurallar yardımcı program kurulunca uygulanır.": {
+    "tr": "Kurallar yardımcı program kurulunca uygulanır.",
+    "en": "The rules apply once the helper is installed.",
+    "de": "Die Regeln gelten, sobald das Hilfsprogramm installiert ist."
+  },
+  "Sırasını değiştirmek için sürükle": {
+    "tr": "Sırasını değiştirmek için sürükle",
+    "en": "Drag to change the order",
+    "de": "Zum Umordnen ziehen"
+  },
+  "Sıra": {
+    "tr": "Sıra",
+    "en": "Order",
+    "de": "Reihenfolge"
+  },
+  "Ekranda göster": {
+    "tr": "Ekranda göster",
+    "en": "Show on screen",
+    "de": "Auf dem Bildschirm zeigen"
+  },
+  "Sağ üstte, kapatana kadar duran bir kart olarak.": {
+    "tr": "Sağ üstte, kapatana kadar duran bir kart olarak.",
+    "en": "As a card at the top right that stays until you close it.",
+    "de": "Als Karte oben rechts, die bleibt, bis du sie schließt."
+  },
+  "En yüksek: %@": {
+    "tr": "En yüksek: %@",
+    "en": "Highest: %@",
+    "de": "Höchster Wert: %@"
+  },
+  "Fanları BStoeq yönetirken 2 saniyede bir ölçülür.": {
+    "tr": "Fanları BStoeq yönetirken 2 saniyede bir ölçülür.",
+    "en": "While BStoeq runs the fans, it measures every 2 seconds.",
+    "de": "Solange BStoeq die Lüfter steuert, misst es alle 2 Sekunden."
+  },
+  "Uyarı": {
+    "tr": "Uyarı",
+    "en": "Alert",
+    "de": "Hinweis"
+  },
+  "Pil kapasitesi": {
+    "tr": "Pil kapasitesi",
+    "en": "Battery capacity",
+    "de": "Batteriekapazität"
+  },
+  "Pil çevrimi": {
+    "tr": "Pil çevrimi",
+    "en": "Battery cycles",
+    "de": "Batteriezyklen"
+  },
+  "Yardımcı program Sistem Ayarları’nda kapatılmış: Genel → Oturum Açma Öğeleri ve Genişletmeler.": {
+    "tr": "Yardımcı program Sistem Ayarları’nda kapatılmış: Genel → Oturum Açma Öğeleri ve Genişletmeler.",
+    "en": "The helper is switched off in System Settings: General → Login Items & Extensions.",
+    "de": "Das Hilfsprogramm ist in den Systemeinstellungen ausgeschaltet: Allgemein → Anmeldeobjekte & Erweiterungen."
+  },
+  "E-posta sunucusuna ulaşılamadı: %@": {
+    "tr": "E-posta sunucusuna ulaşılamadı: %@",
+    "en": "The mail server cannot be reached: %@",
+    "de": "Der Mailserver ist nicht erreichbar: %@"
+  },
+  "Ertelendi: %@": {
+    "tr": "Ertelendi: %@",
+    "en": "Snoozed until %@",
+    "de": "Klingelt wieder um %@"
+  },
+  "Şehir bulunamadı. Aynı saat dilimindeki büyük bir şehri dene.": {
+    "tr": "Şehir bulunamadı. Aynı saat dilimindeki büyük bir şehri dene.",
+    "en": "No city found. Try a large one in the same time zone.",
+    "de": "Keine Stadt gefunden. Versuch es mit einer großen in derselben Zeitzone."
+  },
+  "Zaten listede.": {
+    "tr": "Zaten listede.",
+    "en": "Already in the list.",
+    "de": "Schon in der Liste."
+  },
+  "Açık uyarıları kapat": {
+    "tr": "Açık uyarıları kapat",
+    "en": "Dismiss open alerts",
+    "de": "Offene Hinweise schließen"
+  },
+  "Mikrofon sessize alınamıyor. Şu an açık.": {
+    "tr": "Mikrofon sessize alınamıyor. Şu an açık.",
+    "en": "The microphone cannot be muted. It is live right now.",
+    "de": "Das Mikrofon lässt sich nicht stummschalten. Es ist gerade an."
+  },
+  "Sessize alınamadı, hâlâ açık: %@": {
+    "tr": "Sessize alınamadı, hâlâ açık: %@",
+    "en": "Could not be muted, still live: %@",
+    "de": "Nicht stummgeschaltet und weiter an: %@"
+  },
+  "Bildirimler susturulmadı. Önce Rahatsız etme aracında kestirmeleri seç.": {
+    "tr": "Bildirimler susturulmadı. Önce Rahatsız etme aracında kestirmeleri seç.",
+    "en": "Notifications are not silenced. First choose the shortcuts in the Do not disturb tool.",
+    "de": "Mitteilungen sind nicht stummgeschaltet. Wähle zuerst die Kurzbefehle im Werkzeug „Nicht stören“."
+  },
+  "Yinele": {
+    "tr": "Yinele",
+    "en": "Redo",
+    "de": "Wiederholen"
+  },
+  "Yıldızı kaldır": {
+    "tr": "Yıldızı kaldır",
+    "en": "Remove star",
+    "de": "Markierung entfernen"
+  },
+  "Yalnızca boşluk": {
+    "tr": "Yalnızca boşluk",
+    "en": "Only white space",
+    "de": "Nur Leerzeichen"
+  },
+  "Kopyaladıklarını okumak için izin gerekiyor: Sistem Ayarları → Gizlilik ve Güvenlik → Diğer Uygulamalardan Yapıştır.": {
+    "tr": "Kopyaladıklarını okumak için izin gerekiyor: Sistem Ayarları → Gizlilik ve Güvenlik → Diğer Uygulamalardan Yapıştır.",
+    "en": "Reading what you copy needs a permission: System Settings → Privacy & Security → Paste from Other Apps.",
+    "de": "Um zu lesen, was du kopierst, ist eine Berechtigung nötig: Systemeinstellungen → Datenschutz & Sicherheit → Aus anderen Apps einsetzen."
+  },
+  "Son kopyaladığın saklanmadı, çünkü çok büyük. Metinler en çok 1 MB, görseller 20 MB olabilir.": {
+    "tr": "Son kopyaladığın saklanmadı, çünkü çok büyük. Metinler en çok 1 MB, görseller 20 MB olabilir.",
+    "en": "What you copied last is too large to keep. The limit is 1 MB for text and 20 MB for pictures.",
+    "de": "Was du zuletzt kopiert hast, ist zu groß und wurde nicht aufbewahrt. Texte dürfen höchstens 1 MB groß sein, Bilder 20 MB."
+  },
+  "Kitaplık’ın bilinen yerlerinde bu uygulamanın kimliğini ya da adını taşıyan veri bulunamadı. Başka yerde ya da başka adla duran veriler aranmaz.": {
+    "tr": "Kitaplık’ın bilinen yerlerinde bu uygulamanın kimliğini ya da adını taşıyan veri bulunamadı. Başka yerde ya da başka adla duran veriler aranmaz.",
+    "en": "No data under this app’s identifier or name was found in the usual places in your Library. Data kept elsewhere or under another name is not searched for.",
+    "de": "An den üblichen Orten in deiner Library wurden keine Daten unter der Kennung oder dem Namen dieser App gefunden. Nach Daten an anderen Orten oder unter anderem Namen wird nicht gesucht."
+  },
+  "Uzantı ya da grup": {
+    "tr": "Uzantı ya da grup",
+    "en": "Extension or group",
+    "de": "Erweiterung oder Gruppe"
+  },
+  "%@ sınırının altında kaldığı için karşılaştırılmayan · %@": {
+    "tr": "%@ sınırının altında kaldığı için karşılaştırılmayan · %@",
+    "en": "Not compared, smaller than %@ · %@",
+    "de": "Nicht verglichen, da kleiner als %@ · %@"
+  },
+  "En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık bir uygulamanın kimliğini ya da adını taşıyan klasörler listelenmez.": {
+    "tr": "En az 30 gündür değişmeyen ve daha yeni bir erişim kaydı bulunmayan dosyalar. macOS her okumayı kaydetmez; açık bir uygulamanın kimliğini ya da adını taşıyan klasörler listelenmez.",
+    "en": "Files unchanged for at least 30 days, with no newer access on record. macOS does not record every read; folders that carry the identifier or name of an open app are not listed.",
+    "de": "Dateien, die seit mindestens 30 Tagen unverändert sind und für die kein neuerer Zugriff verzeichnet ist. macOS verzeichnet nicht jeden Lesezugriff; Ordner mit der Kennung oder dem Namen einer geöffneten App werden nicht aufgeführt."
+  },
+  "En iyi kalite, QuickTime’ın açamadığı bir biçimde gelebilir; o zaman başka bir oynatıcı kullan.": {
+    "tr": "En iyi kalite, QuickTime’ın açamadığı bir biçimde gelebilir; o zaman başka bir oynatıcı kullan.",
+    "en": "The best quality may come in a format QuickTime cannot open; use another player then.",
+    "de": "Die beste Qualität kommt manchmal in einem Format, das QuickTime nicht öffnen kann; nimm dann einen anderen Player."
+  },
+  "Videonun bazı ses parçaları aktarılmadı.": {
+    "tr": "Videonun bazı ses parçaları aktarılmadı.",
+    "en": "Some of the video’s audio tracks were not carried over.",
+    "de": "Einige Tonspuren des Videos wurden nicht übernommen."
+  },
+  "Videonun altyazıları aktarılmadı.": {
+    "tr": "Videonun altyazıları aktarılmadı.",
+    "en": "The video’s subtitles were not carried over.",
+    "de": "Die Untertitel des Videos wurden nicht übernommen."
+  },
+  "Bu kod metin içermiyor.": {
+    "tr": "Bu kod metin içermiyor.",
+    "en": "This code holds no text.",
+    "de": "Dieser Code enthält keinen Text."
+  },
+  "Bu değer çevrilemez.": {
+    "tr": "Bu değer çevrilemez.",
+    "en": "This value cannot be converted.",
+    "de": "Dieser Wert lässt sich nicht umrechnen."
+  },
+  "Görüntü panoya kopyalanamadı.": {
+    "tr": "Görüntü panoya kopyalanamadı.",
+    "en": "The picture could not be copied to the clipboard.",
+    "de": "Das Bild konnte nicht in die Zwischenablage kopiert werden."
+  },
+  "Bu video okunamadı. MKV ve WebM gibi biçimleri önce Dönüştürücü’de MP4’e çevir.": {
+    "tr": "Bu video okunamadı. MKV ve WebM gibi biçimleri önce Dönüştürücü’de MP4’e çevir.",
+    "en": "This video could not be read. Convert formats such as MKV and WebM to MP4 in the converter first.",
+    "de": "Dieses Video konnte nicht gelesen werden. Wandle Formate wie MKV und WebM zuerst im Konverter in MP4 um."
+  },
+  "İki öğenin adı aynı: %@": {
+    "tr": "İki öğenin adı aynı: %@",
+    "en": "Two items have the same name: %@",
+    "de": "Zwei Objekte haben denselben Namen: %@"
+  },
+  "Diskte yeterli yer yok.": {
+    "tr": "Diskte yeterli yer yok.",
+    "en": "There is not enough space on the disk.",
+    "de": "Auf dem Laufwerk ist nicht genug Platz."
+  },
+  "Bu klasöre yazılamıyor: %@": {
+    "tr": "Bu klasöre yazılamıyor: %@",
+    "en": "This folder cannot be written to: %@",
+    "de": "In diesen Ordner kann nicht geschrieben werden: %@"
+  },
+  "Klasörlerin ve uygulamaların özeti hesaplanamaz. Tek bir dosya seç.": {
+    "tr": "Klasörlerin ve uygulamaların özeti hesaplanamaz. Tek bir dosya seç.",
+    "en": "A checksum cannot be calculated for folders and apps. Choose a single file.",
+    "de": "Von Ordnern und Apps lässt sich keine Prüfsumme berechnen. Wähle eine einzelne Datei."
+  },
+  "“Uzantı ya da grup” işaretli klasörler uygulamanın bir uzantısına ya da uygulama grubuna ait. Grup klasörlerini aynı geliştiricinin başka uygulamaları da kullanıyor olabilir; emin olduğunda işaretle.": {
+    "tr": "“Uzantı ya da grup” işaretli klasörler uygulamanın bir uzantısına ya da uygulama grubuna ait. Grup klasörlerini aynı geliştiricinin başka uygulamaları da kullanıyor olabilir; emin olduğunda işaretle.",
+    "en": "Folders marked “Extension or group” belong to an extension of the app or to one of its app groups. Other apps by the same developer may use the group folders too; tick them only when you are sure.",
+    "de": "Ordner mit dem Hinweis „Erweiterung oder Gruppe“ gehören zu einer Erweiterung der App oder zu einer ihrer App-Gruppen. Gruppenordner teilen sich manchmal mehrere Apps desselben Entwicklers; markiere sie nur, wenn du sicher bist."
+  },
+  "Arşivin dışına çıkan bağlantılar ve sabit bağlantılar desteklenmiyor: %@": {
+    "tr": "Arşivin dışına çıkan bağlantılar ve sabit bağlantılar desteklenmiyor: %@",
+    "en": "Links that lead out of the archive and hard links are not supported: %@",
+    "de": "Links, die aus dem Archiv hinausführen, und harte Links werden nicht unterstützt: %@"
+  },
+  "Arşiv bozuk veya eksik.": {
+    "tr": "Arşiv bozuk veya eksik.",
+    "en": "The archive is damaged or incomplete.",
+    "de": "Das Archiv ist beschädigt oder unvollständig."
+  },
+  "Arşivin bir parçası eksik: %@": {
+    "tr": "Arşivin bir parçası eksik: %@",
+    "en": "A part of the archive is missing: %@",
+    "de": "Ein Teil des Archivs fehlt: %@"
+  },
+  "Çok sayfalı görüntüler bu araçla küçültülemez.": {
+    "tr": "Çok sayfalı görüntüler bu araçla küçültülemez.",
+    "en": "Multi-page images can’t be made smaller with this tool.",
+    "de": "Mehrseitige Bilder kannst du mit diesem Werkzeug nicht verkleinern."
+  },
+  "Kaydedildi: %@. Sayfa çok uzun olduğu için sonu kesildi.": {
+    "tr": "Kaydedildi: %@. Sayfa çok uzun olduğu için sonu kesildi.",
+    "en": "Saved: %@. The page is very long, so its end was cut off.",
+    "de": "Gesichert: %@. Die Seite ist sehr lang, deshalb wurde das Ende abgeschnitten."
+  },
+  "Bu adreste bir site bulunamadı.": {
+    "tr": "Bu adreste bir site bulunamadı.",
+    "en": "No website was found at this address.",
+    "de": "Unter dieser Adresse wurde keine Website gefunden."
+  },
+  "İnternet bağlantısı yok.": {
+    "tr": "İnternet bağlantısı yok.",
+    "en": "There is no internet connection.",
+    "de": "Es besteht keine Internetverbindung."
+  },
+  "Sayfa yüklenemedi (hata %@).": {
+    "tr": "Sayfa yüklenemedi (hata %@).",
+    "en": "The page could not be loaded (error %@).",
+    "de": "Die Seite konnte nicht geladen werden (Fehler %@)."
+  },
+  "Bu adres bir web sayfasına değil, bir dosyaya götürüyor.": {
+    "tr": "Bu adres bir web sayfasına değil, bir dosyaya götürüyor.",
+    "en": "This address leads to a file, not to a web page.",
+    "de": "Diese Adresse führt zu einer Datei, nicht zu einer Webseite."
   }
 }

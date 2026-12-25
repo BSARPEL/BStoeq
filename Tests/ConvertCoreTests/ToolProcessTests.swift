@@ -325,6 +325,38 @@ final class ToolProcessTests: XCTestCase {
         XCTAssertTrue(ToolProcess.liveProcessIdentifiers.isEmpty)
     }
 
+    func testARunningToolIsWrittenDownInItsFolderAndErasedWhenItEnds() async throws {
+        let sleep = sleep, folder = try fixture.folder("work"), mark = folder.appendingPathComponent(ToolProcess.markName)
+        let task = Task { try await ToolProcess.run(sleep, arguments: ["30"], markedIn: folder) }
+        let process = try await child(), expected = try XCTUnwrap(ToolProcess.mark(of: process))
+        for _ in 0..<400 where (try? String(contentsOf: mark, encoding: .utf8)) != expected { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(try String(contentsOf: mark, encoding: .utf8), expected)
+        task.cancel()
+        _ = try? await task.value
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
+    func testWhatACrashLeftRunningIsEndedOnlyWhenItIsTheSameProcess() async throws {
+        // The shell ends at once, and its sleep is left without a parent.
+        let shell = try await ToolProcess.run(shell, arguments: ["-c", "/bin/sleep 30 >/dev/null 2>&1 & echo $!"], capture: .data(limit: 100))
+        let orphan = try XCTUnwrap(Int32(String(decoding: shell.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)))
+        defer { kill(orphan, SIGKILL) }
+        for _ in 0..<400 where ToolProcess.mark(of: orphan)?.hasSuffix("/bin/sleep") != true { try await Task.sleep(nanoseconds: 5_000_000) }
+        let mark = try XCTUnwrap(ToolProcess.mark(of: orphan)), start = mark.split(separator: " ")[1], folder = try fixture.folder("work")
+        XCTAssertEqual(mark, "\(orphan) \(start) /bin/sleep")
+        func end(_ written: String) throws {
+            try Data(written.utf8).write(to: folder.appendingPathComponent(ToolProcess.markName))
+            ToolProcess.endLeftover(in: folder)
+        }
+        for other in ["\(orphan) 1.0 /bin/sleep", "\(orphan) \(start) /bin/cat", "\(orphan)", ""] { try end(other) }
+        ToolProcess.endLeftover(in: fixture.url("nowhere"))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(isGone(orphan), "another start time or executable is another process")
+        try end(mark)
+        for _ in 0..<400 where !isGone(orphan) { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(isGone(orphan))
+    }
+
     func testAChildThatIgnoresTheSignalIsKilledTwoSecondsLater() async throws {
         // The script says when its trap is in place: the first run of a new script can take a while to begin.
         let tool = try script("stubborn", "trap '' TERM\necho hazır\nwhile :; do /bin/sleep 0.1; done")

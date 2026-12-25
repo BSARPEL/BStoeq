@@ -33,9 +33,11 @@ public enum ToolProcess {
     /// stopped, as `CancellationError`. Null stdin; stderr's last 4 KB kept.
     /// Cancelling the calling task sends SIGTERM at once (from the cancellation handler, not from a
     /// poll) and SIGKILL 2 s later. A tool that had already ended by itself still returns its output.
-    public static func run(_ tool: URL, arguments: [String], directory: URL? = nil,
-                           environment: [String: String]? = nil, capture: ToolCapture = .lines(nil)) async throws -> ToolOutput {
-        let child = Child(tool: tool, arguments: arguments, directory: directory, environment: environment, capture: capture)
+    /// While the tool runs, `folder` says which process works in it, so that `endLeftover(in:)` finds it after a crash.
+    public static func run(_ tool: URL, arguments: [String], directory: URL? = nil, environment: [String: String]? = nil,
+                           capture: ToolCapture = .lines(nil), markedIn folder: URL? = nil) async throws -> ToolOutput {
+        let child = Child(tool: tool, arguments: arguments, directory: directory, environment: environment, capture: capture,
+                          mark: folder?.appendingPathComponent(markName))
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 child.start { continuation.resume(with: $0) }
@@ -49,6 +51,24 @@ public enum ToolProcess {
     /// yet never launches it. Their `run` calls end with `CancellationError`.
     public static func terminateAll() {
         for child in registry.withLock({ Array($0.values) }) { child.stop() }
+    }
+
+    /// Launch: ends the tool that a crashed run left at work in this folder. Process ids are used again, so
+    /// nothing is ended unless the start time and the executable are the ones written down, too.
+    public static func endLeftover(in folder: URL) {
+        guard let written = try? String(contentsOf: folder.appendingPathComponent(markName), encoding: .utf8),
+              let id = Int32(written.prefix { $0 != " " }), id > 1, mark(of: id) == written else { return }
+        kill(id, SIGKILL)
+    }
+
+    static let markName = ".tool"
+
+    /// Id, start time and executable: together they are one process and no later one.
+    static func mark(of id: Int32) -> String? {
+        var info = proc_bsdinfo(), path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(id, PROC_PIDTBSDINFO, 0, &info, size) == size, proc_pidpath(id, &path, UInt32(path.count)) > 0 else { return nil }
+        return "\(id) \(info.pbi_start_tvsec).\(info.pbi_start_tvusec) \(String(cString: path))"
     }
 
     /// Starts a tool without waiting for it and answers how to stop it. `completion` is called exactly
@@ -92,6 +112,7 @@ public enum ToolProcess {
         private let process = Process()
         private let name: String
         private let capture: ToolCapture
+        private let mark: URL?
         private let queue = DispatchQueue(label: "local.barlet.convert.tool", qos: .userInitiated)
         private let lock = NSLock()
         private var wanted = true
@@ -113,9 +134,9 @@ public enum ToolProcess {
         /// Nil until the tool has been launched.
         var identifier: Int32? { lock.withLock { launched ? process.processIdentifier : nil } }
 
-        init(tool: URL, arguments: [String], directory: URL?, environment: [String: String]?, capture: ToolCapture) {
+        init(tool: URL, arguments: [String], directory: URL?, environment: [String: String]?, capture: ToolCapture, mark: URL? = nil) {
             name = tool.lastPathComponent
-            self.capture = capture
+            self.capture = capture; self.mark = mark
             process.executableURL = tool
             process.arguments = arguments
             if let directory { process.currentDirectoryURL = directory }
@@ -151,6 +172,7 @@ public enum ToolProcess {
                     return
                 }
                 self.completion = completion
+                if let mark { try? ToolProcess.mark(of: process.processIdentifier)?.write(to: mark, atomically: false, encoding: .utf8) }
                 // Both streams are drained at the same time: a tool that fills one pipe while
                 // the other is being waited for would never finish.
                 read(output.fileHandleForReading, stream: 0)
@@ -243,6 +265,7 @@ public enum ToolProcess {
             self.completion = nil
             channels = []
             process.terminationHandler = nil
+            if let mark { try? FileManager.default.removeItem(at: mark) }
             ToolProcess.registry.withLock { $0[ObjectIdentifier(self)] = nil }
             if case .lines(let handler) = capture, let handler, !line.isEmpty, !skipping {
                 handler(String(decoding: line, as: UTF8.self))

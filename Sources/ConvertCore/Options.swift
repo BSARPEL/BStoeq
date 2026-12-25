@@ -207,7 +207,8 @@ public struct ConversionOptions: Codable, Equatable, Sendable {
     public func applying(_ overrides: OptionOverrides) -> ConversionOptions {
         var result = self
         if let value = overrides.imageQuality { result.imageQuality = value }
-        if let value = overrides.imageResize { result.imageResize = value }
+        // Only a starting point: the user may have chosen another size for this job.
+        if let value = overrides.imageResize, result.imageResize == .original { result.imageResize = value }
         if let value = overrides.videoQuality { result.videoQuality = value }
         if let value = overrides.videoMaxHeight { result.videoMaxHeight = value }
         if let value = overrides.videoCodec { result.videoCodec = value }
@@ -217,7 +218,8 @@ public struct ConversionOptions: Codable, Equatable, Sendable {
     }
 }
 
-/// The fields a built-in target fixes, whatever the user's settings say ("MP4 720p", "Half size").
+/// The fields a built-in target fixes, whatever the user's settings say ("MP4 720p"). The size of a picture
+/// ("Half size") gives way to one chosen for the job.
 public struct OptionOverrides: Hashable, Sendable {
     public var imageQuality: Double?
     public var imageResize: ImageResize?

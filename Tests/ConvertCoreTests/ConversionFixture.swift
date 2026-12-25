@@ -1,5 +1,6 @@
 import ConvertCore
 import Foundation
+import XCTest
 
 /// What every ConvertCore test stands on: a temporary root of its own (`barlet-<area>-<UUID>`), work
 /// folders, request and context builders, a cancel flag, a Trash and a Downloads folder that are folders
@@ -95,6 +96,7 @@ final class ConversionFixture: @unchecked Sendable {
     private var seenNotes: [String] = []
     private var moved: [URL] = []
     private var running: [Task<[URL], Error>] = []
+    private var disk: URL?
 
     init(area: String) throws {
         guard let resolved = realpath(NSTemporaryDirectory(), nil) else { throw Missing(description: "the temporary folder") }
@@ -108,7 +110,10 @@ final class ConversionFixture: @unchecked Sendable {
     }
 
     /// For `tearDownWithError`.
-    func remove() { try? FileManager.default.removeItem(at: root) }
+    func remove() {
+        if let disk { _ = try? hdiutil("detach", "-force", disk.path) }
+        try? FileManager.default.removeItem(at: root)
+    }
 
     // MARK: Files
 
@@ -225,4 +230,54 @@ final class ConversionFixture: @unchecked Sendable {
         }
     }
     var trashed: [URL] { lock.withLock { moved } }
+
+    // MARK: A full disk
+
+    /// A disk of its own with a few megabytes, taken away again by `remove()`.
+    func smallDisk() throws -> URL {
+        let image = url("disk.dmg").path, mount = root.appendingPathComponent("Disk", isDirectory: true)
+        guard try hdiutil("create", "-size", "6m", "-fs", "HFS+", "-volname", "BSTTEST", image),
+              try hdiutil("attach", "-nobrowse", "-mountpoint", mount.path, image) else { throw XCTSkip("No disk can be made here") }
+        disk = mount
+        return mount
+    }
+
+    private func hdiutil(_ arguments: String...) throws -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil"); process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+        try process.run(); process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+
+    /// With enough room a job gives what it gives on any disk. With a block too little, half of it or nothing at all
+    /// it is refused, says why and keeps the originals. `staged` is what a converter puts beside its result on the way.
+    func assertWholeOrRefused(on disk: URL, _ engine: ConversionEngine, _ sources: [URL], _ id: String, staged: Int = 0,
+                              file: StaticString = #filePath, line: UInt = #line) async throws {
+        func sizes(_ url: URL) -> [Int] {
+            guard let inside = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) else { return [(try? Data(contentsOf: url).count) ?? 0] }
+            return inside.flatMap(sizes).sorted()
+        }
+        func run(in folder: URL, trash: Bool) async throws -> ConversionResult {
+            let options = ConversionOptions(pdfDPI: 72, location: .folder(folder.path), trashOriginals: trash)
+            return await engine.run(try job(sources, target: id, options: options), moveToTrash: moveToTrash)
+        }
+        let whole = try await run(in: url("Roomy"), trash: false).outputs.flatMap(sizes)
+        let needed = (whole + [staged]).map { ($0 + 4095) / 4096 }.reduce(0, +)
+        XCTAssertGreaterThan(needed, 4, id, file: file, line: line)
+        for room in [needed + 8, needed, needed - 1, needed / 2, 0] {
+            let filler = disk.appendingPathComponent(".filler")
+            try? FileManager.default.removeItem(at: filler)
+            var status = statfs()
+            guard statfs(disk.path, &status) == 0, status.f_bsize == 4096 else { throw Missing(description: "the small disk") }
+            try Data(count: (Int(status.f_bavail) - room) * 4096).write(to: filler)
+            let result = try await run(in: disk, trash: room < needed)
+            // When it just fits, the folder that several files go out in may be the one thing too many.
+            let refused = result.outcomes.allSatisfy { $0 == .failed(ConversionFailure("Diskte yeterli yer yok.")) }
+            XCTAssertTrue(refused ? room <= needed : room >= needed && result.outputs.flatMap(sizes) == whole,
+                          "\(id) with \(room) of \(needed) blocks: \(result.outcomes)", file: file, line: line)
+            for url in result.outputs { try FileManager.default.removeItem(at: url) }
+        }
+        XCTAssertEqual(trashed, [], id, file: file, line: line)
+    }
 }

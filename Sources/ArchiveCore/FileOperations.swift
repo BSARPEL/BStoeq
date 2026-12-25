@@ -6,7 +6,7 @@ public enum FileOperations {
     public static func validateName(_ name: String) throws {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               name != ".", name != "..", !name.contains("/"), !name.contains(":"),
-              !name.contains("\\"), !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
+              !name.contains("\\"), !name.unicodeScalars.contains(where: ArchiveSafety.isForbidden) else {
             throw ArchiveError.message("INVALID_FILE_NAME")
         }
     }
@@ -51,7 +51,19 @@ public enum FileOperations {
         }
         let stage = folder.appendingPathComponent(".bstoeq-archive-copy-" + UUID().uuidString)
         try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? fm.removeItem(at: stage) }
+        /// A copy takes along what protects its original: "Locked" in Finder, missing rights, the rule of macOS that nobody may delete folders such as Documents.
+        /// With any of these it can be neither moved nor removed. What a link leads to is never touched.
+        func release(_ item: URL) {
+            var info = stat()
+            guard lstat(item.path, &info) == 0 else { return }
+            if info.st_flags & UInt32(UF_IMMUTABLE) != 0 { lchflags(item.path, info.st_flags & ~UInt32(UF_IMMUTABLE)) }
+            if let empty = acl_init(0) { acl_set_link_np(item.path, ACL_TYPE_EXTENDED, empty); acl_free(UnsafeMutableRawPointer(empty)) }
+            if info.st_mode & S_IFMT == S_IFDIR { chmod(item.path, info.st_mode & 0o7777 | S_IRWXU) }
+        }
+        defer {
+            for case let item as URL in fm.enumerator(at: stage, includingPropertiesForKeys: nil) ?? .init() { release(item) }
+            try? fm.removeItem(at: stage)
+        }
         var published: [URL] = []
         do {
             for (index, source) in sources.enumerated() {
@@ -61,12 +73,12 @@ public enum FileOperations {
                 try control.check()
                 let isDirectory = try temporary.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
                 let destination = uniqueDestination(folder.appendingPathComponent(source.lastPathComponent), isDirectory: isDirectory)
-                try fm.moveItem(at: temporary, to: destination)
+                do { try fm.moveItem(at: temporary, to: destination) } catch { release(temporary); try fm.moveItem(at: temporary, to: destination) }
                 published.append(destination)
             }
             return published
         } catch {
-            for url in published { try? fm.removeItem(at: url) }
+            for (index, url) in published.enumerated() { try? fm.moveItem(at: url, to: stage.appendingPathComponent(String(index))) }
             throw error
         }
     }
@@ -79,7 +91,7 @@ public enum FileOperations {
         }
     }
 
-    private static func uniqueDestination(_ url: URL, isDirectory: Bool) -> URL {
+    public static func uniqueDestination(_ url: URL, isDirectory: Bool) -> URL {
         guard itemExists(url) else { return url }
         let ext = isDirectory ? "" : url.pathExtension
         let base = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent

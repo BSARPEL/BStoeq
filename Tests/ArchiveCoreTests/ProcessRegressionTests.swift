@@ -27,6 +27,14 @@ final class ProcessRegressionTests: XCTestCase {
         }
     }
 
+    /// Process answers more arguments with an exception that ends the whole app.
+    func testTooManyArgumentsAreAnErrorAndNotACrash() async throws {
+        let tool = URL(fileURLWithPath: "/usr/bin/true")
+        _ = try await ProcessRunner.run(tool: tool, arguments: Array(repeating: "a", count: 4096), control: JobControl())
+        do { _ = try await ProcessRunner.run(tool: tool, arguments: Array(repeating: "a", count: 4097), control: JobControl()); XCTFail("ran") }
+        catch ArchiveError.message(let code) { XCTAssertEqual(code, "TOO_MANY_FILES") }
+    }
+
     func testRunningEngineThatIgnoresTerminateCanStillBeCancelled() async throws {
         let token = JobControl()
         let ready = expectation(description: "Engine started")

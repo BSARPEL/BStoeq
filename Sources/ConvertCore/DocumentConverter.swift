@@ -40,6 +40,7 @@ public struct DocumentConverter: Converter {
             var lostPictures = document.lostPictures
             if target == "pdf" {
                 try Self.layOut(text, background: document.background, paper: paper, to: output, context: context)
+                try PDFConverter.checkWhole(output)
             } else {
                 // Every writer here either drops pictures or links them as "file:///name" that leads nowhere.
                 if Self.removeAttachments(from: text) { lostPictures = true }
@@ -47,6 +48,7 @@ public struct DocumentConverter: Converter {
             }
             // Said only when it happened: the engine then keeps the original, the only copy of the pictures.
             if lostPictures { context.note("Görseller aktarılmaz.") }
+            if document.lostNotes { context.note("Bazı metinler aktarılmadı: dipnotlar, üst ve alt bilgiler, açıklamalar veya metin kutuları.") }
         }
         return [output]
     }
@@ -63,6 +65,8 @@ public struct DocumentConverter: Converter {
         var background: NSColor?
         /// The document had pictures that its reader left out.
         var lostPictures = false
+        /// The same for text beside the body.
+        var lostNotes = false
     }
 
     private static func read(_ url: URL, format: String) throws -> Document {
@@ -84,7 +88,7 @@ public struct DocumentConverter: Converter {
             options[.baseURL] = url.deletingLastPathComponent()
             if let encoding = htmlEncoding(of: data) { options[.textEncodingName] = encoding }
             guard let text = try? NSMutableAttributedString(data: data, options: options, documentAttributes: &attributes) else { throw unreadable }
-            return Document(text: text, background: background)
+            return Document(text: text, background: background, lostPictures: hasPlaceholders(text) || data.range(of: Data("<svg".utf8)) != nil)
         case "webarchive":
             options[.documentType] = NSAttributedString.DocumentType.webArchive
             // Unlike a page read from data, an archive is loaded like a web page: what it does not hold
@@ -92,16 +96,18 @@ public struct DocumentConverter: Converter {
             let offline = OfflineLoading()
             options[.webResourceLoadDelegate] = offline
             guard let text = withExtendedLifetime(offline, { try? NSMutableAttributedString(url: url, options: options, documentAttributes: &attributes) }) else { throw unreadable }
-            return Document(text: text, background: background)
+            let archive = (try? PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)) as? [String: Any]
+            let page = (archive?["WebMainResource"] as? [String: Any])?["WebResourceData"] as? Data
+            return Document(text: text, background: background, lostPictures: hasPlaceholders(text) || page?.range(of: Data("<svg".utf8)) != nil)
         case "rtf": options[.documentType] = NSAttributedString.DocumentType.rtf
         case "rtfd": options[.documentType] = NSAttributedString.DocumentType.rtfd
         case "doc": options[.documentType] = NSAttributedString.DocumentType.docFormat
         case "docx": options[.documentType] = NSAttributedString.DocumentType.officeOpenXML
         default: options[.documentType] = NSAttributedString.DocumentType.openDocument
         }
-        let lostPictures = holdsUnreadPictures(url, format: format)
+        let lostPictures = holdsUnreadPictures(url, format: format), lostNotes = holdsUnreadNotes(url, format: format)
         if let text = try? NSMutableAttributedString(url: url, options: options, documentAttributes: &attributes) {
-            return Document(text: text, background: background, lostPictures: lostPictures)
+            return Document(text: text, background: background, lostPictures: lostPictures, lostNotes: lostNotes)
         }
         // Many ".doc" files are RTF that Word saved under its own extension.
         if format == "doc" {
@@ -111,6 +117,15 @@ public struct DocumentConverter: Converter {
             }
         }
         throw unreadable
+    }
+
+    /// For a picture on the web or a missing one WebKit puts a small question mark, the only attachment with an image of its own.
+    private static func hasPlaceholders(_ text: NSAttributedString) -> Bool {
+        var found = false
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, stop in
+            if (value as? NSTextAttachment)?.image != nil { found = true; stop.pointee = true }
+        }
+        return found
     }
 
     /// Whether the file holds pictures that AppKit's reader for its format leaves out without a word: media in a
@@ -129,6 +144,41 @@ public struct DocumentConverter: Converter {
             let name = String(decoding: data[entry.lowerBound + 46 ..< min(data.endIndex, entry.lowerBound + 46 + length)], as: UTF8.self)
             // A name that ends in a slash is only the folder.
             if name.hasPrefix(format == "odt" ? "Pictures/" : "word/media/"), !name.hasSuffix("/") { return true }
+        }
+        return false
+    }
+
+    /// Whether the file holds footnotes, headers, footers or comments: AppKit's readers leave them out without a word, too.
+    /// Word writes the parts for them also when there is nothing but separator lines in them, so their text counts.
+    private static func holdsUnreadNotes(_ url: URL, format: String) -> Bool {
+        guard ["docx", "odt", "rtf"].contains(format), let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+        if format == "rtf" {
+            return ["footnote", "annotation", "shptxt", "header", "headerl", "headerr", "headerf", "footer", "footerl", "footerr", "footerf"].contains { word in
+                let mark = Data("\\\(word)".utf8)
+                var from = data.startIndex
+                while let found = data.range(of: mark, in: from..<data.endIndex) {
+                    // "\headery" is only a distance.
+                    if found.upperBound == data.endIndex || !(0x61...0x7A).contains(data[found.upperBound]) { return true }
+                    from = found.upperBound
+                }
+                return false
+            }
+        }
+        func number(_ offset: Int, _ bytes: Int) -> Int { offset + bytes <= data.count ? (0..<bytes).reduce(0) { $0 | Int(data[offset + $1]) << (8 * $1) } : 0 }
+        var from = 0
+        while let entry = data.range(of: Data([0x50, 0x4B, 0x01, 0x02]), in: from..<data.count) {
+            from = entry.upperBound
+            guard data.count - entry.lowerBound > 46 else { break }
+            let name = String(decoding: data[entry.lowerBound + 46 ..< min(data.count, entry.lowerBound + 46 + number(entry.lowerBound + 28, 2))], as: UTF8.self)
+            let marks: [String]
+            if format == "docx" { marks = name.wholeMatch(of: #/word/(footnotes|endnotes|comments|header\d*|footer\d*)\.xml/#) == nil ? [] : ["<w:t>", "<w:t "] }
+            else { marks = name == "content.xml" ? ["<text:note ", "<office:annotation"] : name == "styles.xml" ? ["<style:header>", "<style:footer>"] : [] }
+            guard !marks.isEmpty else { continue }
+            let packed = number(entry.lowerBound + 20, 4), local = number(entry.lowerBound + 42, 4), start = local + 30 + number(local + 26, 2) + number(local + 28, 2)
+            guard start + packed <= data.count else { continue }
+            let stored = data.subdata(in: start ..< start + packed)
+            let part = number(entry.lowerBound + 10, 2) == 0 ? stored : (try? (stored as NSData).decompressed(using: .zlib) as Data) ?? Data()
+            if marks.contains(where: { part.range(of: Data($0.utf8)) != nil }) { return true }
         }
         return false
     }

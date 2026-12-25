@@ -7,6 +7,7 @@ final class CacheSourcesTests: XCTestCase {
     private var home: URL!
     // A forward clock lets fixture files have old creation and added-to-directory dates.
     private let future = Date().addingTimeInterval(60 * 86_400)
+    private let none = { RunningAppSnapshot() }
 
     override func setUpWithError() throws {
         let path = try XCTUnwrap(DiskScanner.canonicalPath(fm.temporaryDirectory.path))
@@ -60,7 +61,7 @@ final class CacheSourcesTests: XCTestCase {
         for path in ignored { try write(path) }
 
         var scanned: [CacheSource] = []
-        let result = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [], progress: { scanned.append($0) })
+        let result = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [], running: none, progress: { scanned.append($0) })
         XCTAssertEqual(scanned, CacheSource.allCases)
         XCTAssertEqual(result.unreadable, 0)
         XCTAssertEqual(Set(result.groups.map(\.id)).count, result.groups.count)
@@ -82,7 +83,7 @@ final class CacheSourcesTests: XCTestCase {
         let outside = try write("Documents/private.bin").deletingLastPathComponent()
         let caches = home.appendingPathComponent("Library/Caches")
         func scan() throws -> CacheScanResult {
-            try CacheCleanup.scan(home: home.path, now: future, mountPoints: [])
+            try CacheCleanup.scan(home: home.path, now: future, mountPoints: [], running: none)
         }
         XCTAssertEqual(try scan().groups.flatMap(\.files).map(\.path), [report.path])
         try fm.createSymbolicLink(at: caches, withDestinationURL: outside)
@@ -99,17 +100,17 @@ final class CacheSourcesTests: XCTestCase {
     func testContainerAndDownloadsLocationsAreRecheckedDuringCleanup() throws {
         let old = try write("Library/Group Containers/app/Library/Caches/item")
         let image = try write("Downloads/Tool.dmg")
-        let scan = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [])
+        let scan = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [], running: none)
         let files = scan.groups.flatMap(\.files)
         XCTAssertEqual(files.count, 2)
         let blocked = Set([old.deletingLastPathComponent().path, image.deletingLastPathComponent().path])
-        let result = CacheCleanup.clean(files, home: home.path, now: future, mountPoints: blocked) { _ in
+        let result = CacheCleanup.clean(files, home: home.path, now: future, mountPoints: blocked, running: none) { _ in
             XCTFail("An unapproved volume was passed to the mover")
         }
         XCTAssertEqual(result.skipped.count, 2)
         var moved: [URL] = []
         let allowed = CacheCleanup.clean(files.filter { $0.path == old.path }, home: home.path, now: future,
-                                         mountPoints: []) { moved.append($0) }
+                                         mountPoints: [], running: none) { moved.append($0) }
         XCTAssertEqual(allowed.moved.count, 1)
         XCTAssertEqual(moved.map(\.path), [old.path])
     }
@@ -118,16 +119,16 @@ final class CacheSourcesTests: XCTestCase {
         let image = try write("Downloads/Backup.dmg")
         let date = timeval(tv_sec: Int(Date().timeIntervalSince1970) - 60 * 86_400, tv_usec: 0)
         XCTAssertEqual(utimes(image.path, [date, date]), 0)
-        let scan = try CacheCleanup.scan(home: home.path, now: Date(), mountPoints: [])
+        let scan = try CacheCleanup.scan(home: home.path, now: Date(), mountPoints: [], running: none)
         XCTAssertTrue(scan.groups.isEmpty)
     }
 
     func testStoppingCleanupReportsAttemptedFilesAndPreservesTheRest() throws {
         try write("Library/Caches/App/first")
         try write("Library/Caches/App/second")
-        let files = try CacheCleanup.scan(home: home.path, now: future, mountPoints: []).groups.flatMap(\.files)
+        let files = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [], running: none).groups.flatMap(\.files)
         var progress: [Int] = []
-        let result = CacheCleanup.clean(files, home: home.path, now: future, mountPoints: [],
+        let result = CacheCleanup.clean(files, home: home.path, now: future, mountPoints: [], running: none,
                                         isCancelled: { !progress.isEmpty }, progress: { progress.append($0) }) { _ in }
         XCTAssertEqual(progress, [1])
         XCTAssertEqual(result.moved.count, 1)
@@ -147,11 +148,11 @@ final class CacheSourcesTests: XCTestCase {
             try write(prefix + path)
         }
         try write("Library/Application Support/Personal/Cache/Cache_Data/abcd0123456789ef_0")
-        let scan = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [])
+        let scan = try CacheCleanup.scan(home: home.path, now: future, mountPoints: [], running: none)
         let files = scan.groups.filter { $0.source == .browserCaches }.flatMap(\.files)
         XCTAssertEqual(Set(files.map(\.path)), Set(entries.map { home.appendingPathComponent(prefix + $0).path }))
         try fm.removeItem(at: marker)
-        let result = CacheCleanup.clean(files, home: home.path, now: future, mountPoints: []) { _ in
+        let result = CacheCleanup.clean(files, home: home.path, now: future, mountPoints: [], running: none) { _ in
             XCTFail("The directory lost its profile marker")
         }
         XCTAssertEqual(result.skipped.count, entries.count)

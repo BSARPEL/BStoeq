@@ -3,3 +3,7 @@
 "NSRemovableVolumesUsageDescription" = "BStoeq, disk taramasında dosya boyutlarını ölçer, kopya dosya taramasında dosyaları karşılaştırır ve arşiv, dönüştürme ya da dosya işlemleri için seçtiğin dosyalara erişir ve izlediğin klasörlere gelen yeni dosyaları dönüştürür.";
 "NSNetworkVolumesUsageDescription" = "BStoeq, disk taramasında dosya boyutlarını ölçer, kopya dosya taramasında dosyaları karşılaştırır ve arşiv, dönüştürme ya da dosya işlemleri için seçtiğin dosyalara erişir ve izlediğin klasörlere gelen yeni dosyaları dönüştürür.";
 "NSDownloadsFolderUsageDescription" = "BStoeq indirmelerini buraya kaydeder, dosya boyutlarını, eski yükleyicileri ve kopya dosyaları tarar. Arşiv, dönüştürme veya dosya işlemleri için seçtiğin dosyalara erişir ve izlediğin klasörlere gelen yeni dosyaları dönüştürür.";
+"NSAppleEventsUsageDescription" = "BStoeq, kurduğun uyku zamanlayıcısı dolduğunda macOS’tan Mac’i kapatmasını ister.";
+"NSBluetoothAlwaysUsageDescription" = "BStoeq, uçak moduyla Bluetooth’u kapatıp yeniden açar.";
+"NSCameraUsageDescription" = "BStoeq, fotoğraf veya video çektiğinde ya da barkod okuttuğunda kamerayı kullanır.";
+"NSMicrophoneUsageDescription" = "BStoeq, ses kaydettiğinde veya bir kayda ses eklediğinde mikrofonu kullanır.";

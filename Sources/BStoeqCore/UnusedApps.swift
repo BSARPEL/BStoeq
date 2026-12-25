@@ -33,16 +33,20 @@ public struct UnusedAppCleanResult: Sendable {
 public struct RunningAppSnapshot: Sendable {
     let identifiers: Set<String>
     let paths: Set<String>
+    /// Both the name on screen and that of the bundle: folders are named after either.
+    let names: Set<String>
 
-    public init(identifiers: Set<String> = [], paths: Set<String> = []) {
+    public init(identifiers: Set<String> = [], paths: Set<String> = [], names: Set<String> = []) {
         self.identifiers = identifiers
         self.paths = paths
+        self.names = names
     }
 
     public static func current() -> Self {
         let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
         let paths = apps.flatMap { [$0.bundleURL?.path, $0.executableURL?.path] }.compactMap { $0 }
-        return Self(identifiers: Set(apps.compactMap(\.bundleIdentifier)), paths: Set(paths))
+        let names = apps.flatMap { [$0.localizedName, $0.bundleURL?.deletingPathExtension().lastPathComponent] }.compactMap { $0 }
+        return Self(identifiers: Set(apps.compactMap(\.bundleIdentifier)), paths: Set(paths), names: Set(names))
     }
 
     func contains(_ identifier: String, path: String) -> Bool {
@@ -319,9 +323,9 @@ public enum UnusedApps {
         let identifier, executable: String
     }
 
-    /// Reads the Info.plist of an application bundle whose directory is `bundle`.
-    /// `nil` means the bundle is not a readable, well-formed application.
-    static func manifest(of url: URL, bundle: stat) -> AppManifest? {
+    /// Reads the Info.plist of a bundle, an application unless told otherwise, whose
+    /// directory is `bundle`. `nil` means it is not a readable, well-formed one of that type.
+    static func manifest(of url: URL, bundle: stat, type: String = "APPL") -> AppManifest? {
         let path = url.path
         let metadataFolder: URL
         let binaryFolder: URL
@@ -355,7 +359,7 @@ public enum UnusedApps {
               manifest.st_size > 0, manifest.st_size <= 4 * 1024 * 1024,
               let data = try? handle.read(upToCount: Int(manifest.st_size)),
               let values = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
-              values["CFBundlePackageType"] as? String == "APPL",
+              values["CFBundlePackageType"] as? String == type,
               let id = values["CFBundleIdentifier"] as? String, !id.isEmpty,
               let executable = values["CFBundleExecutable"] as? String, !executable.isEmpty,
               ![".", ".."].contains(executable), !executable.contains("/") else { return nil }

@@ -13,7 +13,7 @@ for path, expected in json.loads(manifest.read_text()).items():
     if hashlib.sha256(Path(path).read_bytes()).hexdigest() != expected:
         raise SystemExit(f"SHA-256 mismatch: {path}")
 PY
-swift build -c release --product BStoeq
+swift build -c release --product BStoeqFanHelper
 BIN_DIR="$(swift build -c release --show-bin-path)"
 OUTPUT_DIR="${BSTOEQ_OUTPUT_DIR:-${BARLET_OUTPUT_DIR:-$PWD/dist}}"
 mkdir -p "$OUTPUT_DIR"
@@ -22,19 +22,18 @@ trap 'rm -rf "$STAGING"' EXIT
 APP="$STAGING/BStoeq.app"
 RESOURCE_DIR="$APP/Contents/Resources"
 mkdir -p "$APP/Contents/MacOS" "$RESOURCE_DIR"
-cp "$BIN_DIR/BStoeq" "$APP/Contents/MacOS/BStoeq"
+# The part that runs as root once the user installs it from the temperature page.
+HELPER="$APP/Contents/Helpers/BStoeqFanHelper"
+mkdir -p "${HELPER:h}"
+cp "$BIN_DIR/BStoeqFanHelper" "$HELPER"
 # The linker’s debug map contains absolute source and object paths.
-/usr/bin/xcrun strip -S -x "$APP/Contents/MacOS/BStoeq"
+/usr/bin/xcrun strip -S -x "$HELPER"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/Stash-LICENSE.txt "$RESOURCE_DIR/"
 ditto Resources/Tools "$RESOURCE_DIR/Tools"
 ditto Resources/Licenses "$RESOURCE_DIR/Licenses"
 for LOCALIZATION in Resources/*.lproj(N); do
     ditto "$LOCALIZATION" "$RESOURCE_DIR/${LOCALIZATION:t}"
-done
-# Only runtime resources belong in the installed app. Test bundles contain fixtures.
-for BUNDLE in BStoeq_BStoeqCore.bundle BStoeq_ArchiveWorkspace.bundle; do
-    ditto "$BIN_DIR/$BUNDLE" "$RESOURCE_DIR/$BUNDLE"
 done
 swift scripts/icon.swift "$STAGING"
 iconutil -c icns "$STAGING/AppIcon.iconset" -o "$RESOURCE_DIR/AppIcon.icns"
@@ -52,7 +51,25 @@ fi
 ENGINE="$RESOURCE_DIR/Tools/7zz"
 codesign --force --sign "$SIGNING_IDENTITY" "$ENGINE"
 codesign --verify --strict --all-architectures "$ENGINE"
-codesign --force --deep --sign "$SIGNING_IDENTITY" "$APP"
+codesign --force --options runtime --identifier local.barlet.fanhelper --sign "$SIGNING_IDENTITY" "$HELPER"
+codesign --verify --strict --all-architectures "$HELPER"
+# The finished helper’s hash becomes part of the app’s own code; the installer trusts nothing else. The hash is also in
+# the file’s name, because the linker would not notice new contents under an old name.
+HELPER_HASH="$(/sbin/sha256sum < "$HELPER" | cut -c 1-64)"
+rm -f "$BIN_DIR"/fanhelper-*.hash(N)
+HASH_FILE="$BIN_DIR/fanhelper-$HELPER_HASH.hash"
+print -rn -- "$HELPER_HASH" > "$HASH_FILE"
+swift build -c release --product BStoeq -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __fanhelper -Xlinker "$HASH_FILE"
+cp "$BIN_DIR/BStoeq" "$APP/Contents/MacOS/BStoeq"
+/usr/bin/xcrun strip -S -x "$APP/Contents/MacOS/BStoeq"
+grep -qaF "$HELPER_HASH" "$APP/Contents/MacOS/BStoeq" || { print -u2 'Yardımcı programın özeti uygulamaya girmedi.'; exit 1; }
+# Only runtime resources belong in the installed app. Test bundles contain fixtures.
+for BUNDLE in BStoeq_BStoeqCore.bundle BStoeq_ArchiveWorkspace.bundle; do
+    ditto "$BIN_DIR/$BUNDLE" "$RESOURCE_DIR/$BUNDLE"
+done
+# The hardened runtime keeps other programs’ libraries out of the app: it may command the fan helper.
+# Not --deep: it would sign the helper once more. Nothing else in the app is nested code.
+codesign --force --options runtime --entitlements Resources/BStoeq.entitlements --sign "$SIGNING_IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 
 # Both localization catalogs and the Finder service descriptions must ship.

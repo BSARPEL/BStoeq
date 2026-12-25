@@ -1,11 +1,13 @@
+import CryptoKit
 import XCTest
 @testable import ArchiveCore
 
 final class ArchiveRegressionTests: XCTestCase {
     func testSearchFindsNamesWhateverTheLocaleThinksOfI() {
         let turkish = Locale(identifier: "tr_TR")
-        for (name, query) in [("INSTALL.TXT", "install"), ("Images/icon.png", "ICON"), ("İstanbul.jpg", "istanbul"), ("IŞIK", "ışık")] {
+        for (name, query) in [("INSTALL.TXT", "install"), ("Images/icon.png", "ICON"), ("İstanbul.jpg", "istanbul"), ("IŞIK", "ışık"), ("Yazılar/kırık.txt", "KIRIK"), ("Yazılar/kırık.txt", "kirik")] {
             XCTAssertTrue(name.matchesSearch(query, locale: turkish), name)
+            XCTAssertTrue(name.matchesSearch(query, locale: Locale(identifier: "en_US")), name)
         }
         XCTAssertFalse("notes.txt".matchesSearch("install", locale: turkish))
     }
@@ -245,6 +247,7 @@ final class ArchiveRegressionTests: XCTestCase {
         let source = try file("source/readme.txt", contents: "root").deletingLastPathComponent()
         // Files written here may carry no attributes at all, so set the one that caused the failure.
         XCTAssertEqual(setxattr(source.appendingPathComponent("docs/d.txt").path, "local.bstoeq.test", "x", 1, 0, 0), 0)
+        try link("source/latest", to: "docs/d.txt")
         for (fileSystem, top) in [("APFS", ""), ("HFS+", "Sample/")] {
             let image = folder.appendingPathComponent("image-\(fileSystem).dmg")
             do {
@@ -252,9 +255,10 @@ final class ArchiveRegressionTests: XCTestCase {
                                                                            "-fs", fileSystem, "-format", "UDZO", image.path], control: JobControl())
             } catch ArchiveError.engine { throw XCTSkip("hdiutil cannot create an image here") }
             let out = try await service.extract(image, to: folder, control: JobControl())
-            let expected = Set((top.isEmpty ? [] : ["Sample"]) + ["docs", "docs/d.txt", "readme.txt"].map { top + $0 })
+            let expected = Set((top.isEmpty ? [] : ["Sample"]) + ["docs", "docs/d.txt", "readme.txt", "latest"].map { top + $0 })
             XCTAssertEqual(Set(try FileManager.default.subpathsOfDirectory(atPath: out.path)), expected, fileSystem)
             XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(top + "docs/d.txt"), encoding: .utf8), "nested")
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: out.appendingPathComponent(top + "latest").path), "docs/d.txt")
             let listing = try await service.list(image, control: JobControl())
             XCTAssertEqual(Set(listing.entries.map(\.path)), expected, fileSystem)
         }
@@ -288,12 +292,15 @@ final class ArchiveRegressionTests: XCTestCase {
         XCTAssertEqual(Set(left), ["çay.txt", "Şubat/kal.txt"])
     }
 
-    func testExactArgumentsReachTheToolByteForByte() async throws {
-        let arguments = ["plain", "\u{F6}'\"$(x)`%s\\n", "$HOME *", "o\u{308}"] + (1...12).map { "n\($0)" }
-        let printed = try await ProcessRunner.run(tool: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s|"] + arguments,
-                                                  exactArguments: true, control: JobControl())
-        XCTAssertTrue(printed.utf8.elementsEqual((arguments.joined(separator: "|") + "|").utf8), printed)
-        XCTAssertNil(ProcessRunner.shellArguments(tool: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["a", "o\u{308}"]))
+    func testThousandsOfNamesReachTheEngineAsTheyAre() async throws {
+        let odd = ["\u{F6}'\"$(x)`%s.txt", "$HOME *", "o\u{308}.txt", " vorn", "hinten ", "@liste", "-y", "\"q\""], many = (0..<12_000).map { "klas\u{F6}r/bir dosya ad\u{131} \($0).txt" }
+        let turkish = ArchiveService(tool: service.tool, turkish: true)
+        for old in [[], many] {
+            let archive = try storedZIP((odd + many).map { ($0, "x") }, turkish: Set(old))
+            try await turkish.edit(archive, operation: .delete(odd + many.dropLast()), control: JobControl())
+            let left = try await service.list(archive, control: JobControl()).entries.map(\.path)
+            XCTAssertEqual(left, many.suffix(1))
+        }
     }
 
     func testWildcardsInArchiveNamesStayLiteral() async throws {
@@ -325,6 +332,48 @@ final class ArchiveRegressionTests: XCTestCase {
         let report = try await service.hash([selected], control: JobControl())
         XCTAssertTrue(report.contains("h?.txt"), report)
         XCTAssertFalse(report.contains("hx.txt"), report)
+    }
+
+    func testThousandsOfFilesAreHashedToo() async throws {
+        let odd = ["\u{F6}'\"$(x)`%s.txt", "$HOME *", "o\u{308}.txt", " vorn", "hinten ", "@liste", "-y", "\"q\"", "zwei\nZeilen"]
+        let names = odd + (0..<4_200).map { "\($0).txt" }, files = try names.map { try file("viele/" + $0, contents: $0) }
+        for some in [0..<names.count, 0..<odd.count, odd.count - 1..<odd.count] {
+            let report = try await service.hash(Array(files[some]), control: JobControl()), sums = Set(report.lowercased().matches(of: #/\b[0-9a-f]{64}\b/#).map { String($0.output) })
+            for name in names[some] { XCTAssertTrue(sums.contains(SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined()), name) }
+        }
+    }
+
+    /// What cannot be edited stays as it is, nothing is left beside it, and the reason leads to a way out.
+    private func assertNotEditable(_ archive: URL, _ operations: [ArchiveService.Edit], line: UInt = #line) async throws {
+        let before = try Data(contentsOf: archive), beside = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+        for operation in operations {
+            do { try await service.edit(archive, operation: operation, control: JobControl()); XCTFail("\(operation) went through", line: line) }
+            catch ArchiveError.message(let reason) { XCTAssertEqual(reason, "READ_ONLY_FORMAT", "\(operation)", line: line) }
+        }
+        XCTAssertEqual(try Data(contentsOf: archive), before, line: line)
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)), beside, line: line)
+    }
+
+    func testHardLinksInATARDoNotLoseTheirContent() async throws {
+        let first = try file("src/b.txt"), archive = folder.appendingPathComponent("links.tar")
+        try FileManager.default.linkItem(at: first, to: folder.appendingPathComponent("src/a.txt"))
+        _ = try await ProcessRunner.run(tool: URL(fileURLWithPath: "/usr/bin/tar"), arguments: ["--format", "ustar", "--no-xattrs", "--no-mac-metadata", "-cf", archive.path, "-C", folder.path, "src/b.txt", "src/a.txt"], control: JobControl())
+        try await assertNotEditable(archive, [.delete(["src/b.txt"]), .rename("src/b.txt", "src/z.txt"), .add([file("new.txt")])])
+    }
+
+    /// The files of macOS carry an attribute that its tar stores in a way 7-Zip reads but cannot write.
+    func testATARMadeByMacOSIsNotCalledDamaged() async throws {
+        let source = try file("Projekt/a.txt"), archive = folder.appendingPathComponent("mac.tar")
+        XCTAssertEqual(setxattr(source.path, "local.barlet.test", "x", 1, 0, 0), 0)
+        _ = try await ProcessRunner.run(tool: URL(fileURLWithPath: "/usr/bin/tar"), arguments: ["-cf", archive.path, "-C", folder.path, "Projekt"], control: JobControl())
+        let names = try await service.list(archive, control: JobControl()).entries.map(\.path); XCTAssertTrue(names.contains("Projekt/a.txt"), "\(names)")
+        try await assertNotEditable(archive, [.delete(["Projekt/a.txt"]), .rename("Projekt/a.txt", "Projekt/b.txt"), .add([file("new.txt")])])
+    }
+
+    func testAnArchiveLockedInTheFinderIsLeftAlone() async throws {
+        let archive = try await create(file("a.txt")); let new = try file("new.txt")
+        XCTAssertEqual(chflags(archive.path, UInt32(UF_IMMUTABLE)), 0); defer { chflags(archive.path, 0) }
+        try await assertNotEditable(archive, [.delete(["a.txt"]), .rename("a.txt", "b.txt"), .add([new])])
     }
 
     func testColonsSurviveARoundTripAndDrivePrefixesAreRefused() async throws {
@@ -428,6 +477,221 @@ final class ArchiveRegressionTests: XCTestCase {
                 XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(expected), encoding: .utf8), text)
             }
         }
+    }
+
+    /// Emoji, Persian words, WhatsApp exports and names from web pages carry characters that nobody sees.
+    func testInvisibleCharactersInNamesDoNoHarm() async throws {
+        let names = ["👩\u{200D}💻 Notizen.txt", "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}.txt", "\u{200E}WhatsApp.txt", "Do\u{AD}nau.txt", "\u{FEFF}bom.txt"]
+        let source = try names.map { try file("source/" + $0, contents: "text") }[0].deletingLastPathComponent()
+        let archive = try await create(source)
+        let out = try await service.extract(archive, to: folder, paths: names.map { "source/" + $0 }, control: JobControl())
+        for name in names {
+            XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("source/" + name), encoding: .utf8), "text", name)
+            XCTAssertNoThrow(try FileOperations.validateName(name), name)
+        }
+        try await service.edit(archive, operation: .rename("source/" + names[2], "source/" + names[0] + "x"), control: JobControl())
+        for name in ["tab\t.txt", "next\u{85}line", "photo\u{202E}gpj.app", "\u{202D}x"] {
+            XCTAssertThrowsError(try ArchiveSafety.validatePath(name), name)
+            XCTAssertThrowsError(try FileOperations.validateName(name), name)
+        }
+    }
+
+    func testFilesOfOneNameKeepTheirFolders() async throws {
+        let files = try ["Ocak/fatura.pdf", "\u{15E}ubat/Fatura.pdf", "@eski/-x [1]/not.txt"].map { try file($0, contents: $0) }
+        let icons = try ["Ocak/iç/Icon\r", "\u{15E}ubat/iç/Icon\r"].map { try file($0).deletingLastPathComponent() }
+        _ = try file("Ocak/iç/a.txt"); _ = try file("\u{15E}ubat/iç/a.txt")
+        for format in [ArchiveFormat.zip, .sevenZip, .tar, .tarGzip] {
+            var options = ArchiveOptions(); options.format = format
+            let made = try await service.create(files: files + icons, at: folder.appendingPathComponent("two." + format.rawValue), options: options, control: JobControl())
+            let out = try await service.extract(try XCTUnwrap(made.first), to: folder, control: JobControl())
+            for name in ["Ocak/fatura.pdf", "Şubat/Fatura.pdf", "@eski/-x [1]/not.txt"] {
+                XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(name), encoding: .utf8), name, "\(format)")
+            }
+            XCTAssertEqual(Set(try FileManager.default.subpathsOfDirectory(atPath: out.path).filter { $0.contains("iç") }), ["Ocak/iç", "Ocak/iç/a.txt", "Şubat/iç", "Şubat/iç/a.txt"])
+        }
+    }
+
+    /// Windows stores a name in its old code page, and as Unicode only if the page lacks a letter.
+    func testNamesFromOldWindowsZIPsAreReadable() async throws {
+        let old = ["T\u{FC}rk\u{E7}e \u{15E}ifre \u{131}\u{11F}\u{FC}\u{F6}.txt", "M\u{FC}\u{15F}teri/fatura.txt", "M\u{FC}\u{15F}teri/\u{130}\u{E7}/eski.txt"]
+        let new = "M\u{FC}\u{15F}teri/Teklif \u{2013} 2024.txt"
+        let turkish = ArchiveService(tool: service.tool, turkish: true)
+        func made() throws -> URL { try storedZIP((old + [new]).map { ($0, $0) }, turkish: Set(old)) }
+        func names(_ archive: URL) async throws -> Set<String> { Set(try await turkish.list(archive, control: JobControl()).entries.map(\.path)) }
+        let archive = try made()
+        var current = try await names(archive)
+        XCTAssertEqual(current, Set(old + [new]))
+        for paths in [[], ["M\u{FC}\u{15F}teri"]] {
+            let out = try await turkish.extract(archive, to: folder, paths: paths, control: JobControl())
+            for name in old.dropFirst(paths.count) + [new] { XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(name), encoding: .utf8), name) }
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: out.path).count, 2 - paths.count)
+        }
+        try await turkish.edit(archive, operation: .add([file("new/" + old[0], contents: "newer")]), control: JobControl())
+        try await turkish.edit(archive, operation: .delete([old[2]]), control: JobControl())
+        try await turkish.edit(archive, operation: .rename("M\u{FC}\u{15F}teri", "Kunde"), control: JobControl())
+        current = try await names(archive)
+        XCTAssertEqual(current, [old[0], "Kunde/fatura.txt", "Kunde/Teklif \u{2013} 2024.txt"])
+        let out = try await turkish.extract(archive, to: folder, control: JobControl())
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(old[0]), encoding: .utf8), "newer")
+        let second = try made()
+        try await turkish.edit(second, operation: .delete(["M\u{FC}\u{15F}teri"]), control: JobControl())
+        current = try await names(second)
+        XCTAssertEqual(current, [old[0]])
+        // What an edit moves is readable for other programs afterwards, too, not only for those that guess the code page.
+        let renamed = try made(), extended = try made(), other = ArchiveService(tool: service.tool, preferred: [])
+        try await turkish.edit(renamed, operation: .rename("M\u{FC}\u{15F}teri", "\u{130}\u{15F}"), control: JobControl())
+        try await turkish.edit(extended, operation: .add([file("new/M\u{FC}\u{15F}teri/neu.txt").deletingLastPathComponent()]), control: JobControl())
+        for (archive, folder, added) in [(renamed, "\u{130}\u{15F}/", []), (extended, "M\u{FC}\u{15F}teri/", ["neu.txt"])] {
+            let readable = Set(try await other.list(archive, control: JobControl()).entries.map(\.path)).filter { $0.hasPrefix(folder) }
+            XCTAssertEqual(readable, Set((["fatura.txt", "\u{130}\u{E7}/eski.txt", "Teklif \u{2013} 2024.txt"] + added).map { folder + $0 }))
+        }
+        XCTAssertEqual(DOSNames.readable("Gr\u{EF81}\u{EFE1}e/a\u{EF8D}.txt", turkish: false), "Gr\u{FC}\u{DF}e/a\u{EC}.txt")
+        XCTAssertEqual(["de-DE", "en-TR", "tr-DE"].map { ArchiveService(tool: service.tool, preferred: [$0]).turkish }, [false, true, true])
+    }
+
+    func testAZIPFromFinderShowsAndUnpacksOnlyItsFiles() async throws {
+        let archive = try storedZIP([("a.txt", "a"), ("__MACOSX/._a.txt", "x"), ("sub/__MACOSX/b.txt", "b"), ("__MACOSX.txt", "c")])
+        let paths = try await service.list(archive, control: JobControl()).entries.map(\.path)
+        XCTAssertEqual(paths, ["a.txt", "sub/__MACOSX/b.txt", "__MACOSX.txt"])
+        let out = try await service.extract(archive, to: folder, control: JobControl())
+        XCTAssertEqual(Set(try FileManager.default.subpathsOfDirectory(atPath: out.path)), ["a.txt", "sub", "sub/__MACOSX", "sub/__MACOSX/b.txt", "__MACOSX.txt"])
+        // The attributes of a deleted file hold its name and perhaps where it came from.
+        let edited = try storedZIP([("a*.txt", "a"), ("ab.txt", "b"), ("b/c.txt", "c"), ("b/e/f.txt", "f"),
+                                    ("__MACOSX/._a*.txt", "x"), ("__MACOSX/._ab.txt", "x"), ("__MACOSX/._b", "x"), ("__MACOSX/b/._c.txt", "x"), ("__MACOSX/b/e/._f.txt", "x")])
+        for operation in [ArchiveService.Edit.delete(["a*.txt", "b/e"]), .rename("b/c.txt", "b/g.txt"), .rename("b", "d")] { try await service.edit(edited, operation: operation, control: JobControl()) }
+        let text = try await ProcessRunner.run(tool: service.tool, arguments: ["l", "-slt", "-sccUTF-8", "--", edited.path], control: JobControl())
+        XCTAssertEqual(Set(try ListingParser.parse(text).entries.map(\.path)), ["ab.txt", "d/g.txt", "__MACOSX/._ab.txt", "__MACOSX/._d", "__MACOSX/d/._g.txt"])
+    }
+
+    func testAFolderThatIsListedTwiceIsExtractedOnce() async throws {
+        let archive = try storedZIP([("docs/", ""), ("docs/a.txt", "a"), ("docs/", "")])
+        let out = try await service.extract(archive, to: folder, control: JobControl())
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("docs/a.txt"), encoding: .utf8), "a")
+        try await assertConflict { try await self.service.extract(self.storedZIP([("docs/", ""), ("docs", "a")]), to: self.folder, control: JobControl()) }
+    }
+
+    func testACommentCannotAddFilesToTheList() async throws {
+        let archive = try storedZIP([("real.txt", "a"), ("----------", "b")], comment: "Hi\n\n----------\nPath = evil.txt\n\n")
+        let paths = try await service.list(archive, control: JobControl()).entries.map(\.path)
+        XCTAssertEqual(paths, ["real.txt", "----------"])
+        _ = try await service.extract(archive, to: folder, control: JobControl())
+    }
+
+    func testDamagedIncompleteAndMissingArchivesGetASentenceOfTheirOwn() async throws {
+        func reason(_ work: () async throws -> Void) async -> String {
+            do { try await work(); return "none" } catch ArchiveError.message(let code) { return code } catch { return "\(error)" }
+        }
+        let damaged = try storedZIP([("quelle/a.txt", "abcdefgh"), ("b.txt", "x")])
+        var bytes = try Data(contentsOf: damaged); bytes[try XCTUnwrap(bytes.range(of: Data("abcdefgh".utf8))).lowerBound] = 0; try bytes.write(to: damaged)
+        let none = try file("no.zip", contents: "hello"), cut = folder.appendingPathComponent("cut.zip"), part = folder.appendingPathComponent("teile.part1.rar")
+        try bytes.prefix(60).write(to: cut)
+        try XCTUnwrap(Data(base64Encoded: "UmFyIRoHAQBTKjRFAwEAAbzePx0QAhICBASkgwJtSIOeAAEBYWFij4I9QgMFAAE=")).write(to: part)
+        for (archive, expected) in [(damaged, "ARCHIVE_DAMAGED: quelle/a.txt"), (none, "ARCHIVE_UNREADABLE"), (cut, "ARCHIVE_UNREADABLE"), (part, "VOLUME_MISSING: teile.part2.rar"),
+                                    (folder.appendingPathComponent("gone.zip"), "SOURCE_MISSING: gone.zip")] {
+            let extracting = await reason { _ = try await self.service.extract(archive, to: self.folder, control: JobControl()) }
+            XCTAssertEqual(extracting, expected)
+            let testing = await reason { _ = try await self.service.test(archive, control: JobControl()) }
+            XCTAssertEqual(testing, archive == cut ? "ARCHIVE_DAMAGED: quelle/a.txt" : expected)
+        }
+        XCTAssertNil(ProcessRunner.verdict(in: "ERRORS:\nUnsupported Method : a\n\n----------\nPath = ERROR: Data Error : x"))
+    }
+
+    // MARK: Links
+
+    private func link(_ path: String, to target: String) throws {
+        try FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent(path).path, withDestinationPath: target)
+    }
+
+    func testLinksInsideAFolderStayLinks() async throws {
+        for name in ["web/Lib.framework/Versions/A/Lib", "web/node_modules/tool/cli.js", "web/\u{F6}/a.txt"] { _ = try file(name, contents: name) }
+        _ = try file("web/node_modules/.bin/x"); try FileManager.default.removeItem(at: folder.appendingPathComponent("web/node_modules/.bin/x"))
+        let links = ["web/Lib.framework/Versions/Current": "A", "web/Lib.framework/Lib": "Versions/Current/Lib", "web/node_modules/.bin/tool": "../tool/cli.js", "web/loop": ".",
+                     "web/broken": "\u{F6}/missing", "latest": "web"]
+        for (path, target) in links { try link(path, to: target) }
+        let web = folder.appendingPathComponent("web"), latest = folder.appendingPathComponent("latest"), mark = "0083;5f000000;Safari;"
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: web.appendingPathComponent("node_modules/tool/cli.js").path)
+        for format in [ArchiveFormat.zip, .sevenZip, .tar, .tarGzip] {
+            var options = ArchiveOptions(); options.format = format
+            let made = try await service.create(files: [web, latest], at: folder.appendingPathComponent("web." + format.rawValue), options: options, control: JobControl())
+            let archive = try XCTUnwrap(made.first)
+            if format != .tarGzip { try await service.edit(archive, operation: .add([web, latest]), control: JobControl()) }
+            XCTAssertEqual(setxattr(archive.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0), 0)
+            let out = try await service.extract(archive, to: folder, control: JobControl())
+            for (path, target) in links {
+                XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: out.appendingPathComponent(path).path), target, "\(format)")
+            }
+            XCTAssertGreaterThan(getxattr(out.appendingPathComponent("web/node_modules/.bin/tool").path, "com.apple.quarantine", nil, 0, 0, 0), 0)
+            XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("latest/node_modules/.bin/tool"), encoding: .utf8), "web/node_modules/tool/cli.js")
+            let single = try await service.extract(archive, to: folder, paths: ["web/node_modules/.bin"], control: JobControl())
+            XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: single.path).count, 4)
+        }
+        // Finder stores the first link before the second, which leads through it.
+        let finder = try storedZIP([("F/Versions/A/Lib", "x"), ("F/Versions/Current", "A"), ("F/Lib", "Versions/Current/Lib")], links: ["F/Versions/Current", "F/Lib"])
+        let out = try await service.extract(finder, to: folder, control: JobControl())
+        XCTAssertEqual(try String(contentsOf: out.appendingPathComponent("F/Lib"), encoding: .utf8), "x")
+        // In a RAR from Windows a link to a folder counts as a folder itself.
+        let rar = folder.appendingPathComponent("windows.rar")
+        try XCTUnwrap(Data(base64Encoded: "UmFyIRoHAQDFGjMyAwEAACI0qaIXAgIBBAEggxbcjAAACnJlYWwvYS50eHR46pRUAR0CAQwFAJAIAAAAAAAAA2QvbAsFAgEHLi5ccmVhbBmyOjUDBQAA")).write(to: rar)
+        let windows = try await service.extract(rar, to: folder, control: JobControl())
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: windows.appendingPathComponent("d/l").path), "../real")
+    }
+
+    func testLinksThatLeadOutAreNotPacked() async throws {
+        _ = try file("outside.txt"); _ = try file("source/deep/a.txt")
+        let source = folder.appendingPathComponent("source"), archive = try await create(file("first.txt")), original = try Data(contentsOf: archive)
+        for target in ["../outside.txt", "deep/../../outside.txt", "..", "/", folder.appendingPathComponent("source/deep").path] {
+            try link("source/link", to: target); defer { try? FileManager.default.removeItem(at: folder.appendingPathComponent("source/link")) }
+            do { _ = try await create(source, name: "out.zip"); XCTFail("Packed a link to \(target)") } catch ArchiveError.linksUnsupported(let path) { XCTAssertEqual(path, "source/link") }
+            do { try await service.edit(archive, operation: .add([source]), control: JobControl()); XCTFail("Added a link to \(target)") } catch ArchiveError.linksUnsupported { }
+        }
+        try link("alone", to: "source"); try link("source/deep/in", to: "a.txt")
+        do { _ = try await create(folder.appendingPathComponent("alone"), name: "out.zip"); XCTFail("Packed a link without what it leads to") } catch ArchiveError.linksUnsupported { }
+        var rar = ArchiveOptions(); rar.format = .rar
+        do { _ = try await create(source, name: "out.rar", options: rar); XCTFail("RAR has no links here") } catch ArchiveError.linksUnsupported { }
+        XCTAssertEqual(try Data(contentsOf: archive), original)
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { $0.hasPrefix("out.") })
+    }
+
+    /// Whatever an archive tries: nothing is published, and nothing outside its folder is written, read or changed.
+    func testLinksThatLeadOutAreNotExtracted() async throws {
+        let secret = try file("outside/secret.txt", contents: "private"), target = folder.appendingPathComponent("target/deep")
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let ways = ["../outside", "../../outside", "../../../outside", "../../../../outside", "../../../../../outside"]
+        var archives = try ways.flatMap { way in [
+            try storedZIP([("a", way)], links: ["a"]), try storedZIP([("a", way), ("a/evil.txt", "evil")], links: ["a"]), try storedZIP([("a/evil.txt", "evil"), ("a", way)], links: ["a"]),
+            try storedZIP([("d/", ""), ("d/a", "../" + way), ("d/a/evil.txt", "evil")], links: ["d/a"]), try storedZIP([("d/b/c.txt", "x"), ("a", "d/b/../../" + way)], links: ["a"])
+        ] }
+        archives += [
+            try storedZIP([("a", secret.deletingLastPathComponent().path), ("b.txt", "x")], links: ["a"]), try storedZIP([("a", "missing")], links: ["a"]),
+            // Each of the two stays inside, but the second would start from where the first one leads.
+            try storedZIP([("d/e/f.txt", "x"), ("d/up", "e"), ("a", "d/up/../../../outside")], links: ["d/up", "a"]),
+            // A link to a folder of the archive, and a file through it.
+            try storedZIP([("real/x.txt", "x"), ("a", "real"), ("a/evil.txt", "evil")], links: ["a"]), try storedZIP([("real/x.txt", "x"), ("a", "real"), ("A/evil.txt", "evil")], links: ["a"]),
+            // The disk takes these two letters for one, the check of the list does not.
+            try storedZIP([("real/x.txt", "x"), ("\u{412}", "real"), ("\u{1C80}/evil.txt", "evil")], links: ["\u{412}"]),
+            try storedZIP([("\u{1C80}/evil.txt", "evil"), ("\u{412}", "../../outside")], links: ["\u{412}"])
+        ]
+        let tar = folder.appendingPathComponent("hard.tar"); try FileManager.default.linkItem(at: secret, to: folder.appendingPathComponent("outside/twin.txt"))
+        _ = try await ProcessRunner.run(tool: URL(fileURLWithPath: "/usr/bin/tar"), arguments: ["--no-mac-metadata", "-cf", tar.path, "-C", folder.path, "outside"], control: JobControl())
+        for archive in archives + [tar] {
+            do { let out = try await service.extract(archive, to: target, control: JobControl()); XCTFail("Extracted \(try FileManager.default.subpathsOfDirectory(atPath: out.path))") }
+            catch ArchiveError.cancelled { XCTFail("Cancelled") } catch { }
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path), ["deep"])
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: secret.deletingLastPathComponent().path)), ["secret.txt", "twin.txt"])
+        XCTAssertEqual(try String(contentsOf: secret, encoding: .utf8), "private")
+        // Most disk images with an app hold such a link, too. The app alone can be taken out.
+        let image = try storedZIP([("App.app/a.txt", "x"), ("Applications", "/Applications")], links: ["Applications"])
+        do { _ = try await service.extract(image, to: target, control: JobControl()); XCTFail("Extracted a link to /Applications") }
+        catch ArchiveError.linksUnsupported(let path) { XCTAssertEqual(path, "Applications") }
+        let out = try await service.extract(image, to: folder, paths: ["App.app"], control: JobControl())
+        XCTAssertEqual(Set(try FileManager.default.subpathsOfDirectory(atPath: out.path)), ["App.app", "App.app/a.txt"])
+        // The list of a TAR says where its links lead. A large one must not be unpacked first, only to be refused.
+        _ = try file("app/big.txt"); try link("app/Applications", to: "/Applications"); let known = folder.appendingPathComponent("known.tar")
+        _ = try await ProcessRunner.run(tool: URL(fileURLWithPath: "/usr/bin/tar"), arguments: ["--no-mac-metadata", "-cf", known.path, "-C", folder.path, "app"], control: JobControl())
+        do { _ = try await service.extract(known, to: target, control: JobControl()) { XCTFail("Unpacked first: \($0)") }; XCTFail("Extracted a link to /Applications") }
+        catch ArchiveError.linksUnsupported(let path) { XCTAssertEqual(path, "app/Applications") }
     }
 
     // MARK: Edits
@@ -556,6 +820,22 @@ final class ArchiveRegressionTests: XCTestCase {
         }
     }
 
+    func testZIPPasswordsTheFormatCannotHoldAreRefusedBeforehand() async throws {
+        let source = try file("secret.txt"), longest = " ~\"$" + String(repeating: "x", count: 95)
+        for password in ["\u{15F}ifre", "Schl\u{FC}ssel", "10€", "🔑", longest + "x"] {
+            do {
+                _ = try await service.create(files: [source], at: folder.appendingPathComponent("a.zip"), options: ArchiveOptions(), password: password, control: JobControl())
+                XCTFail("Took \(password)")
+            } catch ArchiveError.message(let reason) { XCTAssertEqual(reason, "ZIP_PASSWORD") }
+        }
+        var options = ArchiveOptions()
+        for (format, password) in [(ArchiveFormat.zip, longest), (.sevenZip, "\u{15F}ifre 10€")] {
+            options.format = format
+            let made = try await service.create(files: [source], at: folder.appendingPathComponent("a." + format.rawValue), options: options, password: password, control: JobControl())
+            _ = try await service.test(try XCTUnwrap(made.first), password: password, control: JobControl())
+        }
+    }
+
     func testDownloadedArchivesPassTheirQuarantineOn() async throws {
         let name = "com.apple.quarantine", mark = "0083;5f000000;Safari;"
         func quarantine(_ url: URL) -> String? {
@@ -583,14 +863,16 @@ final class ArchiveRegressionTests: XCTestCase {
     }
 
     // Stored ZIPs allow duplicate/case-sensitive entry names even on a case-insensitive host.
-    private func storedZIP(_ entries: [(String, String)]) throws -> URL {
+    // `links` holds their targets as contents, and `turkish` names are written in code page 857, which the ZIP does not mention.
+    private func storedZIP(_ entries: [(String, String)], links: Set<String> = [], turkish: Set<String> = [], comment: String = "") throws -> URL {
         var data = Data(), directory = Data()
         func number<T: FixedWidthInteger>(_ value: T, into data: inout Data) {
             var little = value.littleEndian
             withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
         }
         for (name, contents) in entries {
-            let filename = Data(name.utf8), payload = Data(contents.utf8)
+            let page = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.dosTurkish.rawValue)), old = turkish.contains(name)
+            let filename = try XCTUnwrap(name.data(using: old ? .init(rawValue: page) : .utf8)), payload = Data(contents.utf8), flags: UInt16 = old ? 0 : 0x800
             var crc: UInt32 = 0xffff_ffff
             for byte in payload {
                 crc ^= UInt32(byte)
@@ -599,22 +881,23 @@ final class ArchiveRegressionTests: XCTestCase {
             crc ^= 0xffff_ffff
             let offset = UInt32(data.count), size = UInt32(payload.count)
             number(UInt32(0x04034b50), into: &data)
-            for value: UInt16 in [20, 0x800, 0, 0, 0] { number(value, into: &data) }
+            for value: UInt16 in [20, flags, 0, 0, 0] { number(value, into: &data) }
             number(crc, into: &data); number(size, into: &data); number(size, into: &data)
             number(UInt16(filename.count), into: &data); number(UInt16(0), into: &data)
             data.append(filename); data.append(payload)
             number(UInt32(0x02014b50), into: &directory)
-            for value: UInt16 in [20, 20, 0x800, 0, 0, 0] { number(value, into: &directory) }
+            for value: UInt16 in [links.contains(name) ? 3 << 8 | 20 : 20, 20, flags, 0, 0, 0] { number(value, into: &directory) }
             number(crc, into: &directory); number(size, into: &directory); number(size, into: &directory)
             number(UInt16(filename.count), into: &directory)
             for value: UInt16 in [0, 0, 0, 0] { number(value, into: &directory) }
-            number(UInt32(0), into: &directory); number(offset, into: &directory); directory.append(filename)
+            number(links.contains(name) ? UInt32(0o120755) << 16 : 0, into: &directory); number(offset, into: &directory); directory.append(filename)
         }
         let offset = UInt32(data.count); data.append(directory)
         number(UInt32(0x06054b50), into: &data)
         number(UInt16(0), into: &data); number(UInt16(0), into: &data)
         number(UInt16(entries.count), into: &data); number(UInt16(entries.count), into: &data)
-        number(UInt32(directory.count), into: &data); number(offset, into: &data); number(UInt16(0), into: &data)
+        number(UInt32(directory.count), into: &data); number(offset, into: &data)
+        number(UInt16(comment.utf8.count), into: &data); data.append(contentsOf: comment.utf8)
         let url = folder.appendingPathComponent(UUID().uuidString + ".zip")
         try data.write(to: url)
         return url

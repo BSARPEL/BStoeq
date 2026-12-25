@@ -2,8 +2,10 @@ import AppKit
 import ArchiveCore
 
 extension AppModel {
+    /// Asks only for the kind: menus are built while the window is drawn, and macOS asks the user as soon as the contents are read.
+    var canPaste: Bool { pasteboard.availableType(from: [.fileURL]) != nil }
     var clipboardFiles: [URL] {
-        (NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
     }
 
     func showInFinder() {
@@ -13,8 +15,8 @@ extension AppModel {
 
     func copyPaths() {
         let paths = selectedRows.map { row in row.url?.path ?? ((archive?.path ?? "") + "/" + row.id) }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(paths.isEmpty ? (archive ?? folder).path : paths.joined(separator: "\n"), forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(paths.isEmpty ? (archive ?? folder).path : paths.joined(separator: "\n"), forType: .string)
         message = "Paths copied"
     }
 
@@ -30,12 +32,13 @@ extension AppModel {
             // A selected folder already includes its children. Avoid duplicate paste targets.
             let roots = paths.filter { path in !paths.contains { $0 != path && path.hasPrefix($0 + "/") } }
             self.publishClipboard(roots.map { out.appendingPathComponent($0) })
+            self.copied = (out, self.pasteboard.changeCount)
         } retry: { [weak self] in self?.password = self?.passwordInput ?? ""; self?.copySelection() }
     }
 
     private func publishClipboard(_ urls: [URL]) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects(urls as [NSURL])
+        pasteboard.clearContents()
+        pasteboard.writeObjects(urls as [NSURL])
         message = "Files copied"
     }
 

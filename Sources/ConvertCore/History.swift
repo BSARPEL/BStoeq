@@ -198,6 +198,9 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
         }
     }
 
+    /// How many failed and skipped sources are not named in `problems`. One that is being tried again has left both lists.
+    public var unlisted: Int { max(0, failedSources.count + skipped - problems.count) }
+
     /// Failed sources that still exist.
     public func retryable() -> [URL] {
         var seen = Set<String>()
@@ -220,7 +223,7 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
         }
         let outputs = result.outputs.compactMap { Output(recording: $0) }
         var record = ConversionRecord(id: result.job.id, date: date, origin: origin, targetID: result.job.target.id,
-                                      targetTitle: result.job.target.title, titleIsKey: result.job.target.titleIsKey,
+                                      targetTitle: result.job.title, titleIsKey: result.job.target.titleIsKey,
                                       sources: result.sources.map(\.path), outputs: outputs, problems: problems,
                                       notices: result.notices, originalsTrashed: result.originalsTrashed,
                                       converted: result.converted, failures: result.failed, skipped: result.skipped,
@@ -254,10 +257,10 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
         Date(timeIntervalSince1970: Double(status.st_mtimespec.tv_sec) + Double(status.st_mtimespec.tv_nsec) / 1e9)
     }
 
-    /// Still the regular file that was recorded: a link or anything else in its place is not.
+    /// Still the file or link that was recorded: another one in its place has a size or a date of its own.
     private static func isUnchanged(_ path: String, bytes: Int64, modified date: Date) -> Bool {
         var status = stat()
-        return lstat(path, &status) == 0 && status.st_mode & S_IFMT == S_IFREG && Int64(status.st_size) == bytes
+        return lstat(path, &status) == 0 && [S_IFREG, S_IFLNK].contains(status.st_mode & S_IFMT) && Int64(status.st_size) == bytes
             && abs(modified(status).timeIntervalSince(date)) < 0.001
     }
 
@@ -270,8 +273,8 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
         return lstat(path, &status) == 0 && status.st_mode & S_IFMT == S_IFDIR
     }
 
-    /// Every regular file below `folder`, by relative path, and every folder that holds none (its path
-    /// ends in "/"): without those an extracted tree with an empty folder would never be whole again.
+    /// Every regular file and link below `folder`, by relative path, and every folder that holds none (its
+    /// path ends in "/"): without those an extracted tree with an empty folder would never be whole again.
     private static func entries(in folder: String, prefix: String = "") -> [Entry] {
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()
         return names.flatMap { name -> [Entry] in
@@ -279,7 +282,7 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
             var status = stat()
             guard name != finderFile, lstat(path, &status) == 0 else { return [] }
             switch status.st_mode & S_IFMT {
-            case S_IFREG: return [Entry(path: prefix + name, bytes: Int64(status.st_size), modified: modified(status))]
+            case S_IFREG, S_IFLNK: return [Entry(path: prefix + name, bytes: Int64(status.st_size), modified: modified(status))]
             case S_IFDIR:
                 let below = entries(in: path, prefix: prefix + name + "/")
                 return below.isEmpty ? [Entry(path: prefix + name + "/", bytes: 0, modified: modified(status))] : below
@@ -305,7 +308,7 @@ public struct ConversionRecord: Codable, Identifiable, Equatable, Sendable {
             var status = stat()
             guard lstat((folder as NSString).appendingPathComponent(name), &status) == 0 else { return false }
             switch status.st_mode & S_IFMT {
-            case S_IFREG:
+            case S_IFREG, S_IFLNK:
                 if !files.contains(relative), name != finderFile { return false }
             case S_IFDIR:
                 guard folders.contains(relative),

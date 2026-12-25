@@ -160,6 +160,8 @@ final class OptionsTests: XCTestCase {
         XCTAssertEqual(all.pdfDPI, 300); XCTAssertEqual(all.location, .subfolder("x")); XCTAssertTrue(all.trashOriginals)
         let one = base.applying(OptionOverrides(audioBitrate: 128))
         XCTAssertEqual(one.imageQuality, 0.9); XCTAssertEqual(one.videoQuality, .high); XCTAssertEqual(one.audioBitrate, 128)
+        let sized = ConversionOptions(imageResize: .long1280).applying(OptionOverrides(imageResize: .half))
+        XCTAssertEqual(sized.imageResize, .long1280, "A size chosen for the job wins over the tool's own")
         XCTAssertEqual(Set([OptionOverrides(), OptionOverrides(imageResize: .half), OptionOverrides(imageResize: .half)]).count, 2)
     }
 

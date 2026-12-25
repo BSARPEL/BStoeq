@@ -175,7 +175,8 @@ public enum YtDlpCommand {
         switch kind {
         case .video:
             guard hasFFmpeg else { return "b[ext=mp4]/b" }
-            guard quality.height != nil else { return "bv*+ba/b" }
+            // The sound decides on the container: with Opus, even an H.264 picture ends up in an MKV, which macOS cannot open.
+            guard quality.height != nil else { return "bv*+ba[ext=m4a]/bv*+ba/b" }
             // Prefer H.264 + AAC up to the limit: that pair plays in QuickTime everywhere.
             return "bv*[vcodec^=avc1]+ba[ext=m4a]/bv*+ba/b"
         case .audio:

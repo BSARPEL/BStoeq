@@ -94,6 +94,9 @@ public struct ConversionJob: Sendable {
         self.id = id; self.sources = sources; self.target = target; self.options = options; self.nameSuffix = nameSuffix
     }
 
+    /// What the job is called while it runs and in the history.
+    public var title: String { options.imageResize == .original ? target.title : target.sizedTitle }
+
     /// The sources without repeats (by standardized path), order kept: what `run` works on, what the
     /// result lists and what event indices point into.
     public var distinctSources: [URL] {
@@ -537,7 +540,7 @@ public struct ConversionEngine: Sendable {
                 }
             }
         } catch {
-            return Delivery(outcome: .failed(ConversionFailure("Dosya kayıt klasörüne taşınamadı: %@", detail: error.localizedDescription)))
+            return Delivery(outcome: .failed(Self.failure("Dosya kayıt klasörüne taşınamadı: %@", Self.code(of: error), error.localizedDescription)))
         }
 
         var trashed = false
@@ -581,7 +584,13 @@ public struct ConversionEngine: Sendable {
         if cancelled || error is CancellationError { return .cancelled }
         if let failure = error as? ConversionFailure { return .failed(failure) }
         if let skip = error as? ConversionSkip { return .skipped(skip.key) }
-        return .failed(ConversionFailure("Dönüştürülemedi: %@", detail: error.localizedDescription))
+        return .failed(failure("Dönüştürülemedi: %@", code(of: error), error.localizedDescription))
+    }
+
+    /// A full disk is called that, whatever it stopped: the system would name a file of the work folder, which the
+    /// user never sees.
+    private static func failure(_ key: String, _ code: Int32?, _ detail: String) -> ConversionFailure {
+        code == ENOSPC ? ConversionFailure("Diskte yeterli yer yok.") : ConversionFailure(key, detail: detail)
     }
 
     /// Where the result goes and where it is made. A folder that is read-only is replaced by the fallback
@@ -614,7 +623,7 @@ public struct ConversionEngine: Sendable {
             switch Self.refusal(NSError(domain: NSPOSIXErrorDomain, code: Int(refused)), flags: Self.flags(at: folder)) {
             case .readOnly: fellBack = true
             case .privacy: return .failure(Self.privacyFailure)
-            case .other: return .failure(ConversionFailure("Kayıt klasörü kullanılamıyor: %@", detail: String(cString: strerror(refused))))
+            case .other: return .failure(Self.failure("Kayıt klasörü kullanılamıyor: %@", refused, String(cString: strerror(refused))))
             }
         }
         while true {
@@ -632,7 +641,7 @@ public struct ConversionEngine: Sendable {
                 switch Self.refusal(error, flags: Self.flags(at: folder)) {
                 case .readOnly where !fellBack: fellBack = true
                 case .privacy where !fellBack: return .failure(Self.privacyFailure)
-                default: return .failure(ConversionFailure("Kayıt klasörü kullanılamıyor: %@", detail: error.localizedDescription))
+                default: return .failure(Self.failure("Kayıt klasörü kullanılamıyor: %@", Self.code(of: error), error.localizedDescription))
                 }
             }
         }
@@ -667,6 +676,7 @@ public struct ConversionEngine: Sendable {
         switch error.code {
         case NSFileWriteVolumeReadOnlyError: return EROFS
         case NSFileWriteNoPermissionError: return EACCES
+        case NSFileWriteOutOfSpaceError: return ENOSPC
         default: return nil
         }
     }

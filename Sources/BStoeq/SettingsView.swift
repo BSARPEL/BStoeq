@@ -9,8 +9,13 @@ enum Palette {
     static let line = Color.primary.opacity(0.075)
 }
 
+/// Where the overview of the tools was left. Not a state of the view: it changes with every step of the wheel.
+@MainActor private final class ScrollPlaces { var tools: CGFloat = 0 }
+
 struct SettingsView: View {
     @ObservedObject var model: AppModel
+    @State private var scroll = ScrollPosition(edge: .top)
+    @State private var places = ScrollPlaces()
     @State private var filter: ItemVisibility?
     @State private var allApps = false
     @FocusState private var searchFocused: Bool
@@ -26,6 +31,7 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 topbar
                 Divider().opacity(0.5)
+                if ["toolbox", "climate"].contains(model.selection) { ToolNotices(box: model.toolbox) }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         if let error = model.shortcutError { banner(error.text(using: model.localizer), icon: "keyboard", color: .orange) }
@@ -53,12 +59,24 @@ struct SettingsView: View {
                         case "cache": CacheCleanupView(model: model, cache: model.cache)
                         case "duplicates": DuplicatesView(model: model, finder: model.duplicates)
                         case "uninstall": UninstallView(model: model, uninstaller: model.uninstaller)
+                        case "toolbox": ToolboxView(box: model.toolbox)
+                        case "climate": ClimateView(box: model.toolbox, climate: model.toolbox.climate)
                         case "permissions": PermissionsView(model: model, permissions: model.permissions)
                         case "general": generalPage
                         default: menuPage
                         }
                     }.padding(30)
                 }
+                // One scroll view serves all pages: each starts at its top, and only the overview of the tools comes back where it was left.
+                .scrollPosition($scroll)
+                .onScrollGeometryChange(for: CGFloat.self, of: \.contentOffset.y) { _, offset in
+                    if model.selection == "toolbox", model.toolbox.page == nil { places.tools = offset }
+                }
+                .onChange(of: model.selection) { _, _ in scroll.scrollTo(edge: .top) }
+                .onReceive(model.toolbox.$page.removeDuplicates().dropFirst()) { page in go(to: page == nil ? places.tools : 0) }
+                .onReceive(model.toolbox.climate.$tab.removeDuplicates().dropFirst()) { _ in go(to: 0) }
+                // The question whether a new resolution may stay is at the top, and there are 15 seconds to answer it.
+                .onReceive(model.toolbox.display.$revertsAt.removeDuplicates().dropFirst()) { if $0 != nil { go(to: 0) } }
                 footer
             }.frame(maxWidth: .infinity)
         }
@@ -66,9 +84,12 @@ struct SettingsView: View {
         .background(Palette.page)
         .tint(Palette.accent)
         .onChange(of: model.searchFocusRequest) { _, _ in searchFocused = true }
-        .environment(\.locale, Locale(identifier: model.localizer.language.rawValue))
+        .environment(\.locale, model.localizer.locale)
         .preferredColorScheme(model.preferences.appearance == "dark" ? .dark : model.preferences.appearance == "light" ? .light : nil)
     }
+
+    /// A moment later, because the other page has to be there first.
+    private func go(to offset: CGFloat) { Task { scroll.scrollTo(y: offset) } }
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -81,6 +102,8 @@ struct SettingsView: View {
             nav("menu", L("Menü çubuğu"), "menubar.rectangle")
             nav("behavior", L("Davranış"), "slider.horizontal.3")
             nav("shortcuts", L("Kısayollar"), "command")
+            nav("toolbox", L("Araç kutusu"), "wrench.and.screwdriver") { places.tools = 0; model.toolbox.page = nil; model.selection = "toolbox" }
+            nav("climate", L("Sıcaklık ve fan"), "fan")
             nav("downloads", L("İndirmeler"), "arrow.down.circle")
             nav("converter", L("Dönüştürücü"), "arrow.triangle.2.circlepath")
             nav("disk", L("Disk alanı"), "internaldrive")
@@ -90,14 +113,17 @@ struct SettingsView: View {
             nav("archives", L("Arşivler"), "archivebox") { model.openArchives?() }
             nav("permissions", L("İzinler"), "lock.shield")
             nav("general", L("Genel"), "gearshape")
-            Spacer()
-            VStack(alignment: .leading, spacing: 9) {
+            Spacer(minLength: 0)
+            // Gives way in a low window; the entries above must all stay visible.
+            ViewThatFits(in: .vertical) { VStack(alignment: .leading, spacing: 9) {
                 Image(systemName: "sparkles").font(.system(size: 20)).foregroundStyle(Palette.accent)
                 Text(L("Az kalabalık.\nDaha çok odak.")).font(.system(size: 15, weight: .medium)).lineSpacing(4)
                 Text(L("Menü çubuğun, senin düzenin.")).font(.system(size: 10)).foregroundStyle(.secondary)
             }.padding(17).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Palette.accent.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
                 .padding(15)
+                Color.clear.frame(height: 12)
+            }
             HStack(spacing: 6) {
                 Circle().fill(model.engine.available ? .green : .orange).frame(width: 5, height: 5)
                 Text(model.engine.available ? L("Mac’inde çalışıyor") : L("Motor kullanılamıyor"))
@@ -114,8 +140,8 @@ struct SettingsView: View {
             HStack(spacing: 11) {
                 Image(systemName: symbol).font(.system(size: 14)).frame(width: 19)
                 Text(title).font(.system(size: 12, weight: model.selection == id ? .semibold : .regular))
-                    .lineLimit(1).minimumScaleFactor(0.9)
-                Spacer(minLength: 4)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
                 if model.selection == id { Circle().fill(Palette.accent).frame(width: 5, height: 5) }
             }.foregroundStyle(model.selection == id ? Palette.accent : Color.primary.opacity(0.65))
                 .padding(.horizontal, 12).padding(.vertical, 9)
@@ -128,6 +154,8 @@ struct SettingsView: View {
         switch model.selection {
         case "behavior": L("Davranış")
         case "shortcuts": L("Klavye kısayolları")
+        case "toolbox": L("Araç kutusu")
+        case "climate": L("Sıcaklık ve fan")
         case "downloads": L("İndirmeler")
         case "converter": L("Dönüştürücü")
         case "disk": L("Disk alanı")
@@ -456,7 +484,7 @@ struct SettingsView: View {
             settingsCard(L("AYARLARINI YANINDA TAŞI")) {
                 HStack(spacing: 10) {
                     settingIcon("square.and.arrow.up")
-                    Text(L("Gruplarını ve tercihlerini yedekle.")).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(L("Gruplarını ve tercihlerini yedekle. Araç kutusu ile sıcaklık ve fan ayarları dahil değildir.")).font(.system(size: 11)).foregroundStyle(.secondary)
                     Spacer()
                     Button(L("İçe aktar…")) { model.importSettings() }
                     Button(L("Dışa aktar…")) { model.exportSettings() }
@@ -466,7 +494,7 @@ struct SettingsView: View {
                 BrandMark(size: 48)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("BStoeq \(appVersion)").font(.system(size: 14, weight: .semibold))
-                    Text(L("Mac’inde, sana özel. Hesap yok, analitik yok; ağ yalnızca başlattığın indirmelerde kullanılır."))
+                    Text(L("Mac’inde, sana özel. Hesap yok, analitik yok; ağ yalnızca senin başlattığın işlerde kullanılır: indirme, sayfa görüntüsü, döviz kuru ve e-posta uyarısı."))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                     Text(L("macOS 27 ve Apple Silicon için. Gizleme sistemi macOS’un özel MenuBarClientCore arayüzünü kullanır; sistem güncellemeleri uyumluluğu etkileyebilir."))
                         .font(.system(size: 10)).foregroundStyle(.tertiary).lineSpacing(3)

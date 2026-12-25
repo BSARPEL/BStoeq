@@ -220,7 +220,7 @@ struct MenuBarEditorView: View {
         ZStack(alignment: .bottomTrailing) {
             Group {
                 if item.bundleID == AppModel.bundleID {
-                    Image(systemName: model.preferences.icon).font(.system(size: 21, weight: .medium))
+                    Image(systemName: item.systemIdentifier == ClimateBar.identifier ? "thermometer.medium" : model.preferences.icon).font(.system(size: 21, weight: .medium))
                         .foregroundStyle(Palette.accent)
                 } else if let symbol = systemSymbol(item) {
                     Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(.primary)
@@ -250,7 +250,9 @@ struct MenuBarEditorView: View {
                 }
             }
         }
-        if item.bundleID == AppModel.bundleID {
+        if item.bundleID == AppModel.bundleID, item.systemIdentifier == ClimateBar.identifier {
+            Button(L("Sıcaklık ayarları…")) { model.toolbox.climate.tab = .options; model.selection = "climate" }
+        } else if item.bundleID == AppModel.bundleID {
             Menu(L("Menü çubuğu simgesi")) {
                 ForEach(Preferences.icons, id: \.self) { icon in
                     Button { model.update { $0.icon = icon } } label: {

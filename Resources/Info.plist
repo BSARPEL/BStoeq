@@ -70,6 +70,19 @@
 	<string>27.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>BStoeq asks macOS to shut down when the sleep timer you set runs out.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>BStoeq turns Bluetooth off and on again with airplane mode.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>BStoeq uses the camera when you take a photo or a video or read a barcode.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>BStoeq uses the microphone when you record sound or add sound to a recording.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>BStoeq measures files when you scan disk usage, compares them when you look for duplicates, accesses the files you choose for archive, conversion or file operations, and converts new files in folders you watch.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

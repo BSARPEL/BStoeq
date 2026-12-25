@@ -19,13 +19,13 @@ final class AppUninstallTests: XCTestCase {
     override func tearDownWithError() throws { try fm.removeItem(at: home) }
 
     @discardableResult
-    private func makeApp(_ file: String, in folder: URL, id: String, name: String? = nil, version: String = "2.1") throws -> URL {
-        let root = folder.appendingPathComponent(file + ".app")
+    private func makeApp(_ file: String, in folder: URL, id: String, name: String? = nil, version: String = "2.1", type: String = "APPL") throws -> URL {
+        let root = folder.appendingPathComponent(file + (type == "APPL" ? ".app" : ".appex"))
         let binary = root.appendingPathComponent("Contents/MacOS/fixture")
         try fm.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(repeating: 37, count: 40_000).write(to: binary)
         XCTAssertEqual(chmod(binary.path, 0o755), 0)
-        let values: [String: Any] = ["CFBundlePackageType": "APPL", "CFBundleIdentifier": id, "CFBundleExecutable": "fixture",
+        let values: [String: Any] = ["CFBundlePackageType": type, "CFBundleIdentifier": id, "CFBundleExecutable": "fixture",
                                      "CFBundleName": name ?? file, "CFBundleVersion": "7", "CFBundleShortVersionString": version]
         try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0)
             .write(to: root.appendingPathComponent("Contents/Info.plist"))
@@ -49,10 +49,10 @@ final class AppUninstallTests: XCTestCase {
     private func uninstall(_ plan: AppUninstallPlan, _ selection: Set<String>,
                            running: RunningAppSnapshot = RunningAppSnapshot(), deny: Set<String> = []) -> AppUninstallResult {
         AppUninstaller.uninstall(plan, leftovers: selection, home: home.path, applicationsRoot: systemApps.path,
-                                 mountPoints: { [] }, running: { running }) { url in
+                                 mountPoints: { [] }, running: { running }, moveToTrash: { url in
             if deny.contains(url.path) { throw CocoaError(.fileWriteNoPermission) }
             try self.fm.moveItem(at: url, to: self.trash.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent))
-        }
+        })
     }
 
     func testListsThirdPartyAppsFromBothRoots() throws {
@@ -105,6 +105,28 @@ final class AppUninstallTests: XCTestCase {
         XCTAssertEqual(exact.first { $0.path == preferences }?.kind, .preferences)
         XCTAssertEqual(exact.first { $0.path == folder(container).replacingOccurrences(of: "/Data", with: "") }?.kind, .container)
         XCTAssertTrue(plan.leftovers.allSatisfy { ($0.bytes ?? 0) > 0 })
+    }
+
+    func testPlanFindsContainersOfItsExtensionsAndGroups() throws {
+        let app = try makeApp("Sohbet", in: systemApps, id: "org.example.Sohbet")
+        try makeApp("Sohbet Pro", in: systemApps, id: "org.example.Sohbet.pro")
+        for (folder, file, id) in [("PlugIns", "Share", "org.example.Sohbet.ShareExtension"), ("Extensions", "Widget", "org.example.Sohbet.widget"),
+                                   ("PlugIns", "Foreign", "org.other.tool"), ("PlugIns", "Pro", "org.example.Sohbet.pro")] {
+            try makeApp(file, in: app.appendingPathComponent("Contents/" + folder), id: id, type: "XPC!")
+        }
+        let own = ["Caches/org.example.Sohbet"]
+        let related = ["Group Containers/6N38VWS5BX.org.example.Sohbet", "Group Containers/group.org.example.sohbet", "Application Scripts/6N38VWS5BX.org.example.Sohbet",
+                       "Containers/org.example.Sohbet.ShareExtension", "Containers/org.example.Sohbet.widget"]
+        // Of another app, of a group that several apps share, or of an owner that is no team.
+        let foreign = ["Group Containers/6N38VWS5BX.org.example.Sohbet.pro", "Group Containers/6N38VWS5BX.Suite", "Group Containers/net.org.example.Sohbet",
+                       "Containers/org.example.Sohbet.pro", "Containers/org.other.tool", "Containers/org.example.Sohbet.unknown"]
+        for folder in own + related + foreign { try data(folder + "/Data/file") }
+        try fm.createDirectory(at: library.appendingPathComponent("Application Scripts/org.example.Sohbet.widget"), withIntermediateDirectories: true)
+
+        let plan = try plan("Sohbet"), found = plan.leftovers.map { String($0.path.dropFirst(library.path.count + 1)) }
+        XCTAssertEqual(Set(found), Set(own + related))
+        XCTAssertEqual(plan.leftovers.map(\.match), [.identifier] + related.map { _ in .related }, "The surest first")
+        XCTAssertEqual(uninstall(plan, [library.path + "/" + related[0]]).moved.map(\.path), [library.path + "/" + related[0]])
     }
 
     func testUnsafeIdentifiersNamesAndLinksFindNothing() throws {

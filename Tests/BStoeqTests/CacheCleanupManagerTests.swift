@@ -6,6 +6,9 @@ import BStoeqCore
 final class CacheCleanupManagerTests: XCTestCase {
     private var home: URL!
     private var sharedApps: String { home.appendingPathComponent("SharedApplications").path }
+    // A forward clock: no call can set back when a fixture file itself came here.
+    private let future: @Sendable () -> Date = { Date().addingTimeInterval(60 * 86_400) }
+    private let none: @Sendable () -> RunningAppSnapshot = { RunningAppSnapshot() }
 
     override func setUpWithError() throws {
         let base = try XCTUnwrap(DiskScanner.canonicalPath(FileManager.default.temporaryDirectory.path))
@@ -43,7 +46,7 @@ final class CacheCleanupManagerTests: XCTestCase {
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         let collision = trash.appendingPathComponent("collision")
         try Data([1]).write(to: collision)
-        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, moveToTrash: { url in
+        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, running: none, now: future, moveToTrash: { url in
             try FileManager.default.moveItem(at: url, to: trash.appendingPathComponent(url.lastPathComponent))
         })
         manager.scan()
@@ -82,7 +85,7 @@ final class CacheCleanupManagerTests: XCTestCase {
     }
 
     @MainActor func testScanCanBeCancelledAndRestartedAfterRootFailure() async throws {
-        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps,
+        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, running: none, now: future,
                                           moveToTrash: { _ in XCTFail("A scan cannot move files") })
         manager.scan()
         try await settle(manager)
@@ -120,7 +123,7 @@ final class CacheCleanupManagerTests: XCTestCase {
         let trash = home.appendingPathComponent("TestTrash")
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
         let date = Date().addingTimeInterval(400 * 86_400)
-        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, now: { date },
+        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, running: none, now: { date },
                                           lastUsed: { _ in date.addingTimeInterval(-200 * 86_400) }) {
             try FileManager.default.moveItem(at: $0, to: trash.appendingPathComponent($0.lastPathComponent))
         }
@@ -169,7 +172,7 @@ final class CacheCleanupManagerTests: XCTestCase {
         for n in 0..<3 { try oldFile("Example/file-\(n)") }
         let entered = expectation(description: "First move started")
         let finishFirst = DispatchSemaphore(value: 0)
-        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, moveToTrash: { url in
+        let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps, running: none, now: future, moveToTrash: { url in
             entered.fulfill()
             guard finishFirst.wait(timeout: .now() + 5) == .success else { throw CocoaError(.userCancelled) }
             try FileManager.default.moveItem(at: url, to: url.deletingLastPathComponent().appendingPathComponent("moved"))
@@ -193,7 +196,7 @@ final class CacheCleanupManagerTests: XCTestCase {
         let used = try oldFile("com.example.daily/page")
         try oldFile("com.example.idle/page")
         let manager = CacheCleanupManager(home: home.path, applicationsRoot: sharedApps,
-                                          running: { RunningAppSnapshot(identifiers: ["com.example.daily"]) },
+                                          running: { RunningAppSnapshot(identifiers: ["com.example.daily"]) }, now: future,
                                           moveToTrash: { try FileManager.default.removeItem(at: $0) })
         manager.scan()
         try await settle(manager)

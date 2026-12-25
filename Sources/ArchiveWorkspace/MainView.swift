@@ -21,7 +21,6 @@ struct MainView: View {
     @ObservedObject var model: AppModel
     @State private var dropTarget = false
     @State private var showLog = false
-    @State private var columnSort: [KeyPathComparator<FileRow>] = []
     private func L(_ text: String) -> String { model.L(text) }
     var body: some View {
         VStack(spacing: 0) {
@@ -56,23 +55,25 @@ struct MainView: View {
             return true
         }
         .sheet(item: $model.sheet) { value in AppSheetView(model: model, kind: value) }
-        .alert(L("Could not complete the operation"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
-            Button(L("OK")) { model.error = nil }
-        } message: { Text(model.error?.text(using: model.L) ?? "") }
+        .errorAlert(model)
         .overlay(alignment: .bottomTrailing) {
             if model.busy { progressCard.padding(20).padding(.bottom, 32) }
         }
         .environment(\.locale, Locale(identifier: model.language.rawValue))
-        .onChange(of: model.sortKey) { _, _ in columnSort = [] }
-        .onChange(of: model.ascending) { _, _ in columnSort = [] }
         .onChange(of: model.search) { _, _ in model.selection = [] }
+        // The menu of an empty folder is made while the window is drawn and would not know what was copied in Finder since then.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.objectWillChange.send() }
     }
     private var masthead: some View {
         HStack(spacing: 11) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10).fill(Theme.teal.gradient).frame(width: 38, height: 38)
-                Image(systemName: "archivebox.fill").font(.system(size: 20)).foregroundStyle(.white)
-            }
+                HStack(spacing: 3) {
+                    Capsule().fill(.white).frame(width: 4, height: 12)
+                    Capsule().fill(.white).frame(width: 4, height: 19)
+                    Capsule().fill(.white.opacity(0.6)).frame(width: 4, height: 9)
+                }
+            }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("BStoeq").font(.system(size: 24, weight: .bold, design: .rounded))
                 Text(L("Archive manager")).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -180,7 +181,7 @@ struct MainView: View {
         }.buttonStyle(.plain).padding(13).background(Color.primary.opacity(0.02)).disabled(model.busy)
     }
     private var fileTable: some View {
-        Table(model.rows.sorted(using: columnSort), selection: $model.selection, sortOrder: $columnSort) {
+        Table(model.rows, selection: $model.selection, sortOrder: $model.columnSort) {
             TableColumn(L("Name"), value: \.name) { row in
                 HStack(spacing: 8) {
                     Image(systemName: row.directory ? "folder.fill" : Self.symbol(row.name)).foregroundStyle(row.directory ? Theme.amber : Theme.blue).frame(width: 18)
@@ -249,7 +250,7 @@ struct MainView: View {
                 Button(L("Extract all…")) { model.archiveAction("extract") }
                 Button(L("Extract to a new folder here")) { model.archiveAction("quickExtract") }
                 Button(L("Add files to archive root…")) { model.addFiles() }.disabled(!model.canEdit)
-                Button(L("Paste into archive root")) { model.pasteFiles() }.disabled(!model.canEdit || model.clipboardFiles.isEmpty)
+                Button(L("Paste into archive root")) { model.pasteFiles() }.disabled(!model.canEdit || !model.canPaste)
                 Divider()
                 Button(L("Test archive")) { model.testArchive() }
                 Button(L("Convert…")) { model.convert() }
@@ -261,7 +262,7 @@ struct MainView: View {
                 Button(L("Close archive")) { model.loadFolder(model.folder) }
             }
         } else {
-            Button(L("Paste files")) { model.pasteFiles() }.disabled(model.clipboardFiles.isEmpty)
+            Button(L("Paste files")) { model.pasteFiles() }.disabled(!model.canPaste)
             Button(L("New folder…")) { model.newFolder() }
             if ids.isEmpty { Button(L("New archive…")) { model.prepareCreate([]) } }
         }
@@ -331,6 +332,16 @@ struct MainView: View {
         if ["jpg", "png", "jpeg", "heic", "svg"].contains(ext) { return "photo" }
         if ["mp4", "mov", "mkv"].contains(ext) { return "film" }
         return "doc.text"
+    }
+}
+
+extension View {
+    /// Goes on the window and on its sheets: behind an open sheet nobody would see it.
+    func errorAlert(_ model: AppModel, onSheet: Bool = false) -> some View {
+        var isInFront: Bool { onSheet == (model.sheet != nil) }
+        return alert(model.L("Could not complete the operation"), isPresented: Binding(get: { isInFront && model.error != nil }, set: { if !$0, isInFront, model.error != nil { model.error = nil } })) {
+            Button(model.L("OK")) { model.error = nil }
+        } message: { Text(model.error?.text(using: model.L) ?? "") }
     }
 }
 

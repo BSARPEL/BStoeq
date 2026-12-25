@@ -173,11 +173,15 @@ struct UninstallView: View {
                         Divider().opacity(0.5)
                         Text(plan.sharesData
                              ? L("Aynı kimliği kullanan başka bir kopya kurulu. Ortak verileri yerinde kalır; yalnızca bu uygulama taşınır.")
-                             : L("Kitaplık’ta bu uygulamaya ait veri bulunamadı."))
+                             : L("Kitaplık’ın bilinen yerlerinde bu uygulamanın kimliğini ya da adını taşıyan veri bulunamadı. Başka yerde ya da başka adla duran veriler aranmaz."))
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     }
                 }.disabled(removing)
+                if plan.leftovers.contains(where: { $0.match == .related }) {
+                    note(L("“Uzantı ya da grup” işaretli klasörler uygulamanın bir uzantısına ya da uygulama grubuna ait. Grup klasörlerini aynı geliştiricinin başka uygulamaları da kullanıyor olabilir; emin olduğunda işaretle."),
+                         icon: "questionmark.circle", color: Palette.accent)
+                }
                 if plan.leftovers.contains(where: \.matchedByName) {
                     note(L("“Ada göre” işaretli klasörler uygulamanın kimliğiyle değil adıyla eşleşti. Başka bir uygulamaya ait olabilir; emin olduğunda işaretle."),
                          icon: "questionmark.circle", color: Palette.accent)
@@ -245,8 +249,8 @@ struct UninstallView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(L(leftover.kind.titleKey)).font(.system(size: 11, weight: .medium)).lineLimit(1)
-                        if leftover.matchedByName {
-                            Text(L("Ada göre")).font(.system(size: 9, weight: .medium)).foregroundStyle(Palette.accent)
+                        if leftover.match != .identifier {
+                            Text(leftover.matchedByName ? L("Ada göre") : L("Uzantı ya da grup")).font(.system(size: 9, weight: .medium)).foregroundStyle(Palette.accent)
                                 .padding(.horizontal, 6).padding(.vertical, 2).background(Palette.accent.opacity(0.10), in: Capsule())
                         }
                     }
@@ -257,7 +261,7 @@ struct UninstallView: View {
                 Text(leftover.bytes.map(bytes) ?? "—").font(.system(size: 11)).monospacedDigit()
                     .foregroundStyle(leftover.bytes == nil ? .tertiary : .primary)
                     .help(leftover.bytes == nil ? L("Okunamadı: erişim izni yok") : "")
-            }
+            }.contentShape(Rectangle())
         }.toggleStyle(.checkbox).padding(.horizontal, 14).padding(.vertical, 8)
             .contextMenu {
                 Button(L("Finder’da göster")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: leftover.path)]) }

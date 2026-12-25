@@ -62,7 +62,10 @@ final class DuplicateFilesTests: XCTestCase {
         XCTAssertEqual(result.unreadable, 0)
         XCTAssertNotEqual(result.groups[0].id, result.groups[1].id)
 
-        XCTAssertEqual(try scan(minimum: 1_000).groups.map { $0.files.count }, [3], "Files below the minimum are not compared")
+        XCTAssertEqual(result.tooSmall, 0)
+        let limited = try scan(minimum: 1_000)
+        XCTAssertEqual(limited.groups.map { $0.files.count }, [3], "Files below the minimum are not compared")
+        XCTAssertEqual(limited.tooSmall, 3)
     }
 
     func testHiddenItemsPackagesLibraryLinksAndEmptyFilesAreLeftAlone() throws {
@@ -83,6 +86,7 @@ final class DuplicateFilesTests: XCTestCase {
 
         let result = try scan(home: root.path)
         XCTAssertEqual(result.groups.count, 1)
+        XCTAssertEqual(result.tooSmall, 0, "An empty file is not worth a word")
         let paths = Set(result.groups[0].files.map(\.path))
         XCTAssertEqual(paths.count, 2)
         XCTAssertTrue(paths.contains(copy))
@@ -91,6 +95,20 @@ final class DuplicateFilesTests: XCTestCase {
         // The Library of some other folder is an ordinary folder.
         let elsewhere = try scan()
         XCTAssertEqual(elsewhere.groups.first?.files.count, 3)
+    }
+
+    func testItemsHiddenByTheirFlagAreLeftAloneToo() throws {
+        let data = bytes(8, 20_000)
+        let kept = try write("a.bin", data, age: 3), copy = try write("b.bin", data), flagged = try write("flagged.bin", data)
+        let folder = root.appendingPathComponent("flagged folder").path
+        try write("flagged folder/x.bin", data)
+        for path in [flagged, folder] { XCTAssertEqual(chflags(path, UInt32(UF_HIDDEN)), 0) }
+        let result = try scan()
+        XCTAssertEqual(result.groups.map { $0.files.map(\.path) }, [[kept, copy]])
+        XCTAssertEqual(result.scannedFiles, 2)
+        // The folder the user chose is scanned however it looks in Finder.
+        try write("flagged folder/y.bin", data)
+        XCTAssertEqual(try XCTUnwrap(DuplicateFinder.scan(folder, home: root.path, minimumBytes: 1)).groups.first?.files.count, 2)
     }
 
     func testLibraryIsLeftAloneUnderTheDataVolumeNameToo() throws {
@@ -123,11 +141,11 @@ final class DuplicateFilesTests: XCTestCase {
         XCTAssertNil(DuplicateFinder.scan(root.path, minimumBytes: 1, isCancelled: { true }))
         var stages: [DuplicateScanProgress.Stage] = []
         var last = 0.0
-        let result = try XCTUnwrap(DuplicateFinder.scan(root.path, minimumBytes: 1) { progress in
+        let result = try XCTUnwrap(DuplicateFinder.scan(root.path, minimumBytes: 1, progress: { progress in
             stages.append(progress.stage)
             XCTAssertGreaterThanOrEqual(progress.fraction, last)
             last = progress.fraction
-        })
+        }))
         XCTAssertEqual(result.groups.count, 1)
         XCTAssertEqual(stages.last, .comparing)
         XCTAssertEqual(last, 1)
@@ -184,10 +202,10 @@ final class DuplicateFilesTests: XCTestCase {
         let data = bytes(9, 30_000)
         let a = try write("a.bin", data, age: 3), b = try write("b.bin", data, age: 2), c = try write("c.bin", data, age: 1)
         let groups = try scan().groups
-        var result = DuplicateFinder.trash(groups, selection: [b, c], home: root.path, mountPoints: []) { url in
+        var result = DuplicateFinder.trash(groups, selection: [b, c], home: root.path, mountPoints: [], moveToTrash: { url in
             if url.path == b { throw CocoaError(.fileWriteNoPermission) }
             try self.move(url)
-        }
+        })
         XCTAssertEqual(result.failed.map(\.path), [b])
         XCTAssertEqual(result.moved.map(\.path), [c])
         XCTAssertTrue(fm.fileExists(atPath: a))

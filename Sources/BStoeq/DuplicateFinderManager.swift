@@ -27,6 +27,7 @@ struct DuplicateTrashSummary: Equatable {
     @Published private(set) var groups: [DuplicateGroup] = []
     @Published private(set) var selection = Set<String>()
     @Published private(set) var scannedFiles = 0
+    @Published private(set) var tooSmall = 0
     @Published private(set) var unreadable = 0
     @Published private(set) var skipped = 0
     @Published private(set) var trashTotal = 0
@@ -101,7 +102,7 @@ struct DuplicateTrashSummary: Equatable {
             return
         }
         groups = result.groups
-        scannedFiles = result.scannedFiles; unreadable = result.unreadable; skipped = result.skipped
+        scannedFiles = result.scannedFiles; tooSmall = result.tooSmall; unreadable = result.unreadable; skipped = result.skipped
         phase = .ready
     }
 
@@ -114,7 +115,7 @@ struct DuplicateTrashSummary: Equatable {
     }
 
     private func clearResult() {
-        groups = []; selection = []; scannedFiles = 0; unreadable = 0; skipped = 0; report = nil
+        groups = []; selection = []; scannedFiles = 0; tooSmall = 0; unreadable = 0; skipped = 0; report = nil
     }
 
     /// Lets go of the result.

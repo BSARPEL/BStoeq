@@ -216,8 +216,9 @@ final class PublicSurfaceTests: XCTestCase {
         XCTAssertEqual(output.stderrTail, "")
         _ = try await ToolProcess.run(URL(fileURLWithPath: "/bin/echo"), arguments: ["a"], capture: .lines { _ in })
         _ = try await ToolProcess.run(URL(fileURLWithPath: "/bin/echo"), arguments: ["a"], capture: .lines(nil))
-        _ = try await ToolProcess.run(URL(fileURLWithPath: "/bin/echo"), arguments: ["a"], capture: .chunks { _ in })
+        _ = try await ToolProcess.run(URL(fileURLWithPath: "/bin/echo"), arguments: ["a"], capture: .chunks { _ in }, markedIn: fixture.root)
         ToolProcess.terminateAll()
+        ToolProcess.endLeftover(in: fixture.root)
         XCTAssertEqual(ToolOutput(status: 1, stdout: Data([1]), stderrTail: "e").stderrTail, "e")
         XCTAssertEqual(ToolOutput(status: 0).stdout, Data())
 

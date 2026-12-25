@@ -143,8 +143,8 @@ struct AppUninstallSummary: Equatable {
         }
         self.plan = plan
         // Data found under the app's own identifier goes with it unless the user
-        // says otherwise; a match by name alone is theirs to tick.
-        selection = Set(plan.leftovers.filter { !$0.matchedByName }.map(\.id))
+        // says otherwise; a weaker match is theirs to tick.
+        selection = Set(plan.leftovers.filter { $0.match == .identifier }.map(\.id))
         phase = .review
         refreshRunning()
     }

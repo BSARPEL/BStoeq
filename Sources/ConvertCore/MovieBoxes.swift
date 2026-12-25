@@ -1,7 +1,7 @@
 import Foundation
 
-/// The two things in an MP4 or QuickTime file that AVFoundation does not give access to: a sound track whose
-/// codec it does not know, which it leaves out of the track list, and the creation time in the movie header.
+/// The two things in an MP4 or QuickTime file that AVFoundation does not give access to: tracks whose codec it
+/// does not know, which it leaves out of the track list, and the creation time in the movie header.
 enum MovieBoxes {
     /// Whether the movie has a sound track with something in it.
     static func hasSound(_ url: URL) -> Bool {
@@ -13,6 +13,20 @@ enum MovieBoxes {
                   bytes(handler.start + 8, 4, file) == Data("soun".utf8), let version = bytes(header.start, 1, file)?.first,
                   let duration = version == 1 ? bytes(header.start + 24, 8, file) : bytes(header.start + 16, 4, file) else { return false }
             return duration.contains { $0 != 0 }
+        }
+    }
+
+    /// What each track holds, by its handler: "vide", "soun", "sbtl"… A text track that is switched off only names
+    /// the chapters and is left out.
+    static func trackKinds(_ url: URL) -> [String] {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? file.close() }
+        return movie(file).filter { $0.type == "trak" }.compactMap { track in
+            let parts = children(of: track, in: file)
+            let media = parts.filter { $0.type == "mdia" }.flatMap { children(of: $0, in: file) }
+            guard let handler = media.first(where: { $0.type == "hdlr" }), let kind = bytes(handler.start + 8, 4, file) else { return nil }
+            let flags = parts.first { $0.type == "tkhd" }.flatMap { bytes($0.start + 3, 1, file)?.first } ?? 1
+            return kind == Data("text".utf8) && flags & 1 == 0 ? nil : String(decoding: kind, as: UTF8.self)
         }
     }
 
