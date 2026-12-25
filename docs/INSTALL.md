@@ -1,8 +1,25 @@
 # BStoeq setup guide
 
-**English** · [Türkçe](INSTALL.tr.md) · [Back to the README](../README.md)
+[← README](../README.md) · [User guide](GUIDE.md) · **English** / [Türkçe](INSTALL.tr.md)
 
-To install the ready-made app only, follow the [short steps in the README](../README.md#installing-from-github). This guide covers the automatic setup with the download tools, building from source and making an installer package.
+This guide covers installing the ready-made app, the automatic setup with the download tools, building from source and making an installer package.
+
+## Ready-made app
+
+Each release offers the same app in three forms. Pick one; none of them needs Xcode or Homebrew.
+
+| File | How to install |
+|---|---|
+| [**BStoeq-macOS.dmg**](https://github.com/BSARPEL/BStoeq/releases/latest/download/BStoeq-macOS.dmg) | Open it and drag **BStoeq** onto the **Applications** folder beside it. |
+| [**BStoeq-macOS.pkg**](https://github.com/BSARPEL/BStoeq/releases/latest/download/BStoeq-macOS.pkg) | Double-click it and follow the installer. It asks for an administrator password. |
+| [**BStoeq-macOS.zip**](https://github.com/BSARPEL/BStoeq/releases/latest/download/BStoeq-macOS.zip) | Open it in Finder and move **BStoeq.app** to the **Applications** folder. |
+
+1. If you are updating, quit BStoeq from the menu bar first.
+2. Before opening the download, you can check it in Terminal, for example `shasum -a 256 ~/Downloads/BStoeq-macOS.dmg`, and compare the result with the SHA-256 on the [release page](https://github.com/BSARPEL/BStoeq/releases/latest).
+3. Open BStoeq from the **Applications** folder. After an update it may need its [permissions](guide/permissions.md#after-an-update) again.
+
+> [!NOTE]
+> This package is signed locally (*ad hoc*) and is not notarized by Apple. macOS therefore stops it the first time and says that Apple could not verify it is free of malware. If you trust the source and have checked the SHA-256 digest, click **Done** and then choose **System Settings → Privacy & Security → Open Anyway**. If macOS says that the app is damaged instead, do not open it and download it again. [Apple’s guide to opening apps for the first time](https://support.apple.com/102445)
 
 ## Automatic setup
 
@@ -46,7 +63,7 @@ To build the package yourself, install the full Xcode app with the Swift 6 toolc
 BSTOEQ_SIGNING_IDENTITY=- ./scripts/build.sh && open -R dist/BStoeq-macOS.zip
 ```
 
-A local signature needs no developer certificate. If macOS cannot verify the developer of a ready-made app you downloaded from the internet, check where the package came from. You can build your own copy from this repository. [Apple’s guide to app security](https://support.apple.com/102445)
+A local signature needs no developer certificate. If macOS cannot verify a ready-made app you downloaded from the internet, check where the package came from. You can build your own copy from this repository. [Apple’s guide to app security](https://support.apple.com/102445)
 
 ## Building an installer package
 
@@ -60,7 +77,7 @@ Double-clicking the package opens Installer. It asks for an administrator passwo
 
 - **To package a copy you already have**, pass it to the script. For example, after checking the SHA-256 of the published ZIP, run `./scripts/package-installer.sh ~/Downloads/BStoeq-macOS.zip`. A `BStoeq.app` bundle is accepted as well.
 - **When updating**, quit BStoeq from its menu bar icon first. The installer stops if the app is still running. A previous copy in the Applications folder is replaced as a whole and your settings are kept.
-- **The package contains only the app.** To download video and music, add `yt-dlp` and `ffmpeg` afterwards. [Downloading video and music](../README.md#downloading-video-and-music)
+- **The package contains only the app.** To download video and music, add `yt-dlp` and `ffmpeg` afterwards. [Downloading video and music](guide/downloads.md)
 - **The package is unsigned** unless you set `BSTOEQ_INSTALLER_IDENTITY` to a *Developer ID Installer* certificate in your keychain. macOS warns about an unsigned package that was downloaded from the internet. If you trust where it came from, use **System Settings → Privacy & Security → Open Anyway**.
 
 ## Checking the installation

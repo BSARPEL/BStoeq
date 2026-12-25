@@ -9,7 +9,7 @@ swift build
 swift test
 ```
 
-Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu çalıştır. `dist/BStoeq-macOS.zip` içindeki uygulamayı **Uygulamalar** klasörüne kur ve oradan aç. Paketleme betiği derlenmiş arşiv motorunu, çalışma zamanında kullanılan kaynak paketlerini, çevirileri ve lisansları uygulamaya ekler. [Kurulum ve ilk açılış](README.tr.md#githubdan-kurulum)
+Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu çalıştır. `dist/BStoeq-macOS.zip` içindeki uygulamayı **Uygulamalar** klasörüne kur ve oradan aç. Paketleme betiği derlenmiş arşiv motorunu, çalışma zamanında kullanılan kaynak paketlerini, çevirileri ve lisansları uygulamaya ekler. [Kurulum ve ilk açılış](docs/INSTALL.tr.md#hazır-uygulama)
 
 ## Kaynak düzeni
 
@@ -23,6 +23,7 @@ Menü çubuğundaki davranışı denemek için aşağıdaki paketleme komutunu �
 - `BStoeq Kur.command`, Finder’dan hazır sürüm kurulumunu başlatır. `scripts/install.sh` kurulum türüne göre gereken bağımlılıkları sağlar. `scripts/install-app.sh` uygulama kimliğini ve imzasını denetleyip paketi Uygulamalar klasörüne taşır.
 - `scripts/package-dmg.sh` uygulamayı, Uygulamalar klasörüne giden bir kısayolla birlikte sürükle-bırak kurulum için bir disk görüntüsüne (`.dmg`) yerleştirir; `package-installer.sh` gibi hazır bir `BStoeq.app` veya `BStoeq-macOS.zip` da alabilir.
 - `scripts/package-installer.sh` uygulamayı bir macOS kurucu paketine (`.pkg`) yerleştirir. `scripts/installer` klasöründeki `preinstall` ve `postinstall` betikleri kurulum sırasında yönetici yetkisiyle çalışır.
+- `docs/guide` uygulamanın her bölümü için biri İngilizce, biri Türkçe (`.tr.md`) iki kılavuz sayfası içerir; `docs/GUIDE.md` ve `docs/GUIDE.tr.md` bu sayfaların listesidir. İki dil birlikte güncellenir. `docs/images` görselleri her dil için açık ve koyu görünümde tutar.
 - `scripts/build.sh` dağıtım paketini oluşturur ve `scripts/icon.swift` simgelerini üretir. Elle test için `scripts/TestFixture.swift` geçici bir menü çubuğu simgesi oluşturur. `scripts/engine-probe.m` menü çubuğu sistem arayüzünün etkinleştirilip serbest bırakılabildiğini denetler.
 
 ## Değişiklikleri doğrulama

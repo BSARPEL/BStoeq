@@ -1,8 +1,24 @@
 # BStoeq kurulum kılavuzu
 
-[English](INSTALL.md) · **Türkçe** · [README’ye dön](../README.tr.md)
+[← README](../README.tr.md) · [Kullanım kılavuzu](GUIDE.tr.md) · [English](INSTALL.md) / **Türkçe**
 
-Yalnızca hazır uygulamayı kurmak için [README’deki kısa adımları](../README.tr.md#githubdan-kurulum) izle. Bu kılavuz indirme araçlarıyla otomatik kurulumu, kaynaktan derlemeyi ve kurucu paketi oluşturmayı anlatır.
+Bu kılavuz hazır uygulamanın kurulumunu, indirme araçlarıyla otomatik kurulumu, kaynaktan derlemeyi ve kurucu paketi oluşturmayı anlatır.
+
+## Hazır uygulama
+
+Her sürümde aynı uygulama üç biçimde sunulur. Birini seç; hiçbiri için Xcode veya Homebrew gerekmez.
+
+| Dosya | Nasıl kurulur |
+|---|---|
+| [**BStoeq-macOS.dmg**](https://github.com/BSARPEL/BStoeq/releases/latest/download/BStoeq-macOS.dmg) | Aç ve **BStoeq**’i yanındaki **Applications** (Uygulamalar) klasörüne sürükle. |
+| [**BStoeq-macOS.pkg**](https://github.com/BSARPEL/BStoeq/releases/latest/download/BStoeq-macOS.pkg) | Çift tıkla ve yükleyicideki adımları izle. Yönetici parolası ister. |
+| [**BStoeq-macOS.zip**](https://github.com/BSARPEL/BStoeq/releases/latest/download/BStoeq-macOS.zip) | Finder’da aç ve **BStoeq.app** dosyasını **Uygulamalar** klasörüne taşı. |
+
+1. Güncelleme yapıyorsan önce menü çubuğundan BStoeq’ten çık.
+2. İndirdiğin dosyayı açmadan önce Terminal’de denetleyebilirsin, örneğin `shasum -a 256 ~/Downloads/BStoeq-macOS.dmg`; çıkan değeri [sürüm sayfasındaki](https://github.com/BSARPEL/BStoeq/releases/latest) SHA-256 ile karşılaştır.
+3. BStoeq’i **Uygulamalar** klasöründen aç. Güncellemeden sonra [izinleri](guide/permissions.tr.md#güncellemeden-sonra) yeniden vermen gerekebilir.
+
+> **Not:** Bu paket yerel (*ad hoc*) imzalıdır ve Apple noter onayı taşımaz. Bu yüzden macOS ilk açılışta onu durdurur ve Apple’ın kötü amaçlı yazılım içermediğini doğrulayamadığını söyler. Kaynağa güveniyor ve SHA-256 özetini doğruladıysan **Bitti**’ye bas, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan. macOS bunun yerine uygulamanın hasar gördüğünü söylerse açma, yeniden indir. [Apple’ın ilk açılış kılavuzu](https://support.apple.com/tr-tr/102445)
 
 ## Otomatik kurulum
 
@@ -60,7 +76,7 @@ Pakete çift tıklayınca Yükleyici açılır. Yönetici parolasını ister ve 
 
 - **Elindeki bir kopyayı paketlemek için** onu betiğe ver. Örneğin yayımlanmış ZIP’in SHA-256 özetini denetledikten sonra `./scripts/package-installer.sh ~/Downloads/BStoeq-macOS.zip` çalıştır. Bir `BStoeq.app` paketi de verilebilir.
 - **Güncelleme yaparken** önce menü çubuğundaki simgeden BStoeq’ten çık. Uygulama hâlâ çalışıyorsa kurucu durur. Uygulamalar klasöründeki önceki kopya bütün olarak değiştirilir, ayarların korunur.
-- **Paket yalnızca uygulamayı içerir.** Video ve müzik indirmek için `yt-dlp` ile `ffmpeg` araçlarını sonradan ekle. [Video ve müzik indirme](../README.tr.md#video-ve-müzik-indirme)
+- **Paket yalnızca uygulamayı içerir.** Video ve müzik indirmek için `yt-dlp` ile `ffmpeg` araçlarını sonradan ekle. [Video ve müzik indirme](guide/downloads.tr.md)
 - **Paket imzasızdır.** İmzalamak için `BSTOEQ_INSTALLER_IDENTITY` değerini Anahtar Zinciri’ndeki bir *Developer ID Installer* sertifikası olarak ayarla. macOS, internetten indirilen imzasız bir paket için uyarı gösterir. Kaynağına güveniyorsan **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullanabilirsin.
 
 ## Kurulumu denetleme
