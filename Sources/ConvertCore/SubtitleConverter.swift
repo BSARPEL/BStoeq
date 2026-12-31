@@ -99,7 +99,7 @@ public struct SubtitleConverter: Converter {
         }
     }
 
-    /// "00:01:02,345 --> 00:01:04,000" and every looser spelling: hours optional or of any length, a comma,
+    /// "00:01:02,345 --> 00:01:04,000" and every looser spelling: hours optional and below a million, a comma,
     /// full stop or colon before one to three fraction digits, any number of dashes in the arrow, cue
     /// settings after the end time (dropped). Milliseconds.
     private static func timing(_ line: String) -> (start: Int, end: Int)? {
@@ -122,7 +122,8 @@ public struct SubtitleConverter: Converter {
         guard (2...3).contains(clock.count), fraction.count <= 3,
               parts.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }), clock.allSatisfy({ !$0.isEmpty }) else { return nil }
         let numbers = clock.compactMap { Int($0) }
-        guard numbers.count == clock.count, numbers.dropFirst().allSatisfy({ $0 < 60 }) else { return nil }
+        // A first field of a million or more is damage, not a time, and would overflow the sum below.
+        guard numbers.count == clock.count, numbers[0] < 1_000_000, numbers.dropFirst().allSatisfy({ $0 < 60 }) else { return nil }
         let (hours, minutes, seconds) = numbers.count == 3 ? (numbers[0], numbers[1], numbers[2]) : (0, numbers[0], numbers[1])
         // "5" is half a second, "05" fifty milliseconds, "005" five.
         let millis = fraction.isEmpty ? 0 : (Int(fraction.padding(toLength: 3, withPad: "0", startingAt: 0)) ?? 0)

@@ -87,6 +87,15 @@ struct ConversionActivity: Identifiable, Equatable {
     private var starts: [UUID: Int] = [:]
     private var undoing = Set<UUID>()
     private var introArmed = false
+    /// Retry jobs still running, by job id: the record they came from and what it held before they took its files.
+    private var retries: [UUID: PendingRetry] = [:]
+
+    private struct PendingRetry {
+        let record: UUID
+        let failedSources: [String]
+        let problems: [ConversionRecord.Problem]
+        let sources: Set<String>
+    }
 
     private static let historyKey = "converter.history"
     private static let introKey = "converter.donutIntroduced"
@@ -171,10 +180,10 @@ struct ConversionActivity: Identifiable, Equatable {
     // MARK: Conversions
 
     /// nil options means the stored settings. Returns nil when no file fits the target (and sets `problem`
-    /// for a page job).
+    /// for a page job). `recordAs` records the job under another origin than the one it is shown with.
     @discardableResult
     func start(_ urls: [URL], target: ConversionTarget, origin: ConversionActivity.Origin,
-               options: ConversionOptions? = nil) -> UUID? {
+               options: ConversionOptions? = nil, recordAs: ConversionRecord.Origin? = nil) -> UUID? {
         let engine = engine
         // Before a running detection has answered, a target that needs a tool may still turn out to be
         // available; the engine reports it as needed if it is not.
@@ -209,7 +218,7 @@ struct ConversionActivity: Identifiable, Equatable {
             guard let self else { return }
             let relay = Relay { [weak self] state in self?.receive(state, for: id) }
             let result = await self.engine.run(job, moveToTrash: self.moveToTrash, events: { relay.record($0) })
-            self.finish(result, origin: origin, submitted: urls)
+            self.finish(result, origin: origin, recordOrigin: recordAs ?? Self.recordOrigin(origin), submitted: urls)
         }
         return id
     }
@@ -292,7 +301,8 @@ struct ConversionActivity: Identifiable, Equatable {
         }
     }
 
-    private func finish(_ result: ConversionResult, origin: ConversionActivity.Origin, submitted: [URL]) {
+    private func finish(_ result: ConversionResult, origin: ConversionActivity.Origin, recordOrigin: ConversionRecord.Origin,
+                        submitted: [URL]) {
         let id = result.job.id
         jobs[id] = nil; starts[id] = nil; pageSources[id] = nil
         var problems: [ConversionActivity.Problem] = []
@@ -309,7 +319,10 @@ struct ConversionActivity: Identifiable, Equatable {
         let touched = result.converted + result.failed + result.skipped > 0
         conclude(id, converted: result.converted, failed: result.failed, skipped: result.skipped, cancelled: result.wasCancelled,
                  outputs: result.outputs, problems: problems, notices: result.notices.map { UserMessage($0) },
-                 record: touched ? ConversionRecord.make(from: result, origin: Self.recordOrigin(origin), date: Date()) : nil)
+                 record: touched ? ConversionRecord.make(from: result, origin: recordOrigin, date: Date()) : nil)
+        settleRetry(id, settled: Set(zip(result.sources, result.outcomes).compactMap { source, outcome in
+            if case .cancelled = outcome { nil } else { source.path }
+        }))
         if origin == .page {
             // What failed or was stopped stays waiting for another try; the rest of what was sent leaves the list.
             let kept = Set(zip(result.sources, result.outcomes).compactMap { source, outcome -> String? in
@@ -368,19 +381,21 @@ struct ConversionActivity: Identifiable, Equatable {
 
     // MARK: Actions
 
-    func perform(_ action: DonutAction, on urls: [URL], origin: ConversionActivity.Origin) {
+    /// Returns the id of the archive job it started, if it started one.
+    @discardableResult
+    func perform(_ action: DonutAction, on urls: [URL], origin: ConversionActivity.Origin) -> UUID? {
         var seen = Set<String>()
         let files = urls.filter { $0.isFileURL && seen.insert($0.standardizedFileURL.path).inserted }
-        guard !files.isEmpty else { return }
+        guard !files.isEmpty else { return nil }
         let archives = files.filter { FormatRegistry.format(of: $0)?.family == .archive }
         switch action {
-        case .zip, .sevenZip: compress(files, as: action, origin: origin)
+        case .zip, .sevenZip: return compress(files, as: action, origin: origin)
         case .extract:
             guard !archives.isEmpty else {
                 if origin == .page { problem = UserMessage("Bu dosya bu biçime dönüştürülemiyor.") }
-                return
+                return nil
             }
-            runArchive(action, steps: archives.map { archive in
+            return runArchive(action, steps: archives.map { archive in
                 let work: ArchiveWork = { service, control, output in
                     [try await service.extract(archive, to: archive.deletingLastPathComponent(), control: control, output: output)]
                 }
@@ -400,6 +415,7 @@ struct ConversionActivity: Identifiable, Equatable {
             }
         case .openConverter: onOpenConverter?(files)
         }
+        return nil
     }
 
     /// An action that is over as soon as it is done, shown so the ring and the cards can say so.
@@ -410,12 +426,12 @@ struct ConversionActivity: Identifiable, Equatable {
     }
 
     /// One archive of all the files, next to them: named after the file when there is one, else "Arşiv".
-    private func compress(_ files: [URL], as action: DonutAction, origin: ConversionActivity.Origin) {
+    private func compress(_ files: [URL], as action: DonutAction, origin: ConversionActivity.Origin) -> UUID? {
         let parent = files[0].deletingLastPathComponent()
         // The archive keeps paths relative to the files' common folder: from two folders it would carry their names.
         guard files.allSatisfy({ $0.deletingLastPathComponent().standardizedFileURL.path == parent.standardizedFileURL.path }) else {
             if origin == .page { problem = UserMessage("Dosyalar aynı klasörde olmalı.") }
-            return
+            return nil
         }
         let base = files.count == 1 ? OutputNaming.baseName(of: files[0], format: FormatRegistry.format(of: files[0])) : localize("Arşiv")
         var options = ArchiveOptions()
@@ -435,14 +451,15 @@ struct ConversionActivity: Identifiable, Equatable {
         let work: ArchiveWork = { service, control, output in
             try await service.create(files: files, at: chosen, options: format, control: control, output: output)
         }
-        runArchive(action, steps: [(files, work)], origin: origin, claim: chosen.path)
+        return runArchive(action, steps: [(files, work)], origin: origin, claim: chosen.path)
     }
 
     private typealias ArchiveWork = @Sendable (ArchiveService, JobControl, @escaping @Sendable (String) -> Void) async throws -> [URL]
 
     /// Steps run one after another; each has its sources and either publishes items or fails for all of them.
+    @discardableResult
     private func runArchive(_ action: DonutAction, steps: [(sources: [URL], work: ArchiveWork)], origin: ConversionActivity.Origin,
-                            claim: String? = nil) {
+                            claim: String? = nil) -> UUID {
         let id = UUID(), count = steps.reduce(0) { $0 + $1.sources.count }
         if let claim { claimedArchives[id] = claim }
         var activity = ConversionActivity(id: id, origin: origin, count: count, targetTitle: action.title, titleIsKey: action.titleIsKey)
@@ -452,14 +469,17 @@ struct ConversionActivity: Identifiable, Equatable {
         guard let tool = archiveTool, FileManager.default.isExecutableFile(atPath: tool.path) else {
             let message = UserMessage("Arşiv işlemi başarısız: %@", detail: "7zz")
             concludeArchive(id, action: action, origin: origin, sources: steps.flatMap(\.sources), outputs: [], converted: 0,
-                            failures: steps.flatMap { step in step.sources.map { ($0, message) } }, cancelled: false)
-            return
+                            failures: steps.flatMap { step in step.sources.map { ($0, message) } }, cancelled: false,
+                            settled: steps.flatMap(\.sources))
+            return id
         }
         let service = ArchiveService(tool: tool, turkish: turkish()), control = JobControl()
         archiveControls[id] = control
         let relay = Relay { [weak self] state in self?.receive(state, for: id) }
         Task { [weak self] in
             var outputs: [URL] = [], failures: [(URL, UserMessage)] = [], converted = 0, cancelled = false, locked: URL?
+            // Sources of the steps that came to an end of their own; a cancelled step leaves its files untried.
+            var settled: [URL] = []
             for (number, step) in steps.enumerated() {
                 guard !cancelled else { break }
                 let output: @Sendable (String) -> Void = { text in
@@ -469,8 +489,10 @@ struct ConversionActivity: Identifiable, Equatable {
                 do {
                     outputs += try await step.work(service, control, output)
                     converted += step.sources.count
+                    settled += step.sources
                 } catch {
                     if (try? control.check()) == nil || error is CancellationError { cancelled = true; break }
+                    if case ArchiveError.cancelled = error {} else { settled += step.sources }
                     switch error {
                     case ArchiveError.cancelled: cancelled = true
                     // Nobody here can ask for a password; the archive manager can, for one archive at a time.
@@ -485,14 +507,16 @@ struct ConversionActivity: Identifiable, Equatable {
             if cancelled { locked = nil }
             if let locked { self?.onOpenArchive?(locked) }
             self?.concludeArchive(id, action: action, origin: origin, sources: steps.flatMap(\.sources), outputs: outputs,
-                                  converted: converted, failures: failures, cancelled: cancelled,
+                                  converted: converted, failures: failures, cancelled: cancelled, settled: settled,
                                   notices: locked == nil ? [] : [UserMessage("Arşiv parola korumalı; arşiv yöneticisinde açıldı.")])
         }
+        return id
     }
 
     private func concludeArchive(_ id: UUID, action: DonutAction, origin: ConversionActivity.Origin, sources: [URL], outputs: [URL],
-                                 converted: Int, failures: [(URL, UserMessage)], cancelled: Bool, notices: [UserMessage] = []) {
+                                 converted: Int, failures: [(URL, UserMessage)], cancelled: Bool, settled: [URL], notices: [UserMessage] = []) {
         archiveControls[id] = nil; claimedArchives[id] = nil
+        settleRetry(id, settled: Set(settled.map(\.path)))
         var record: ConversionRecord?
         if converted + failures.count > 0 {
             let problems = failures.map { ConversionRecord.Problem(source: $0.0.path, key: $0.1.key, detail: $0.1.detail, failed: true) }
@@ -573,12 +597,14 @@ struct ConversionActivity: Identifiable, Equatable {
         }
     }
 
-    /// Its failed sources that still exist, to the same target, as a page job.
+    /// Its failed sources that still exist, to the same target, as a page job. A watched folder's job stays one in
+    /// the history, so a retry of the retry still keeps to the rule's results folder.
     func retry(_ record: ConversionRecord) {
         let sources = record.retryable()
         guard !sources.isEmpty else { return }
+        let job: UUID?
         if record.targetID.hasPrefix("action."), let action = DonutAction(rawValue: String(record.targetID.dropFirst("action.".count))) {
-            perform(action, on: sources, origin: .page)
+            job = perform(action, on: sources, origin: .page)
         } else if let target = TargetCatalog.target(id: record.targetID) {
             var options = settings().options
             options.imageResize = record.imageResize ?? .original
@@ -586,18 +612,55 @@ struct ConversionActivity: Identifiable, Equatable {
             if record.origin == .watch {
                 // A watched folder's file never goes to the Trash, and its result belongs in the rule's results folder.
                 options.trashOriginals = false
-                let folder = record.outputs.first.map { (($0.path as NSString).deletingLastPathComponent as NSString).lastPathComponent }
-                options.location = .subfolder(folder.flatMap { OutputLocation.isSafeName($0) ? $0 : nil } ?? localize("Dönüştürülenler"))
+                options.location = .subfolder(resultsFolder(for: record, source: sources[0]))
             }
-            guard start(sources, target: target, origin: .page, options: options) != nil else { return }
+            job = start(sources, target: target, origin: .page, options: options, recordAs: record.origin == .watch ? .watch : nil)
         } else { return }
-        // These files are in a new job now; the old record no longer offers them again.
+        guard let job else { return }
+        // These files are in a new job now; the old record no longer offers them again. What that job never
+        // gets to comes back to it (`settleRetry`).
         let retried = Set(sources.map(\.path))
-        if let index = history.firstIndex(where: { $0.id == record.id }) {
-            history[index].problems.removeAll { $0.failed && retried.contains($0.source) }
-            history[index].failedSources.removeAll(where: retried.contains)
-            saveHistory()
+        guard let index = history.firstIndex(where: { $0.id == record.id }) else { return }
+        if jobs[job] != nil || archiveControls[job] != nil {
+            retries[job] = PendingRetry(record: record.id, failedSources: history[index].failedSources,
+                                        problems: history[index].problems, sources: retried)
         }
+        history[index].problems.removeAll { $0.failed && retried.contains($0.source) }
+        history[index].failedSources.removeAll(where: retried.contains)
+        saveHistory()
+    }
+
+    /// The results folder of the rule that watches the source's folder, fixed when the rule was made: today's
+    /// language may name it differently. Without the rule, the folder the job wrote into, then today's word.
+    private func resultsFolder(for record: ConversionRecord, source: URL) -> String {
+        let folder = source.deletingLastPathComponent().standardizedFileURL.path
+        let rules = settings().watch.filter {
+            URL(fileURLWithPath: $0.folder, isDirectory: true).standardizedFileURL.path == folder && OutputLocation.isSafeName($0.outputFolder)
+        }
+        if let rule = rules.first(where: { $0.targetID == record.targetID }) ?? rules.first { return rule.outputFolder }
+        let written = record.outputs.first.map { (($0.path as NSString).deletingLastPathComponent as NSString).lastPathComponent }
+        return written.flatMap { OutputLocation.isSafeName($0) ? $0 : nil } ?? localize("Dönüştürülenler")
+    }
+
+    /// A retry job has ended: the retried files it never got to (cancelled before their turn) go back to the record
+    /// they came from, in their old order, so they can still be tried again. They join what the record holds now,
+    /// not this retry's snapshot: another retry of the record may have given its own files back meanwhile.
+    private func settleRetry(_ job: UUID, settled: Set<String>) {
+        guard let retry = retries.removeValue(forKey: job) else { return }
+        let back = retry.sources.subtracting(settled)
+        guard !back.isEmpty, let index = history.firstIndex(where: { $0.id == retry.record }) else { return }
+        let current = history[index]
+        // The order of the sources; a path that is not one of them follows them in the order it was listed.
+        var rank: [String: Int] = [:]
+        let listed = current.sources + retry.failedSources + current.failedSources + retry.problems.map(\.source) + current.problems.map(\.source)
+        for (position, path) in listed.enumerated() where rank[path] == nil { rank[path] = position }
+        history[index].failedSources = Set(current.failedSources).union(back).sorted { rank[$0, default: .max] < rank[$1, default: .max] }
+        let returned = retry.problems.filter { $0.failed && back.contains($0.source) && !current.problems.contains($0) }
+        let problems = (current.problems + returned).enumerated().sorted {
+            (rank[$0.element.source, default: .max], $0.offset) < (rank[$1.element.source, default: .max], $1.offset)
+        }
+        history[index].problems = Array(problems.map(\.element).prefix(ConversionRecord.problemLimit))
+        saveHistory()
     }
 
     func clearHistory() {

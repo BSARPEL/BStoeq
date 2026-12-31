@@ -117,6 +117,8 @@ public struct MediaConverter: Converter {
             if case .gif = product { preferFFmpeg = ffmpegReady && !native.isHDR }
             if !preferFFmpeg, native.canMake(product) {
                 Self.noteLosses(product, native.facts, context)
+                // The writer and the export take the picture and the sound, not the chapter track; ffmpeg copies it.
+                if case .gif = product {} else if native.hasChapters { context.note(Self.chaptersNote) }
                 switch product {
                 case .audio(.flac): return try await flac(native, request, format, context)
                 case .audio(let sound): return try await audio(sound, native, request, context)
@@ -132,6 +134,8 @@ public struct MediaConverter: Converter {
     }
 
     static let incomplete = "Dosya eksik veya bozuk; sonuç yalnızca okunabilen bölümünü içerir."
+    static let untaggedNote = "Etiketler aktarılmadı; WAV ve AIFF dosyaları onları taşımaz."
+    static let chaptersNote = "Bölüm işaretleri aktarılmadı."
     /// A sound file that breaks off still states its full length, and no reader calls that an error. The way formats
     /// count differs by less than a second or two in a hundred.
     private static func noteMissing(_ reached: Double, of whole: Double?, _ context: ConversionContext) {
@@ -218,10 +222,18 @@ public struct MediaConverter: Converter {
         case .aiff: type = .aiff
         case .flac, .mp3, .vorbis, .opus: throw Self.unreadable
         }
+        let tags = await Self.tags(native, request)
         let reached = try await Self.pump(native.asset, into: written, type: type, lanes: [Self.soundLane(track, native, sound)], range: range,
-                                          duration: seconds, tags: await Self.tags(native, request), context: context)
+                                          duration: seconds, tags: tags, context: context)
         // The sound of a film may well be shorter than its picture.
-        if request.formats[0].family == .audio { Self.noteMissing(reached, of: seconds, context) }
+        if request.formats[0].family == .audio {
+            Self.noteMissing(reached, of: seconds, context)
+            // The writer drops them for WAV and AIFF, and a song's tags may exist nowhere else. Not the date: every
+            // file AVAssetWriter made states the time it was written.
+            if type == .wav || type == .aiff, tags?.items.contains(where: { $0.identifier != .commonIdentifierCreationDate }) == true {
+                context.note(Self.untaggedNote)
+            }
+        }
         if written != output {
             do { try FileManager.default.moveItem(at: written, to: output) } catch { try? FileManager.default.removeItem(at: written); throw error }
             if native.duration > 30.05 { context.note("Zil sesi ilk 30 saniyeden oluşturuldu.") }
@@ -234,9 +246,11 @@ public struct MediaConverter: Converter {
     /// cannot open, or one whose channels are not in the WAVE order that FLAC has, is first written out as PCM.
     private func flac(_ native: NativeSource, _ request: ConversionRequest, _ format: FileFormat, _ context: ConversionContext) async throws -> [URL] {
         let output = request.outputURL(), deep = native.bits > 16
+        let tags = await Self.tags(native, request)
         if format.family == .audio, native.channels <= 2 || native.speakers == SpeakerLayout.inWaveOrder(native.speakers) {
             let meter = Meter(context, duration: 1, span: 0...1)
             if try await ConversionWork.run({ [source = request.sources[0]] in try Self.encodeFLAC(source, to: output, deep: deep, context: context, meter: meter) }) {
+                try await Self.tag(output, with: tags, context)
                 return [output]
             }
         }
@@ -248,8 +262,19 @@ public struct MediaConverter: Converter {
         if format.family == .audio { Self.noteMissing(reached, of: native.duration, context) }
         let meter = Meter(context, duration: 1, span: 0.5...1)
         guard try await ConversionWork.run({ try Self.encodeFLAC(staging, to: output, deep: deep, context: context, meter: meter) }) else { throw Self.unreadable }
+        try await Self.tag(output, with: tags, context)
         return [output]
     }
+
+    /// AVAudioFile writes no tags into a FLAC file: they are added to the finished one. A cover too big for a
+    /// block is noted, so the original that holds it is kept.
+    private static func tag(_ flac: URL, with tags: MediaTags?, _ context: ConversionContext) async throws {
+        guard let tags, !tags.items.isEmpty else { return }
+        do {
+            if try await ConversionWork.run({ try tags.write(intoFLAC: flac) }) { context.note(coverNote) }
+        } catch { try? FileManager.default.removeItem(at: flac); throw error }
+    }
+    static let coverNote = "Kapak resmi aktarılmadı; FLAC dosyasına sığmayacak kadar büyük."
 
     /// False when AVAudioFile cannot open the source; nothing is written then. The depth follows the samples
     /// handed over, whatever the settings say: float ones always make 24 bits, nearly twice the size a song needs.
@@ -553,6 +578,8 @@ public struct MediaConverter: Converter {
         let reader: [String: Any]
         let writer: [[String: Any]]
         var transform = CGAffineTransform.identity
+        /// The note for what the result loses on this way.
+        var loss: String?
     }
 
     /// Writer file types are a closed list: `AVAssetWriter` raises an Objective-C exception, which Swift
@@ -585,30 +612,36 @@ public struct MediaConverter: Converter {
                                                  AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                                  AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
 
-    /// Decoded to float PCM at the rate and channel count the encoder gets: AAC takes 8 to 48 kHz and at
-    /// most stereo; lossless targets keep the source's channels (up to 8), each on its speaker, and its bit
-    /// depth (16 or 24).
+    /// Decoded to float PCM at the rate and channel count the encoder gets: AAC takes 8 to 48 kHz, a ringtone
+    /// is stereo; the other targets keep the source's channels (up to 8), each on its speaker, and lossless
+    /// ones its bit depth (16 or 24). What does not fit is mixed together, and the lane names the note for it.
     private static func soundLane(_ track: AVAssetTrack, _ native: NativeSource, _ sound: Sound) -> Lane {
-        let lossless = sound == .alac || sound == .wav || sound == .aiff
-        var channels = min(max(native.channels, 1), lossless ? 8 : 2)
+        var aac = false, ringtone = false
+        if case .aac = sound { aac = true } else if case .ringtone = sound { ringtone = true }
+        let source = max(native.channels, 1)
+        var channels = min(source, ringtone ? 2 : 8)
         let depth = native.bits > 16 ? 24 : 16
-        let source = native.sampleRate > 0 ? native.sampleRate : 44_100
-        var rate = source
-        if case .aac = sound { rate = aacRate(source) } else if case .ringtone = sound { rate = aacRate(source) }
-        // Apple Lossless takes only the layouts its format defines for 3 to 8 channels; PCM takes any.
-        let alacLayouts: [Int: AudioChannelLayoutTag] = [3: kAudioChannelLayoutTag_MPEG_3_0_B, 4: kAudioChannelLayoutTag_MPEG_4_0_B,
-                                                         5: kAudioChannelLayoutTag_MPEG_5_0_D, 6: kAudioChannelLayoutTag_MPEG_5_1_D,
-                                                         7: kAudioChannelLayoutTag_AAC_6_1, 8: kAudioChannelLayoutTag_MPEG_7_1_B]
+        let sourceRate = native.sampleRate > 0 ? native.sampleRate : 44_100
+        let rate = aac || ringtone ? aacRate(sourceRate) : sourceRate
+        // Apple Lossless and AAC take only the layouts their formats define for 3 to 8 channels; PCM takes any.
+        let fixed = sound == .alac || aac
+        let codedLayouts: [Int: AudioChannelLayoutTag] = [3: kAudioChannelLayoutTag_MPEG_3_0_B, 4: kAudioChannelLayoutTag_MPEG_4_0_B,
+                                                          5: kAudioChannelLayoutTag_MPEG_5_0_D, 6: kAudioChannelLayoutTag_MPEG_5_1_D,
+                                                          7: kAudioChannelLayoutTag_AAC_6_1, 8: kAudioChannelLayoutTag_MPEG_7_1_B]
         var layout = SpeakerLayout.data(channels == 1 ? kAudioChannelLayoutTag_Mono : channels == 2 ? kAudioChannelLayoutTag_Stereo
-            : sound == .alac ? alacLayouts[channels] ?? kAudioChannelLayoutTag_Stereo
+            : fixed ? codedLayouts[channels] ?? kAudioChannelLayoutTag_Stereo
             : kAudioChannelLayoutTag_DiscreteInOrder | AudioChannelLayoutTag(channels))
         var reading = layout
+        var mixed = source > channels
         // The reader puts the channels in the order it is asked for. A source that does not name its speakers
         // keeps its own order.
         if channels > 2, native.speakers.count == channels {
-            if sound == .alac {
+            if fixed {
                 if let fit = SpeakerLayout.lossless(for: native.speakers) {
                     channels = fit.reading.count; layout = SpeakerLayout.data(fit.tag); reading = SpeakerLayout.data(fit.reading)
+                } else {
+                    // The reader mixes the speakers the layout has no place for into their neighbours.
+                    mixed = true
                 }
             } else {
                 let ordered = SpeakerLayout.inWaveOrder(native.speakers)
@@ -623,16 +656,21 @@ public struct MediaConverter: Converter {
         let writer: [[String: Any]]
         switch sound {
         case .aac(let kbps), .ringtone(let kbps):
+            // The setting is meant for a stereo pair: surround gets as much for every further pair.
             writer = [common.merging([AVFormatIDKey: kAudioFormatMPEG4AAC,
-                                      AVEncoderBitRateKey: aacBitrate(kbps * 1000, rate: rate, channels: channels)]) { $1 }]
+                                      AVEncoderBitRateKey: aacBitrate(kbps * 1000 * max(channels, 2) / 2, rate: rate, channels: channels)]) { $1 }]
         case .alac:
             writer = [common.merging([AVFormatIDKey: kAudioFormatAppleLossless, AVEncoderBitDepthHintKey: depth]) { $1 }]
         default:
             writer = [common.merging([AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: depth, AVLinearPCMIsFloatKey: false,
                                       AVLinearPCMIsBigEndianKey: sound == .aiff, AVLinearPCMIsNonInterleaved: false]) { $1 }]
         }
-        return Lane(track: track, kind: .audio, reader: reader, writer: writer)
+        let loss = !mixed ? nil : channels == 2 ? Self.stereoNote : Self.channelsNote
+        return Lane(track: track, kind: .audio, reader: reader, writer: writer, loss: loss)
     }
+
+    static let stereoNote = "Ses stereoya indirildi."
+    static let channelsNote = "Sesin bazı kanalları birleştirildi ya da aktarılmadı."
 
     /// The writer accepts any AAC bitrate and then fails on the first buffer (mono at 22 kHz tops out near
     /// 64 kbit/s), so the encoder is asked what it takes: the nearest bitrate at or below the wish.
@@ -716,6 +754,7 @@ public struct MediaConverter: Converter {
                 throw ConversionFailure("Dönüştürülemedi: %@", detail: writer.error?.localizedDescription ?? "AVAssetWriter")
             }
             if let created = tags?.created { MovieBoxes.setCreationDate(created, of: url) }
+            for case let loss? in lanes.map(\.loss) { context.note(loss) }
             return meter.reached
         } catch {
             // Not before every lane has ended: cancelled during a read, the reader never returns from it.
@@ -773,6 +812,7 @@ public struct MediaConverter: Converter {
         var speakers: [AudioChannelLabel] = []
         /// What the tracks of a video hold, also those AVFoundation does not list.
         var trackKinds: [String] = []
+        var hasChapters = false
 
         static func load(_ url: URL, format: FileFormat) async -> NativeSource? {
             // Without an index the length is a guess from the first bit rates, and reading would stop there.
@@ -806,6 +846,7 @@ public struct MediaConverter: Converter {
                 }
                 source.unheard = source.audio == nil ? format.family == .video && MovieBoxes.hasSound(url) : !source.audioDecodable
                 if format.family == .video { source.trackKinds = MovieBoxes.trackKinds(url) }
+                source.hasChapters = !((try? await asset.load(.availableChapterLocales)) ?? []).isEmpty
                 return source
             } catch {
                 return nil

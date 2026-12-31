@@ -13,7 +13,7 @@
 
 ## Gösterme ve gizleme
 
-BStoeq simgesine tıklayınca gizli simgeler açılır. Nerede açılacaklarını **Ayarlar → Davranış** bölümünde seçersin: menü çubuğunda, onun altındaki çubukta ya da aramalı listede. Beş saniye sonra ya da başka bir yere tıkladığında yeniden gizlenirler; süreyi değiştirebilir veya ikisini de kapatabilirsin. İki seçenek başta kapalıdır: **Üzerine gelince göster**, imleç BStoeq simgesinin üzerinde durunca gizli simgeleri açar; **Etkin uygulamayı göster**, gizli bir uygulamayı kullandığın sürece simgesini gösterir. **Daima gizli** grubundaki simgeler yalnızca **Tümünü göster** ile görünür.
+BStoeq simgesine tıklayınca gizli simgeler açılır. Nerede açılacaklarını **Ayarlar → Davranış** bölümünde seçersin: menü çubuğunda, onun altındaki çubukta ya da aramalı listede. Beş saniye sonra ya da başka bir yere tıkladığında yeniden gizlenirler, ama birinin menüsü açıkken beklerler; süreyi değiştirebilir veya ikisini de kapatabilirsin. İki seçenek başta kapalıdır: **Üzerine gelince göster**, imleç BStoeq simgesinin üzerinde durunca gizli simgeleri açar; **Etkin uygulamayı göster**, gizli bir uygulamayı kullandığın sürece simgesini gösterir. **Daima gizli** grubundaki simgeler yalnızca **Tümünü göster** ile görünür.
 
 ## Klavye kısayolları
 

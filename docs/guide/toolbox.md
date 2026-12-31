@@ -2,8 +2,6 @@
 
 [← User guide](../GUIDE.md) · **English** / [Türkçe](toolbox.tr.md)
 
-> This page is newer than release 2.3.1, so the download does not have it yet. To use it before the next release, [install from source](../INSTALL.md#automatic-setup).
-
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/guide-toolbox-en-dark.webp">

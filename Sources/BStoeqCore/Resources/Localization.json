@@ -309,11 +309,6 @@
     "en": "Show a hidden app’s icon when you switch to it. Always hidden apps stay hidden.",
     "de": "Zeige das Symbol einer verborgenen App, wenn du zu ihr wechselst. Immer ausgeblendete Apps bleiben verborgen."
   },
-  "İmlecin menü çubuğundayken veya fare düğmesine basılı tutarken otomatik gizleme bekler.": {
-    "tr": "İmlecin menü çubuğundayken veya fare düğmesine basılı tutarken otomatik gizleme bekler.",
-    "en": "Auto-hide waits while the pointer is in the menu bar or a mouse button is held.",
-    "de": "Das automatische Ausblenden wartet, solange der Zeiger in der Menüleiste ist oder eine Maustaste gedrückt wird."
-  },
   "Bir hareket kadar yakın.": {
     "tr": "Bir hareket kadar yakın.",
     "en": "Just a keystroke away.",
@@ -3343,11 +3338,6 @@
     "tr": "Klasör görünümü",
     "en": "Folder view",
     "de": "Ordneransicht"
-  },
-  "Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV, AIFF ve FLAC sonuçlarında etiketler kaybolabilir.": {
-    "tr": "Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV, AIFF ve FLAC sonuçlarında etiketler kaybolabilir.",
-    "en": "Date, location, camera details and audio tags are carried over. WAV, AIFF and FLAC results may lose their tags.",
-    "de": "Datum, Ort, Kameradaten und Audio-Tags werden übernommen. Bei WAV, AIFF und FLAC können Tags verloren gehen."
   },
   "Videonun sesi, kodeği okunamadığı için sonuca aktarılamadı.": {
     "tr": "Videonun sesi, kodeği okunamadığı için sonuca aktarılamadı.",
@@ -7058,5 +7048,75 @@
     "tr": "Bu adres bir web sayfasına değil, bir dosyaya götürüyor.",
     "en": "This address leads to a file, not to a web page.",
     "de": "Diese Adresse führt zu einer Datei, nicht zu einer Webseite."
+  },
+  "Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç özgün dosyanın yanındaki “%@” klasörüne kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.": {
+    "tr": "Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç özgün dosyanın yanındaki “%@” klasörüne kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.",
+    "en": "This ring opens when you press %@ while dragging files. Drop on a slice to convert; the result is saved in a “%@” folder next to the original. To cancel, drop in the middle or press Esc.",
+    "de": "Dieser Ring öffnet sich, wenn du beim Ziehen von Dateien %@ drückst. Lege sie auf einem Segment ab, um sie zu konvertieren; das Ergebnis wird in einem Ordner „%@“ neben dem Original gesichert. Zum Abbrechen in der Mitte ablegen oder Esc drücken."
+  },
+  "Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç %@ klasörüne kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.": {
+    "tr": "Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç %@ klasörüne kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.",
+    "en": "This ring opens when you press %@ while dragging files. Drop on a slice to convert; the result is saved in %@. To cancel, drop in the middle or press Esc.",
+    "de": "Dieser Ring öffnet sich, wenn du beim Ziehen von Dateien %@ drückst. Lege sie auf einem Segment ab, um sie zu konvertieren; das Ergebnis wird in %@ gesichert. Zum Abbrechen in der Mitte ablegen oder Esc drücken."
+  },
+  "Sonuç özgün dosyanın yanındaki “%@” klasörüne kaydedilir; vazgeçmek için ortaya bırak.": {
+    "tr": "Sonuç özgün dosyanın yanındaki “%@” klasörüne kaydedilir; vazgeçmek için ortaya bırak.",
+    "en": "The result is saved in a “%@” folder next to the original; to cancel, drop in the middle.",
+    "de": "Das Ergebnis wird in einem Ordner „%@“ neben dem Original gesichert; zum Abbrechen in der Mitte ablegen."
+  },
+  "Sonuç %@ klasörüne kaydedilir; vazgeçmek için ortaya bırak.": {
+    "tr": "Sonuç %@ klasörüne kaydedilir; vazgeçmek için ortaya bırak.",
+    "en": "The result is saved in %@; to cancel, drop in the middle.",
+    "de": "Das Ergebnis wird in %@ gesichert; zum Abbrechen in der Mitte ablegen."
+  },
+  "Ses stereoya indirildi.": {
+    "tr": "Ses stereoya indirildi.",
+    "en": "The audio was mixed down to stereo.",
+    "de": "Der Ton wurde auf Stereo heruntergemischt."
+  },
+  "Sesin bazı kanalları birleştirildi ya da aktarılmadı.": {
+    "tr": "Sesin bazı kanalları birleştirildi ya da aktarılmadı.",
+    "en": "Some audio channels were mixed together or not carried over.",
+    "de": "Einige Tonkanäle wurden zusammengemischt oder nicht übernommen."
+  },
+  "Etiketler aktarılmadı; WAV ve AIFF dosyaları onları taşımaz.": {
+    "tr": "Etiketler aktarılmadı; WAV ve AIFF dosyaları onları taşımaz.",
+    "en": "The tags were not carried over; WAV and AIFF files cannot hold them.",
+    "de": "Die Tags wurden nicht übernommen; WAV- und AIFF-Dateien können sie nicht enthalten."
+  },
+  "Bölüm işaretleri aktarılmadı.": {
+    "tr": "Bölüm işaretleri aktarılmadı.",
+    "en": "Chapter markers were not carried over.",
+    "de": "Kapitelmarken wurden nicht übernommen."
+  },
+  "Kitaplık klasörü ve macOS’a ait klasörler taranmaz: içlerindeki kopyalar onları oraya koyan yazılımlara ait. Başka bir klasör seç.": {
+    "tr": "Kitaplık klasörü ve macOS’a ait klasörler taranmaz: içlerindeki kopyalar onları oraya koyan yazılımlara ait. Başka bir klasör seç.",
+    "en": "The Library folder and folders that belong to macOS are not scanned: the copies in them belong to the software that put them there. Choose another folder.",
+    "de": "Der Ordner „Library“ und Ordner, die zu macOS gehören, werden nicht geprüft: Die Kopien darin gehören der Software, die sie dort abgelegt hat. Wähle einen anderen Ordner."
+  },
+  "macOS fanları şu an ısıya göre ayarlamıyor; geride kalmış bir ayar buna engel. BStoeq bunu bir dakika içinde düzeltir.": {
+    "tr": "macOS fanları şu an ısıya göre ayarlamıyor; geride kalmış bir ayar buna engel. BStoeq bunu bir dakika içinde düzeltir.",
+    "en": "macOS is not adjusting the fans to the heat right now; a leftover setting keeps it from doing so. BStoeq fixes this within a minute.",
+    "de": "macOS passt die Lüfter gerade nicht an die Wärme an; eine zurückgebliebene Einstellung hindert es daran. BStoeq behebt das innerhalb einer Minute."
+  },
+  "İmlecin menü çubuğundayken, fare düğmesine basılı tutarken veya gösterilen bir simgenin menüsü açıkken otomatik gizleme bekler.": {
+    "tr": "İmlecin menü çubuğundayken, fare düğmesine basılı tutarken veya gösterilen bir simgenin menüsü açıkken otomatik gizleme bekler.",
+    "en": "Auto-hide waits while the pointer is in the menu bar, a mouse button is held or the menu of a revealed icon is open.",
+    "de": "Das automatische Ausblenden wartet, solange der Zeiger in der Menüleiste ist, eine Maustaste gedrückt wird oder das Menü eines eingeblendeten Symbols geöffnet ist."
+  },
+  "Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV ve AIFF sonuçlarında etiketler kaybolur.": {
+    "tr": "Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV ve AIFF sonuçlarında etiketler kaybolur.",
+    "en": "Date, location, camera details and audio tags are carried over. WAV and AIFF results lose their tags.",
+    "de": "Datum, Ort, Kameradaten und Audio-Tags werden übernommen. WAV- und AIFF-Ergebnisse verlieren ihre Tags."
+  },
+  "macOS fanları şu an ısıya göre ayarlamıyor; geride kalmış bir ayar buna engel ve BStoeq bu ayarı değiştiremedi.": {
+    "tr": "macOS fanları şu an ısıya göre ayarlamıyor; geride kalmış bir ayar buna engel ve BStoeq bu ayarı değiştiremedi.",
+    "en": "macOS is not adjusting the fans to the heat right now; a leftover setting keeps it from doing so, and BStoeq could not change that setting.",
+    "de": "macOS passt die Lüfter gerade nicht an die Wärme an; eine zurückgebliebene Einstellung hindert es daran, und BStoeq konnte diese Einstellung nicht ändern."
+  },
+  "Kapak resmi aktarılmadı; FLAC dosyasına sığmayacak kadar büyük.": {
+    "tr": "Kapak resmi aktarılmadı; FLAC dosyasına sığmayacak kadar büyük.",
+    "en": "The cover image was not carried over; it is too large for a FLAC file.",
+    "de": "Das Coverbild wurde nicht übernommen; es ist zu groß für eine FLAC-Datei."
   }
 }

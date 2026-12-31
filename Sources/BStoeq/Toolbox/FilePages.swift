@@ -234,7 +234,7 @@ struct RecordPage: View {
                     Spacer(); Button(box.L("Durdur ve kaydet")) { capture.stop() }.buttonStyle(.borderedProminent)
                 }
             } else {
-                if tool == .recordScreen, screens.count > 1 { Picker(box.L("Ekran"), selection: $screen) { ForEach(screens, id: \.id) { Text($0.name).tag($0.id) } }.fixedSize() }
+                if tool == .recordScreen, screens.count > 1 { Picker(box.L("Ekran"), selection: Binding(get: { RecordPlan.display(screen, among: screens.map(\.id), main: CGMainDisplayID()) ?? screen }, set: { screen = $0 })) { ForEach(screens, id: \.id) { Text($0.name).tag($0.id) } }.fixedSize() }
                 if tool == .recordWindow {
                     HStack {
                         Picker(box.L("Pencere"), selection: $window) { Text(box.L("Seçilmedi")).tag(CGWindowID(0)); ForEach(capture.windows) { Text($0.title).tag($0.id) } }

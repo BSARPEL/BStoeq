@@ -23,7 +23,7 @@ Each release offers the same app in three forms. Pick one; none of them needs Xc
 
 ## Automatic setup
 
-**To install the ready-made app and the download tools together**, download the source archive of this repository with **Code → Download ZIP**. Open the archive in Finder and double-click **BStoeq Kur.command** in the resulting `BStoeq-main` folder. The setup runs in Terminal. It downloads the published `v2.3.1` ZIP, checks its SHA-256 digest, installs any missing media tools and places the app in the **Applications** folder. Full Xcode is not needed. [Download the installer files (main branch ZIP)](https://github.com/BSARPEL/BStoeq/archive/refs/heads/main.zip)
+**To install the ready-made app and the download tools together**, download the source archive of this repository with **Code → Download ZIP**. Open the archive in Finder and double-click **BStoeq Kur.command** in the resulting `BStoeq-main` folder. If macOS refuses to open it because Apple could not verify it, click **Done**, choose **System Settings → Privacy & Security → Open Anyway** and confirm, or start the setup from Terminal as described below. The setup runs in Terminal. It downloads the published `v2.3.2` ZIP, checks its SHA-256 digest, installs any missing media tools and places the app in the **Applications** folder. Full Xcode is not needed. [Download the installer files (main branch ZIP)](https://github.com/BSARPEL/BStoeq/archive/refs/heads/main.zip)
 
 To start the same process from Terminal, type `cd` followed by a space, drag the project folder into Terminal, press Return and run the command below.
 

@@ -117,6 +117,8 @@ public enum SensorCatalog {
 public final class ClimateReader {
     public struct Snapshot: Equatable, Sendable {
         public var fans: [Fan] = []
+        /// The flag that keeps macOS from reacting to heat is set. Without a fan taken it helps nobody.
+        public var flag = false
         /// Celsius by sensor id. A sleeping sensor counts as cold and reads 0; one that does not answer is missing.
         public var sensors: [String: Double] = [:]
         public var climate = Climate()
@@ -154,7 +156,7 @@ public final class ClimateReader {
             let answer = smc.read(key)?.number; known[key] = .some(answer); return answer
         }
         func good(_ values: [Double], _ group: SensorGroup) -> [Double] { values.filter { !SensorCatalog.isAsleep($0, group) && SensorCatalog.isPlausible($0, group) } }
-        next.fans = FanController.fans(smc)
+        next.fans = FanController.fans(smc); next.flag = smc.read(FanController.flag)?.number == 1
         for sensor in sensors where everything || !vague.contains(sensor.id) {
             let answers = sensor.keys.compactMap(number)
             guard !answers.isEmpty else { continue }

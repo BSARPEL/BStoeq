@@ -13,7 +13,7 @@ Under **Settings → Menu bar**, choose which app icons stay visible, hidden or 
 
 ## Showing and hiding
 
-A click on BStoeq’s icon opens the hidden icons. Under **Settings → Behavior** you choose where: in the menu bar, in a bar below it or in a searchable list. They hide again after five seconds or when you click elsewhere; you can change the time or switch both off. Two more options are off at first: **Reveal on hover** opens the hidden icons when the pointer rests on BStoeq’s icon, and **Show the active app** shows the icon of a hidden app while you use that app. Icons in the **Always hidden** group appear only with **Show all**.
+A click on BStoeq’s icon opens the hidden icons. Under **Settings → Behavior** you choose where: in the menu bar, in a bar below it or in a searchable list. They hide again after five seconds or when you click elsewhere, but not while the menu of one of them is open; you can change the time or switch both off. Two more options are off at first: **Reveal on hover** opens the hidden icons when the pointer rests on BStoeq’s icon, and **Show the active app** shows the icon of a hidden app while you use that app. Icons in the **Always hidden** group appear only with **Show all**.
 
 ## Keyboard shortcuts
 

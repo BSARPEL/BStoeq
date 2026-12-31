@@ -68,6 +68,10 @@ import SwiftUI
     private var retry = Date.distantPast
     /// When BStoeq last gave the fans back.
     private var gaveBack = Date.distantPast
+    /// Since when no fan is taken but the flag that keeps macOS from reacting to heat is set, by the time of the measurements.
+    private var flagLeftSince: Date?
+    /// The helper is kept running for that flag alone, and when it is asked next.
+    private var visiting = false, nextVisit = Date.distantPast
     private var log: ClimateLog?, lastLog = Date.distantPast, lastDrives = Date.distantPast
     private var observers: [NSObjectProtocol] = []
     private var activity: NSObjectProtocol?
@@ -214,12 +218,16 @@ import SwiftUI
     private func giveBack(at now: Date) { driver.release(); holding = false; if fanState != .busy, fanState != .refused { gaveBack = now } }
     private func letGo() {
         engine.reset(); activeRules = []; ramps = [:]
-        if holding { giveBack(at: Steady.now) }
+        if holding { giveBack(at: Steady.now) } else if visiting { driver.release() }
+        visiting = false; flagLeftSince = nil
         takeOver = false; fanState = .idle; overheated = false; silent = false
     }
     private func control(at now: Date) {
         let fans = snapshot.fans
         guard started, !asleep, !away, !fans.isEmpty else { return }
+        // The helper reports it as busy while the app asks for the fans: macOS counts as not having them.
+        let flagLeft = current && !fans.contains(where: \.forced) && (snapshot.flag || fanState == .busy)
+        if !flagLeft { flagLeftSince = nil } else if flagLeftSince == nil { flagLeftSince = now }
         let wanted = settings.fans.wanted(fans: fans.map(\.id), climate: snapshot.climate, onBattery: onBattery, engine: &engine, at: now)
         if activeRules != engine.active { activeRules = engine.active }
         guard !wanted.isEmpty else {
@@ -227,6 +235,7 @@ import SwiftUI
             ramps = [:]; takeOver = false
             // Without a wish there is nothing the helper could fail to answer.
             if fanState != .idle { fanState = .idle }; if overheated { overheated = false }; if silent { silent = false }
+            visit(at: now)
             return
         }
         guard installation == .ready, !installing, now >= retry else { return }
@@ -239,7 +248,8 @@ import SwiftUI
         for fan in fans { if let percent = wanted[fan.id] {
             speeds[fan.id] = fan.speed(percent: ramps[fan.id, default: FanRamp()].speed(for: percent, current: fan.percent(speed: fan.speed), over: over, at: now))
         } }
-        asking = true; missed = false; holding = true
+        // From now on the requests for the fans keep the helper running, on the same connection.
+        asking = true; missed = false; holding = true; visiting = false
         let force = takeOver
         Task {
             let answer = await driver.hold(speeds, force: force)
@@ -263,6 +273,23 @@ import SwiftUI
         // The helper itself waits before it tries again; some Macs refuse for minutes after waking up.
         if answer.state != .holding { retry = now.addingTimeInterval(answer.state == .busy ? 10 : 5) }
     }
+    /// Only the helper can undo the flag, and only while it runs; without a wish nothing else starts it. It is asked for no fan,
+    /// it only looks, and after some minutes in vain it may end, as it would on its own.
+    private func visit(at now: Date) {
+        let alone = flagLeftSince.map { now.timeIntervalSince($0) } ?? -1
+        guard snapshot.flag, installation == .ready, !installing, (Self.flagGrace..<Self.flagGiveUp).contains(alone) else {
+            if visiting { visiting = false; driver.release() }
+            return
+        }
+        guard !visiting || now >= nextVisit else { return }
+        // Asked again now and then: a helper that ended in between is started once more.
+        visiting = true; nextVisit = now.addingTimeInterval(20)
+        Task { _ = await driver.look() }
+    }
+    /// Another program setting the flag takes the fans within seconds; the helper waits a minute on top of that.
+    static let flagGrace: TimeInterval = 10, flagGiveUp: TimeInterval = 300
+    /// The flag stays although the helper had the time to undo it: no promise about it may be made any more.
+    var flagStuck: Bool { flagLeftSince.map { measuredAt.timeIntervalSince($0) > FanController.strayPatience * 2 } ?? false }
     /// After another program left the fans taken.
     func forceTakeOver() { takeOver = true; retry = .distantPast; control(at: Steady.now) }
 

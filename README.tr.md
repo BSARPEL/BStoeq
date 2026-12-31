@@ -31,8 +31,6 @@ BStoeq, menü çubuğunu derli toplu tutar ve normalde her biri ayrı bir uygula
   <a href="docs/guide/temperature-and-fans.tr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-fans-tr-dark.webp"><img src="docs/images/card-fans-tr-light.webp" width="416" alt="Sıcaklık ve fan. Sıcaklıklar ve fan hızı menü çubuğunda. Fanları elle ya da kurallarla yönet."></picture></a>
 </p>
 
-> **Not:** Araç kutusu ve sıcaklık sayfası 2.3.1 sürümünden yeni olduğu için hazır pakette henüz yok. Sonraki sürümü beklemeden kullanmak için `./scripts/install.sh` ile kaynaktan kur; ayrıntılar [kurulum kılavuzunda](docs/INSTALL.tr.md#otomatik-kurulum).
-
 ## GitHub’dan kurulum
 
 BStoeq için **Apple Silicon işlemcili bir Mac ve macOS 27.0 veya üstü** gerekir. İkisini de **Apple menüsü → Bu Mac Hakkında** bölümünde görürsün: çipin adı “Apple” ile başlamalı, örneğin Apple M1.

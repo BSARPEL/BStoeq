@@ -516,7 +516,7 @@ struct ConvertView<WatchFolders: View>: View {
             VStack(alignment: .leading, spacing: 9) {
                 step(1, L("Dosyayı sürüklemeye başla, sonra %@ tuşuna bas.", settings.trigger.glyph))
                 step(2, L("Açılan halkada bir dilime bırak."))
-                step(3, L("Sonuç özgün dosyanın yanına kaydedilir; vazgeçmek için ortaya bırak."))
+                step(3, ConversionCardPolicy.ringResultStep(location: options.location, localizer: model.localizer))
             }.frame(maxWidth: .infinity, alignment: .leading).padding(17).padding(.leading, 41)
                 .opacity(settings.donutEnabled ? 1 : 0.5)
         }
@@ -581,7 +581,7 @@ struct ConvertView<WatchFolders: View>: View {
             }.labelsHidden().frame(width: 140).accessibilityIdentifier("convert-image-quality")
         }
         Divider().padding(.leading, 52)
-        row(L("Meta verileri koru"), L("Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV, AIFF ve FLAC sonuçlarında etiketler kaybolabilir."), symbol: "info.circle") {
+        row(L("Meta verileri koru"), L("Tarih, konum, kamera bilgisi ve ses etiketleri sonuca aktarılır. WAV ve AIFF sonuçlarında etiketler kaybolur."), symbol: "info.circle") {
             Toggle(L("Meta verileri koru"), isOn: binding(\.converter.options.keepMetadata)).toggleStyle(.switch)
                 .controlSize(.small).labelsHidden().accessibilityIdentifier("convert-keep-metadata")
         }

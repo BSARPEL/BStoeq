@@ -43,11 +43,10 @@ public enum TextTransform: String, CaseIterable, Sendable {
         case .random:
             return text.map { coin() ? String($0).uppercased(with: locale) : String($0).lowercased(with: locale) }.joined()
         case .trimLines: return Self.eachLine(text) { $0.trimmingCharacters(in: .whitespaces) }
-        case .removeEmptyLines:
-            return Self.lines(text).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.joined(separator: "\n")
+        case .removeEmptyLines: return Self.reorderLines(text) { $0.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty } }
         case .removeDuplicateLines:
             var seen = Set<String>()
-            return Self.lines(text).filter { seen.insert($0).inserted }.joined(separator: "\n")
+            return Self.reorderLines(text) { $0.filter { seen.insert($0).inserted } }
         case .sortLines:
             return Self.reorderLines(text) { $0.sorted { $0.compare($1, options: [.caseInsensitive, .numeric], locale: locale) == .orderedAscending } }
         case .reverseLines: return Self.reorderLines(text) { $0.reversed() }
@@ -59,11 +58,12 @@ public enum TextTransform: String, CaseIterable, Sendable {
         text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
     }
     private static func eachLine(_ text: String, _ body: (String) -> String) -> String { lines(text).map(body).joined(separator: "\n") }
-    /// The line break at the end closes the last line and stays there; it is no line of its own.
+    /// The line break at the end closes the last line and stays there; it is no line of its own. With no line left there is nothing to close.
     private static func reorderLines(_ text: String, _ body: ([String]) -> [String]) -> String {
         var all = lines(text); let closed = all.count > 1 && all.last == ""
         if closed { all.removeLast() }
-        return body(all).joined(separator: "\n") + (closed ? "\n" : "")
+        let kept = body(all)
+        return kept.joined(separator: "\n") + (closed && !kept.isEmpty ? "\n" : "")
     }
 
     private static func capitalizeFirst(_ word: String, locale: Locale) -> String {
@@ -71,18 +71,20 @@ public enum TextTransform: String, CaseIterable, Sendable {
         return String(first).uppercased(with: locale) + word.dropFirst()
     }
 
-    /// A letter after an apostrophe stays small: "don't" must not become "Don'T".
+    /// A letter after an apostrophe stays small: "don't" must not become "Don'T". Each word is lowered whole, because a letter
+    /// can depend on its neighbours: the Greek sigma at the end of a word is "ς", elsewhere "σ".
     private static func capitalizeWords(_ text: String, locale: Locale) -> String {
-        var result = "", inside = false
-        for character in text {
-            if character.isLetter || character.isNumber {
-                result += inside ? String(character).lowercased(with: locale) : String(character).uppercased(with: locale)
-                inside = true
-            } else {
-                result.append(character)
-                if !"'’".contains(character) { inside = false }
-            }
+        var result = "", word = ""
+        func close() {
+            guard let first = word.first else { return }
+            let lower = word.lowercased(with: locale), firstLower = String(first).lowercased(with: locale)
+            result += String(first).uppercased(with: locale) + (lower.hasPrefix(firstLower) ? lower.dropFirst(firstLower.count) : word.dropFirst().lowercased(with: locale)[...])
+            word = ""
         }
+        for character in text {
+            if character.isLetter || character.isNumber || !word.isEmpty && "'’".contains(character) { word.append(character) } else { close(); result.append(character) }
+        }
+        close()
         return result
     }
 

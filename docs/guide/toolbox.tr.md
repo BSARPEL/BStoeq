@@ -2,8 +2,6 @@
 
 [← Kullanım kılavuzu](../GUIDE.tr.md) · [English](toolbox.md) / **Türkçe**
 
-> Bu sayfa 2.3.1 sürümünden yeni olduğu için hazır pakette henüz yok. Sonraki sürümü beklemeden kullanmak için [kaynaktan kur](../INSTALL.tr.md#otomatik-kurulum).
-
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/guide-toolbox-tr-dark.webp">

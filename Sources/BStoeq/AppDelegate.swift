@@ -73,6 +73,8 @@ import ConvertCore
         model.shouldKeepRevealed = { [weak self] in
             self?.revealPanel.containsPointer == true || self?.menuAccess.isInteracting == true
         }
+        model.menuOpenInApps = { RevealedMenuProbe.isOpen(bundleIDs: $0) }
+        model.onReveal = { RevealedMenuProbe.noteWindows() }
         menuAccess.onUnavailable = { [weak self] in
             self?.model.notice = UserMessage("Uygulamanın simgesi üst çubukta gösterildi. Menüsü otomatik açılmıyorsa simgeye tıkla.")
         }

@@ -2,8 +2,6 @@
 
 [← User guide](../GUIDE.md) · **English** / [Türkçe](temperature-and-fans.tr.md)
 
-> This page is newer than release 2.3.1, so the download does not have it yet. To use it before the next release, [install from source](../INSTALL.md#automatic-setup).
-
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../images/guide-climate-en-dark.webp">
@@ -32,7 +30,7 @@ Under **Options** you can offer **Full speed** instead of Manual, and rules that
 
 Percentages count from the lowest speed of a fan to its highest. While BStoeq runs the fans they therefore always turn, even where macOS would let them stand still. If they should rest more often, choose **System** or delete the rules with the lowest thresholds.
 
-macOS stops reacting to heat while another program holds the fans. The helper therefore has rules of its own: it accepts only speeds the fans are made for, goes to full speed when the average of the processor or the graphics reaches 95&nbsp;°C, and gives the fans back to macOS when BStoeq quits or hangs and before the Mac sleeps. It takes orders only from the copy of BStoeq that installed it. After an update of the downloaded package, the page asks you to install the helper again. Use only one fan program at a time; if another one holds the fans, BStoeq says so and waits.
+macOS stops reacting to heat while another program holds the fans. The helper therefore has rules of its own: it accepts only speeds the fans are made for, goes to full speed when the average of the processor or the graphics reaches 95&nbsp;°C, and gives the fans back to macOS when BStoeq quits or hangs and before the Mac sleeps. It takes orders only from the copy of BStoeq that installed it. After an update of the downloaded package, the page asks you to install the helper again. Use only one fan program at a time; if another one holds the fans, BStoeq says so and waits. If a program leaves behind only the setting that keeps macOS away from the fans, the helper undoes it after a minute, so that macOS reacts to heat again. BStoeq notices this while it measures the temperatures; with the settings it starts with, it does so all the time it is open.
 
 The same page sends **alerts** on the screen and through your own mail account, writes a **CSV log**, and shows **diagnostics**: battery health, the last shutdown, sensors and fans that do not behave. Before you delete BStoeq, remove the helper under **Options → Remove…**.
 

@@ -213,7 +213,7 @@ struct ToolAlert: Identifiable {
     private func play(_ name: String?, once: Bool) {
         silence()
         // A copy: the named sound is shared, and a preview would go on looping.
-        guard let name, let sound = NSSound(named: name)?.copy() as? NSSound else { return }
+        guard let name, let sound = ToolSounds.sound(named: name)?.copy() as? NSSound else { return }
         sound.loops = !once; sound.play(); self.sound = sound
         soundEnds = Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.silence() } }
     }

@@ -31,9 +31,6 @@ BStoeq keeps your menu bar tidy and takes over the jobs you would otherwise inst
   <a href="docs/guide/temperature-and-fans.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/card-fans-en-dark.webp"><img src="docs/images/card-fans-en-light.webp" width="416" alt="Temperature and fans. Temperatures and fan speed in the menu bar. Run the fans yourself or by rules."></picture></a>
 </p>
 
-> [!NOTE]
-> The toolbox and the temperature page are newer than release 2.3.1, so the download does not have them yet. To use them before the next release, install from source with `./scripts/install.sh`; the [setup guide](docs/INSTALL.md#automatic-setup) explains how.
-
 ## Installing from GitHub
 
 BStoeq needs **a Mac with Apple Silicon and macOS 27.0 or later**. **Apple menu → About This Mac** shows both: the name of the chip must begin with “Apple”, for example Apple M1.

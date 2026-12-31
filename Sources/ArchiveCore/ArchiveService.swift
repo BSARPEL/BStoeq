@@ -40,13 +40,14 @@ public struct ArchiveService: Sendable {
         let result = try await ProcessRunner.run(tool: tool, arguments: args, password: password, control: control)
         var listing = try ListingParser.parse(result, turkish: turkish)
         if listing.format == "HFS" {
-            // The parser has already dropped the carriage return at the end of the first name.
-            let hidden = Self.hfsSystemFolders.map { $0.trimmingCharacters(in: .newlines) }
             listing.entries.removeAll { entry in
                 let parts = entry.path.split(separator: "/")
-                return parts.count > 1 && hidden.contains(String(parts[1]))
+                return parts.count > 1 && Self.hfsSystemFolders.contains(String(parts[1]))
             }
         }
+        // Finder's Compress, ditto and tar pack the custom icon of a folder, and its attributes with tar. Nobody sees these files, and
+        // their carriage return is a control character that a folder must not get. Extraction leaves them out, too.
+        listing.entries.removeAll { !$0.isDirectory && Self.iconFiles.contains(($0.path as NSString).lastPathComponent) }
         if listing.format == "zip" {
             let count = listing.entries.count
             listing.entries.removeAll { $0.path.split(separator: "/").first == Self.finderFolder[...] }
@@ -59,6 +60,9 @@ public struct ArchiveService: Sendable {
     }
     /// Bookkeeping folders in the root of every HFS+ volume. Finder never shows them.
     private static let hfsSystemFolders = [".HFS+ Private Directory Data\r", "[HFS+ Private Data]"]
+    /// Folders with these extensions are one document or program in Finder, which a folder without the extension is not.
+    static let packageExtensions: Set<String> = ["app", "appex", "bundle", "framework", "plugin", "kext", "pkg", "mpkg", "prefpane", "qlgenerator", "saver",
+                                                 "service", "pages", "numbers", "key", "rtfd", "download", "playground", "xcodeproj", "xcworkspace", "photoslibrary"]
     /// Finder puts the extended attributes of a ZIP's files here. Only macOS itself can put them back.
     private static let finderFolder = "__MACOSX"
     public func test(_ archive: URL, password: String = "", control: JobControl,
@@ -119,6 +123,7 @@ public struct ArchiveService: Sendable {
             args += volumes.flatMap { volume in Self.hfsSystemFolders.map { "-x!" + volume + "/" + $0 } }
         }
         if listing.format == "zip" { args += ["-x!" + Self.finderFolder] }
+        args += Self.iconFiles.map { "-xr!" + $0 }
         if !paths.isEmpty {
             let selections = selectedEntries.map(\.stored)
             let file = stage.appendingPathComponent("selections.txt")
@@ -154,11 +159,11 @@ public struct ArchiveService: Sendable {
                         ".gz", ".bz2", ".xz", ".lzma", ".z", ".cab", ".iso", ".dmg", ".xar", ".arj", ".wim", ".deb", ".rpm", ".jar", ".war", ".cpio", ".lzh"]
         if let suffix = suffixes.first(where: { name.lowercased().hasSuffix($0) }) {
             name.removeLast(suffix.count)
+            // Movie.part1.rar is the first volume of Movie, as Movie.7z.001 is.
+            if suffix == ".rar", let part = name.firstMatch(of: #/(?i)\.part\d+$/#) { name.removeSubrange(part.range) }
         }
         // Foo.app.zip holds Foo.app. A plain folder of that name would look like a broken app in Finder.
-        let packages: Set<String> = ["app", "appex", "bundle", "framework", "plugin", "kext", "pkg", "mpkg", "prefpane", "qlgenerator", "saver", "service",
-                                     "pages", "numbers", "key", "rtfd", "download", "playground", "xcodeproj", "xcworkspace", "photoslibrary"]
-        if packages.contains((name as NSString).pathExtension.lowercased()) { name = (name as NSString).deletingPathExtension }
+        if packageExtensions.contains((name as NSString).pathExtension.lowercased()) { name = (name as NSString).deletingPathExtension }
         return name.isEmpty ? "Archive" : name
     }
 
@@ -294,6 +299,8 @@ public struct ArchiveService: Sendable {
     /// Finder keeps a folder's custom icon in a hidden file with this name. No other system can
     /// use it and its control character would make the archive unreadable, so it stays out.
     private static let iconFile = "Icon\r"
+    /// The icon file and the one in which tar keeps its attributes.
+    private static let iconFiles: Set = [iconFile, "._" + iconFile]
     private func isIconFile(_ url: URL) -> Bool {
         url.lastPathComponent == Self.iconFile && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
@@ -410,7 +417,10 @@ public struct ArchiveService: Sendable {
             args += ["--", result.path] + names
             _ = try await ProcessRunner.run(tool: rarTool, arguments: args, directory: root, password: password, control: control, output: output)
         } else if [.tarGzip, .tarBzip, .tarXZ].contains(options.format) {
-            let intermediate = stage.appendingPathComponent("payload.tar")
+            // The gzip header keeps this name, and other programs unpack the TAR under it.
+            var inner = (target.lastPathComponent as NSString).deletingPathExtension
+            if !inner.lowercased().hasSuffix(".tar") { inner += ".tar" }
+            let intermediate = stage.appendingPathComponent(inner)
             _ = try await ProcessRunner.run(tool: tool, arguments: ["a", "-ttar", "-sccUTF-8", "-bsp1"] + inputArgs +
                 ["--", intermediate.path], directory: root, control: control, output: output)
             let format = options.format == .tarGzip ? "gzip" : options.format == .tarBzip ? "bzip2" : "xz"
@@ -504,6 +514,9 @@ public struct ArchiveService: Sendable {
             let name = (path as NSString).lastPathComponent
             return [path, path.dropLast(name.count) + "._" + name].map { Self.finderFolder + "/" + $0 }
         }
+        // The engine tells names apart by their bytes, a Mac folder does not by their case. An archive that could be unpacked
+        // here must stay so; one from another system that already holds README and Readme may still be changed.
+        let caseInsensitive = (try? ArchiveSafety.validateDestinations(listing.entries, caseSensitive: false)) != nil
         let isDone: (ArchiveListing) -> Bool
         switch operation {
         case .add(let inputs):
@@ -515,23 +528,41 @@ public struct ArchiveService: Sendable {
             guard !files.isEmpty else { throw ArchiveError.message("NO_SELECTION") }
             // "./name" and "name" are the same place. The new file replaces the old entry, and a
             // folder is merged into the old one, as 7-Zip does for names without the "./".
-            // Strings compare equal whatever form their accents have; the engine needs the stored one.
-            var plain: Set<String> = [], dotted: [String: (stored: String, isFolder: Bool)] = [:]
+            // Strings compare equal whatever form their accents have; the engine needs the stored one. Where the window
+            // asks to replace README.TXT for "./readme.txt", the keys ignore case, too.
+            func key(_ name: some StringProtocol) -> String { caseInsensitive ? Self.folded(String(name)) : String(name) }
+            var plain: [String: String] = [:], dotted: [String: (stored: String, isFolder: Bool)] = [:]
             for entry in listing.entries {
                 let parts = entry.path.split(separator: "/", maxSplits: 2).map(String.init)
-                if parts.first != ".", let name = parts.first { plain.insert(name) }
-                else if parts.count > 1 { dotted[parts[1]] = (parts[1], parts.count > 2 || entry.isDirectory) }
+                if parts.first != ".", let name = parts.first { plain[key(name)] = plain[key(name)] ?? name }
+                else if parts.count > 1 { dotted[key(parts[1])] = (parts[1], parts.count > 2 || entry.isDirectory) }
             }
-            let names = Set(files.map(\.lastPathComponent))
+            let names = Set(files.map { key($0.lastPathComponent) })
             let replaced = names.filter { dotted[$0]?.isFolder == false }, merged = names.filter { dotted[$0]?.isFolder == true }
-            if let twice = merged.first(where: plain.contains) { throw ArchiveError.message("ARCHIVE_PATH_CONFLICT: ./" + twice) }
-            try await spellOut(listing.entries.filter { $0.path.split(separator: "/").first { $0 != "." }.map { names.contains(String($0)) } ?? false })
-            if !replaced.isEmpty { try await remove(replaced.map { "./" + dotted[$0]!.stored }) }
-            if !merged.isEmpty { try await engine("rn", merged.flatMap { ["./" + dotted[$0]!.stored, dotted[$0]!.stored] }) }
-            // Entries that differ from what is added only in the form of their accents take the form of the new
+            // Earlier versions put "Docs" beside "./docs". Renaming "./docs" would list that folder twice under the name being
+            // added, so its contents move into the plain folder and its own entry goes. Both unpacked to the same place before.
+            var moved: [String: String] = [:]
+            for name in merged { if let target = plain[name] { moved["./" + dotted[name]!.stored] = target } }
+            func place(_ path: String) -> String? {
+                guard let slash = path.dropFirst(2).firstIndex(of: "/"), let target = moved[String(path[..<slash])] else { return nil }
+                return target + path[slash...]
+            }
+            // Old Windows names the case renames below touch must be readable first, or rn finds nothing under them.
+            try await spellOut(listing.entries.filter { $0.path.split(separator: "/").first { $0 != "." }.map { names.contains(key($0)) } ?? false })
+            let removed = Set(replaced.map { "./" + dotted[$0]!.stored })
+            if !removed.isEmpty { try await remove(Array(removed)) }
+            // A folder takes its contents along, so only the first level under a moved folder is renamed.
+            let children = Set(listing.entries.filter { place($0.path) != nil }.map { $0.path.split(separator: "/", maxSplits: 3).prefix(3).joined(separator: "/") })
+            let renames = merged.filter { plain[$0] == nil }.flatMap { ["./" + dotted[$0]!.stored, dotted[$0]!.stored] } + children.flatMap { [$0, place($0)!] }
+            if !renames.isEmpty { try await engine("rn", renames) }
+            let emptied = Set(listing.entries.map(\.path).filter { moved[$0] != nil })
+            if !emptied.isEmpty { try await remove(Array(emptied)) }
+            // Entries that differ from what is added only in the form of their accents, or in case, take the form of the new
             // ones first. The engine compares bytes and would otherwise put the new file beside the old one.
             let added = Self.names(of: files)
-            for (old, new) in Self.respelled(listing.entries.map { $0.path.hasPrefix("./") ? String($0.path.dropFirst(2)) : $0.path }, like: added) {
+            let paths = listing.entries.filter { !removed.contains($0.path) && !emptied.contains($0.path) }
+                .map { place($0.path) ?? ($0.path.hasPrefix("./") ? String($0.path.dropFirst(2)) : $0.path) }
+            for (old, new) in Self.respelled(paths, like: added, ignoringCase: caseInsensitive) {
                 try await engine("rn", [old, new])
             }
             func size(_ file: URL) -> Int64? { (try? fm.attributesOfItem(atPath: file.path))?[.size] as? Int64 }
@@ -564,7 +595,7 @@ public struct ArchiveService: Sendable {
                 guard entry.path == old || entry.path.hasPrefix(old + "/") else { return entry }
                 return ArchiveEntry(path: new + entry.path.dropFirst(old.count), isDirectory: entry.isDirectory)
             }
-            try ArchiveSafety.validateDestinations(renamed, caseSensitive: true)
+            try ArchiveSafety.validateDestinations(renamed, caseSensitive: !caseInsensitive)
             try await spellOut(moved)
             try await engine("rn", [old, new] + zip(finderFiles(of: old), finderFiles(of: new)).flatMap { [$0, $1] })
             isDone = { result in
@@ -573,7 +604,9 @@ public struct ArchiveService: Sendable {
             }
         }
         // 7-Zip also returns success when no name matched. Never replace the original with an unchanged copy.
-        guard isDone(try await list(copy, password: password, control: control)) else { throw ArchiveError.message("EDIT_NOT_APPLIED") }
+        let result = try await list(copy, password: password, control: control)
+        guard isDone(result) else { throw ArchiveError.message("EDIT_NOT_APPLIED") }
+        if caseInsensitive { try ArchiveSafety.validateDestinations(result.entries, caseSensitive: false) }
         _ = try await test(copy, password: password, control: control)
         try control.check()
         let now = try fm.attributesOfItem(atPath: archive.path)
@@ -596,15 +629,19 @@ public struct ArchiveService: Sendable {
         return result
     }
 
-    /// The renames that give stored paths the spelling of `names`, keyed by any spelling. Folders come before
-    /// what is in them, and each old path already has its folders renamed.
-    static func respelled(_ paths: [String], like names: [String: String]) -> [(String, String)] {
+    /// A name as a Mac folder compares it, whatever the language of the user.
+    private static func folded(_ path: String) -> String { path.folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX")) }
+
+    /// The renames that give stored paths the spelling of `names`, keyed by any spelling, and with `ignoringCase` by any case, too.
+    /// Folders come before what is in them, and each old path already has its folders renamed.
+    static func respelled(_ paths: [String], like names: [String: String], ignoringCase: Bool = false) -> [(String, String)] {
+        let anyCase = ignoringCase ? Dictionary(names.values.map { (folded($0), $0) }, uniquingKeysWith: { first, _ in first }) : [:]
         var result: [(String, String)] = [], seen = Set<String>()
         for path in paths {
             var stored = "", wanted = ""
             for part in path.split(separator: "/") {
                 stored = wanted.isEmpty ? String(part) : wanted + "/" + part
-                wanted = names[stored] ?? stored
+                wanted = names[stored] ?? anyCase[folded(stored)] ?? stored
                 if !stored.utf8.elementsEqual(wanted.utf8), seen.insert(stored).inserted { result.append((stored, wanted)) }
             }
         }

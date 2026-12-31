@@ -67,6 +67,12 @@ struct DuplicateTrashSummary: Equatable {
             problem = UserMessage("Bu klasör taranamadı. BStoeq’in bu klasöre erişim izni olmayabilir.")
             return
         }
+        // The scan would find nothing in there; an empty result would read as "no copies".
+        guard !DuplicateFinder.isLeftOut(path, home: home, ownBundle: ownBundle) else {
+            phase = .idle; folder = nil
+            problem = UserMessage("Kitaplık klasörü ve macOS’a ait klasörler taranmaz: içlerindeki kopyalar onları oraya koyan yazılımlara ait. Başka bir klasör seç.")
+            return
+        }
         generation += 1
         let generation = generation
         folder = path; phase = .scanning; progress = DuplicateScanProgress(); problem = nil
