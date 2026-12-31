@@ -407,6 +407,17 @@ final class CapturePlanTests: XCTestCase {
     }
 }
 
+final class ToolboxCaptureRegressionTests: XCTestCase {
+    /// cap-1: a screen that has gone since the page opened gives way to the main one, or to the only one left.
+    func testAGoneScreenGivesWayToOneThatIsThere() {
+        XCTAssertEqual(RecordPlan.display(2, among: [1, 2], main: 1), 2)
+        XCTAssertEqual(RecordPlan.display(2, among: [1], main: 1), 1)
+        XCTAssertEqual(RecordPlan.display(1, among: [3], main: 3), 3)
+        XCTAssertEqual(RecordPlan.display(1, among: [4, 3], main: 9), 4)
+        XCTAssertNil(RecordPlan.display(1, among: [], main: 1))
+    }
+}
+
 final class ToolboxSettingsTests: XCTestCase {
     func testABrokenFieldFallsBackAlone() throws {
         let json = #"{"favorites":["timer","timer","checksum"],"workMinutes":"viel","restMinutes":7,"gifWidth":999999,"captureFolder":"relativ","focusDim":7,"clipboardDays":0,"sleepMinutes":0}"#

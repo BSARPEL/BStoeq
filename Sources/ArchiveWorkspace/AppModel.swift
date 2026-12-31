@@ -392,8 +392,10 @@ struct CompressionProfile: Codable, Identifiable { var id = UUID(); var name: St
     }
     /// Whether adding these files touches existing root entries. TARs made from "." store them as "./name".
     func hasEntries(matching inputs: [URL]) -> Bool {
-        let names = Set(inputs.map(\.lastPathComponent))
-        return listing.entries.contains { entry in entry.path.split(separator: "/").first { $0 != "." }.map { names.contains(String($0)) } ?? false }
+        // The archive takes Readme.txt in place of README.txt, as a Mac folder would.
+        func folded(_ name: some StringProtocol) -> String { name.folding(options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX")) }
+        let names = Set(inputs.map { folded($0.lastPathComponent) })
+        return listing.entries.contains { entry in entry.path.split(separator: "/").first { $0 != "." }.map { names.contains(folded($0)) } ?? false }
     }
     func edit(_ operation: ArchiveService.Edit) {
         guard !busy, canEdit, let archive else { return }

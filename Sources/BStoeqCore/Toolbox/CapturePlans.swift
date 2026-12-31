@@ -29,6 +29,15 @@ public enum ScreenshotPlan {
     }
 }
 
+/// The screen a screen recording films.
+public enum RecordPlan {
+    /// The page keeps the screen chosen when it opened, and hides its picker once only one is left. A screen unplugged
+    /// or closed since then would fail every start, so the main screen, or else the first one there is, takes its place.
+    public static func display(_ chosen: CGDirectDisplayID, among online: [CGDirectDisplayID], main: CGDirectDisplayID) -> CGDirectDisplayID? {
+        online.contains(chosen) ? chosen : online.contains(main) ? main : online.first
+    }
+}
+
 public struct GIFPlan: Equatable, Sendable {
     public static let maximumFrames = 900
     public var times: [Double]

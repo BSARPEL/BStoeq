@@ -9,6 +9,8 @@ enum ToolSounds {
         let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? [] }
         return Set(files.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .audio) == true }.map { $0.deletingPathExtension().lastPathComponent }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
+    /// The sound to ring: a chosen one whose file is gone, or that came from another Mac, would leave an alarm silent, so macOS's own Glass stands in.
+    static func sound(named name: String, load: (String) -> NSSound? = { NSSound(named: $0) }) -> NSSound? { load(name) ?? load("Glass") }
 }
 
 struct SoundPicker: View {

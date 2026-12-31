@@ -12,7 +12,7 @@ import Foundation
 
 public enum FanHelper {
     /// Raise it with every change of the helper; the app then offers to replace the installed one.
-    public static let version = 1
+    public static let version = 2
     public static let label = "local.barlet.fanhelper"
     public static let executable = "BStoeqFanHelper"
     public static let toolPath = "/Library/PrivilegedHelperTools/local.barlet.fanhelper"
@@ -55,7 +55,8 @@ public final class FanService: NSObject, FanHelperProtocol, NSXPCListenerDelegat
             beat += 1
             let hurry = [.taking, .releasing].contains(self.controller.state)
             if hurry || beat % 4 == 0 { self.controller.tick() }
-            let resting = [.idle, .busy, .refused].contains(self.controller.state)
+            // Ended now, it would leave behind what it alone still sets right.
+            let resting = [.idle, .busy, .refused].contains(self.controller.state) && !self.controller.unsettled
             if self.connections > 0 || !resting { self.lastUse = Steady.now }
             else if Steady.now.timeIntervalSince(self.lastUse) > 30 { self.closing = true; self.onIdle?() }
         }

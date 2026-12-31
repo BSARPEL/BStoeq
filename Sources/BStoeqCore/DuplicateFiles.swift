@@ -160,6 +160,24 @@ public enum DuplicateFinder {
         let status: stat
     }
 
+    /// Whether `folder` is one the scan does not enter: the home Library or a folder in
+    /// it, or one that belongs to macOS or to `ownBundle`. Chosen as the folder to scan,
+    /// it yields nothing, so that a copy in there is never offered. iCloud Drive and the
+    /// folders of cloud providers are the exception: macOS keeps them in the Library, yet
+    /// they hold the user's own documents, and the open panel's sidebar leads there.
+    public static func isLeftOut(_ folder: String, home: String, ownBundle: String? = nil) -> Bool {
+        isLeftOut(folder, library: DiskSafety.normalized(DiskListing.join(DiskScanner.canonicalPath(home) ?? home, "Library")),
+                  ownBundle: ownBundle)
+    }
+
+    private static func isLeftOut(_ folder: String, library: String, ownBundle: String?) -> Bool {
+        let path = DiskSafety.normalized(folder)
+        func within(_ base: String) -> Bool { path == base || path.hasPrefix(base + "/") }
+        // The roots of these stay protected by `DiskSafety.isProtected`; only what they hold may go.
+        let cloud = ["Mobile Documents", "CloudStorage"].contains { within(library + "/" + $0) }
+        return within(library) && !cloud || DiskSafety.isSealed(path, ownBundle: ownBundle)
+    }
+
     /// Finds files below `root` with the same content.
     ///
     /// Hidden items, packages such as apps and photo libraries, and the home Library
@@ -325,6 +343,11 @@ public enum DuplicateFinder {
                     folders.append(path)
                 } else {
                     sawRoot = true
+                    // Being chosen does not make the Library or a folder of macOS any less theirs.
+                    if isLeftOut(root, home: home, ownBundle: ownBundle) {
+                        fts_set(stream, entry, FTS_SKIP)
+                        continue
+                    }
                     folders.append(root)
                 }
                 entry.pointee.fts_number = entered
@@ -409,13 +432,15 @@ public enum DuplicateFinder {
                              moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> DuplicateTrashResult {
         var result = DuplicateTrashResult()
         var done = 0
+        let library = DiskSafety.normalized(DiskListing.join(DiskScanner.canonicalPath(home) ?? home, "Library"))
         for group in groups {
             let chosen = group.files.filter { selection.contains($0.id) }
             let kept = group.files.filter { !selection.contains($0.id) }
             for file in chosen {
                 if isCancelled() { return result }
                 defer { done += 1; progress(done) }
-                guard !DiskSafety.isProtected(file.path, home: home, volumes: mountPoints, ownBundle: ownBundle) else {
+                guard !DiskSafety.isProtected(file.path, home: home, volumes: mountPoints, ownBundle: ownBundle),
+                      !isLeftOut(file.path, library: library, ownBundle: ownBundle) else {
                     result.protected.append(file)
                     continue
                 }

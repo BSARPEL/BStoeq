@@ -19,6 +19,8 @@ enum FanInstallation: Equatable {
     var installation: FanInstallation { get }
     /// nil: the helper does not answer.
     func hold(_ speeds: [Double], force: Bool) async -> (state: FanController.State, overheated: Bool)?
+    /// Starts the helper if need be and keeps it running until `release`, without asking for any fan. nil: it does not answer.
+    func look() async -> FanController.State?
     func release()
     func install() async throws
     func remove() async throws
@@ -58,6 +60,20 @@ enum FanInstallation: Equatable {
         }
         if answer == nil { disconnect() }
         return answer
+    }
+    func look() async -> FanController.State? {
+        let answer: (state: FanController.State, overheated: Bool)? = await withCheckedContinuation { continuation in
+            let once = Once { continuation.resume(returning: $0) }
+            guard let proxy = proxy({ once.call(nil) }) else { once.call(nil); return }
+            // An older helper answers as well; its version makes the installation outdated, as at the first contact.
+            proxy.status { [weak self] version, state, hot in
+                Task { @MainActor in if version != FanHelper.version { self?.wrongVersion = true } }
+                once.call(FanController.State(rawValue: state).map { ($0, hot) })
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { once.call(nil) }
+        }
+        if answer == nil { disconnect() }
+        return answer?.state
     }
     private final class Once: @unchecked Sendable {
         typealias Answer = (state: FanController.State, overheated: Bool)?

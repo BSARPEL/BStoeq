@@ -129,7 +129,7 @@ import BStoeqCore
         }
     }
 
-    func recordScreen(_ display: CGDirectDisplayID) { begin("Ekran kaydı") { try await self.filter(display: display, area: nil) } }
+    func recordScreen(_ display: CGDirectDisplayID) { begin("Ekran kaydı") { try await self.filter(display: display, area: nil, standIn: true) } }
     func recordWindow(_ id: CGWindowID) {
         begin("Pencere kaydı") {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -153,8 +153,10 @@ import BStoeqCore
     }
 
     private typealias Source = (filter: SCContentFilter, area: CGRect?, scale: CGFloat, size: CGSize)
-    private func filter(display id: CGDirectDisplayID, area: CGRect?) async throws -> Source {
+    /// An area belongs to the screen it was drawn on, so only a whole screen may be filmed on another one.
+    private func filter(display id: CGDirectDisplayID, area: CGRect?, standIn: Bool = false) async throws -> Source {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let id = standIn ? RecordPlan.display(id, among: content.displays.map(\.displayID), main: CGMainDisplayID()) : id
         guard let display = content.displays.first(where: { $0.displayID == id }) else { throw ToolError.message("Ekran bulunamadı.") }
         let filter = SCContentFilter(display: display, excludingWindows: [])
         return (filter, area, CGFloat(filter.pointPixelScale), area?.size ?? CGSize(width: display.width, height: display.height))

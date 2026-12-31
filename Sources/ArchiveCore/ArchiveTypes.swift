@@ -52,7 +52,8 @@ public struct ArchiveListing: Sendable {
 
     public func children(of directory: String, search: String = "") -> [ArchiveEntry] {
         if !search.isEmpty {
-            return entries.filter { $0.path != "." && $0.path.matchesSearch(search) }
+            // The guide promises a search by name: a folder whose name matches must not bring along everything in it.
+            return entries.filter { $0.path != "." && $0.name.matchesSearch(search) }
         }
         // tar -C folder -cf archive.tar . records the root as ".". Hide that extra
         // navigation level while keeping the exact stored names for engine selections.
@@ -113,7 +114,9 @@ enum DOSNames {
 
 public enum ListingParser {
     public static func parse(_ text: String, turkish: Bool = false) throws -> ArchiveListing {
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+        // 7-Zip ends its lines with "\n" alone here. A carriage return is part of a name, as in Finder's "Icon\r", and has to stay for
+        // the engine to find it again. Only a list whose own lines end in "\r\n" loses one per line.
+        let normalized = text.contains("\r\n----------\r\n") ? text.replacingOccurrences(of: "\r\n", with: "\n") : text
         // The last one: an archive's comment comes before it and can hold such a line, too.
         guard let divider = normalized.range(of: "\n----------\n", options: .backwards) else {
             throw ArchiveError.message("INVALID_ARCHIVE_LIST")

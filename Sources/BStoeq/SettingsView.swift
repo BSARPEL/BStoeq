@@ -406,7 +406,7 @@ struct SettingsView: View {
             settingsCard(L("AKILLI GÖRÜNÜRLÜK")) {
                 settingToggle(L("Etkin uygulamayı göster"), L("Gizli bir uygulamaya geçtiğinde onun simgesini göster. Daima gizli grubunu etkilemez."), symbol: "app.badge", key: \.showWhenActive)
             }
-            banner(L("İmlecin menü çubuğundayken veya fare düğmesine basılı tutarken otomatik gizleme bekler."), icon: "info.circle", color: Palette.accent)
+            banner(L("İmlecin menü çubuğundayken, fare düğmesine basılı tutarken veya gösterilen bir simgenin menüsü açıkken otomatik gizleme bekler."), icon: "info.circle", color: Palette.accent)
         }
     }
 

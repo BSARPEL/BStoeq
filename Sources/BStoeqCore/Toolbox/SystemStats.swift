@@ -180,9 +180,16 @@ public enum ProcessMemory {
         // An app inside another one, or started by it, that has a Dock icon of its own is listed by itself.
         let own = Set(apps.map(\.pid)), helpers = programs.filter { !own.contains($0.pid) }
         func lies(_ helper: Program, in app: (pid: pid_t, path: String?)) -> Bool { app.path.map { helper.path.hasPrefix($0 + "/") } ?? false }
+        // A helper inside such a nested app lies inside the outer one too, so only the deepest bundle that holds it gets it.
+        // Two copies of one app (started with `open -n`) hold it equally deep; then the copy macOS holds responsible gets it.
+        func owner(_ helper: Program) -> pid_t? {
+            let holders = apps.filter { lies(helper, in: $0) }, depth = holders.map { $0.path?.count ?? 0 }.max()
+            let deepest = holders.filter { ($0.path?.count ?? 0) == depth }
+            return (deepest.first { $0.pid == helper.responsible } ?? deepest.first)?.pid ?? helper.responsible
+        }
         return apps.map { app in
             guard let main = footprint(app.pid) else { return nil }
-            return helpers.filter { helper in lies(helper, in: app) || helper.responsible == app.pid && !apps.contains { lies(helper, in: $0) } }.reduce(main) { $0 + (footprint($1.pid) ?? 0) }
+            return helpers.filter { owner($0) == app.pid }.reduce(main) { $0 + (footprint($1.pid) ?? 0) }
         }
     }
 }

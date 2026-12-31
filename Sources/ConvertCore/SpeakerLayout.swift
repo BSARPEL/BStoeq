@@ -11,9 +11,11 @@ enum SpeakerLayout {
         kAudioChannelLabel_RearSurroundLeft, kAudioChannelLabel_RearSurroundRight, kAudioChannelLabel_LeftCenter, kAudioChannelLabel_RightCenter,
         kAudioChannelLabel_CenterSurround, kAudioChannelLabel_LeftSurround, kAudioChannelLabel_RightSurround,
         kAudioChannelLabel_LeftSurroundDirect, kAudioChannelLabel_RightSurroundDirect]
-    /// Eight channels are missing: that layout has inner front speakers and only one pair behind the listener.
+    /// The layouts Apple Lossless and AAC take for 3 to 8 channels. Their eight have inner front speakers and only
+    /// one pair behind the listener: the usual 7.1, with a rear and a side pair, has no place. (AAC is offered one
+    /// for it, but the writer makes it this one and leaves the rear pair silent.)
     private static let losslessTags = [kAudioChannelLayoutTag_MPEG_3_0_B, kAudioChannelLayoutTag_MPEG_4_0_B, kAudioChannelLayoutTag_MPEG_5_0_D,
-                                       kAudioChannelLayoutTag_MPEG_5_1_D, kAudioChannelLayoutTag_AAC_6_1]
+                                       kAudioChannelLayoutTag_MPEG_5_1_D, kAudioChannelLayoutTag_AAC_6_1, kAudioChannelLayoutTag_MPEG_7_1_B]
 
     /// The speaker of each channel, in the layout's order. Empty when a channel has none (discrete channels)
     /// or one that is not in the WAVE order (the ceiling, which AVAssetReader hands out as silence when asked
@@ -45,13 +47,13 @@ enum SpeakerLayout {
         }
     }
 
-    /// The smallest Apple Lossless layout with a place for every speaker, and the speakers to read for it;
-    /// nil when there is none. A rear pair is read by its own name: a reader asked for the surround pair
-    /// leaves it out, while the writer puts it into the surround places (up to 5.1; not in 6.1).
+    /// The smallest Apple Lossless or AAC layout with a place for every speaker, and the speakers to read for
+    /// it; nil when there is none. A rear pair is read by its own name: a reader asked for the surround pair
+    /// leaves it out, while the writer puts it into the surround places (up to 5.1; not in 6.1 or 7.1).
     static func lossless(for speakers: [AudioChannelLabel]) -> (tag: AudioChannelLayoutTag, reading: [AudioChannelLabel])? {
         for tag in losslessTags {
-            let wanted = tag == kAudioChannelLayoutTag_AAC_6_1 ? speakers : rearAsSurround(speakers)
             let places = self.speakers(of: tag)
+            let wanted = tag == kAudioChannelLayoutTag_AAC_6_1 || places.count == 8 ? speakers : rearAsSurround(speakers)
             guard Set(wanted).isSubset(of: places) else { continue }
             return (tag, places.map { place in wanted.firstIndex(of: place).map { speakers[$0] } ?? place })
         }

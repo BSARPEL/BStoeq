@@ -93,8 +93,11 @@ public enum FileOperations {
 
     public static func uniqueDestination(_ url: URL, isDirectory: Bool) -> URL {
         guard itemExists(url) else { return url }
-        let ext = isDirectory ? "" : url.pathExtension
-        let base = ext.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
+        // A package loses what makes it an app or a document without its extension, and "backup.tar (2).gz" is no TAR any more.
+        let last = url.pathExtension, inner = url.deletingPathExtension().pathExtension
+        let ext = isDirectory ? (ArchiveService.packageExtensions.contains(last.lowercased()) ? last : "")
+            : inner.lowercased() == "tar" && !last.isEmpty ? inner + "." + last : last
+        let base = ext.isEmpty ? url.lastPathComponent : String(url.lastPathComponent.dropLast(ext.count + 1))
         func candidate(_ suffix: String) -> URL {
             url.deletingLastPathComponent().appendingPathComponent(base + " (" + suffix + ")" + (ext.isEmpty ? "" : "." + ext))
         }

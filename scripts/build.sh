@@ -1,5 +1,8 @@
 #!/bin/zsh
 set -euo pipefail
+# Relative paths belong to the folder the script was started in.
+OUTPUT_DIR="${BSTOEQ_OUTPUT_DIR:-${BARLET_OUTPUT_DIR:-}}"
+OUTPUT_DIR="${OUTPUT_DIR:+${OUTPUT_DIR:a}}"
 cd "${0:A:h:h}"
 
 # Check the original engine and its corresponding source before signing the app copy.
@@ -15,7 +18,7 @@ for path, expected in json.loads(manifest.read_text()).items():
 PY
 swift build -c release --product BStoeqFanHelper
 BIN_DIR="$(swift build -c release --show-bin-path)"
-OUTPUT_DIR="${BSTOEQ_OUTPUT_DIR:-${BARLET_OUTPUT_DIR:-$PWD/dist}}"
+OUTPUT_DIR="${OUTPUT_DIR:-$PWD/dist}"
 mkdir -p "$OUTPUT_DIR"
 STAGING="$(mktemp -d "$OUTPUT_DIR/.bstoeq-package.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT

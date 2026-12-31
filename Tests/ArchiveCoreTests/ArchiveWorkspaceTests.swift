@@ -371,7 +371,7 @@ import ArchiveCore
 
     func testReplacePromptRecognisesDotPrefixedEntries() {
         model.listing = ArchiveListing(entries: [ArchiveEntry(path: ".", isDirectory: true), ArchiveEntry(path: "./readme.txt"), ArchiveEntry(path: "docs/a.txt")])
-        for (name, expected) in ["readme.txt": true, "docs": true, "a.txt": false] {
+        for (name, expected) in ["readme.txt": true, "docs": true, "a.txt": false, "README.TXT": true, "Docs": true] {
             XCTAssertEqual(model.hasEntries(matching: [URL(fileURLWithPath: "/x/" + name)]), expected, name)
         }
     }

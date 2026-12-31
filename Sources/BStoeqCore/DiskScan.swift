@@ -73,10 +73,35 @@ public final class DiskNode: @unchecked Sendable {
     fileprivate var measuredAt: Int64?
     /// The newest change among everything the walk saw; kept on the scanned root.
     fileprivate var latestChange: Int64 = 0
+    /// One fingerprint per file the walk counted in this folder itself, sorted; eight bytes
+    /// each, where keeping the files would cost far more. Opening or tagging a file moves its
+    /// change time, and then only this tells whether the scan counted it at its size now.
+    fileprivate var counted: [UInt64] = []
     public internal(set) var children: [DiskNode]
 
     public init(name: String, size: Int64 = 0, fileCount: Int = 0, children: [DiskNode] = []) {
         self.name = name; self.size = size; self.fileCount = fileCount; self.children = children
+    }
+
+    /// The file and the blocks it occupies. The seed of `Hasher` changes with every launch,
+    /// which does no harm: a fingerprint never outlives the tree it is kept in.
+    fileprivate static func fingerprint(_ identity: DiskFileIdentity, bytes: Int64) -> UInt64 {
+        var hasher = Hasher()
+        hasher.combine(identity); hasher.combine(bytes)
+        return UInt64(bitPattern: Int64(hasher.finalize()))
+    }
+
+    /// Whether the walk counted this file here, at this size, and has not been told since
+    /// that it left; it is forgotten, so that a file put back and taken again goes once.
+    fileprivate func forget(_ fingerprint: UInt64) -> Bool {
+        var low = 0, high = counted.count
+        while low < high {
+            let middle = (low + high) / 2
+            if counted[middle] < fingerprint { low = middle + 1 } else { high = middle }
+        }
+        guard low < counted.count, counted[low] == fingerprint else { return false }
+        counted.remove(at: low)
+        return true
     }
 }
 
@@ -206,6 +231,7 @@ public enum DiskScanner {
                     continue
                 }
                 guard let node = stack.popLast() else { continue }
+                node.counted.sort()
                 if info != FTS_DP, !node.unreadable { node.unreadable = true; unreadable += 1 }
                 if let parent = stack.last {
                     parent.size += node.size; parent.fileCount += node.fileCount; parent.linked += node.linked
@@ -233,6 +259,7 @@ public enum DiskScanner {
                 let bytes = Int64(status.st_blocks) * 512
                 folder.size += bytes; folder.fileCount += 1
                 if status.st_nlink > 1 { folder.linked += DiskLinks(size: bytes, files: 1) }
+                else { folder.counted.append(DiskNode.fingerprint(DiskFileIdentity(status), bytes: bytes)) }
                 state.bytes += bytes; state.files += 1
             }
             visited += 1
@@ -250,6 +277,7 @@ public enum DiskScanner {
         // A walk ending before the post-order entries only has partial totals.
         if !stack.isEmpty { unreadable += 1 }
         while let node = stack.popLast() {
+            node.counted.sort()
             node.containsUnmeasuredItems = true
             if let parent = stack.last { parent.size += node.size; parent.fileCount += node.fileCount; parent.linked += node.linked }
         }
@@ -417,6 +445,7 @@ public enum DiskTree {
         replacement.containsUnmeasuredItems = fresh.containsUnmeasuredItems
         replacement.measuredAt = fresh.measuredAt
         replacement.linked = fresh.linked
+        replacement.counted = fresh.counted
         return .changed(replacement)
     }
 
@@ -451,11 +480,13 @@ public enum DiskTree {
             links -= node.uncounted
             bytes = node.size - node.uncounted.size; files = node.fileCount - node.uncounted.files
         } else if !row.isDirectory, !row.linked, let size = row.size {
-            // Files are not kept by the scan. One that arrived or changed after its
-            // folder was read was never counted at this size: taking it off the totals
-            // would take it off the files that were.
+            // Files are not kept by the scan, only their fingerprints. One that arrived
+            // after its folder was read, or whose blocks changed since, was never counted
+            // at this size: taking it off the totals would take it off the files that were.
+            // Its dates prove nothing, as a copy that keeps them can rewrite it in place.
+            let counted = row.version.map { ancestors.last?.forget(DiskNode.fingerprint($0.identity, bytes: size)) == true } ?? false
             if let measuredAt = ancestors.last?.measuredAt, let version = row.version,
-               version.changedAt > measuredAt { return }
+               version.changedAt > measuredAt, !counted { return }
             // A hard-linked file was charged to one of its folders, maybe not this one,
             // and its blocks stay in use through the other names: nothing to subtract.
             bytes = size; files = 1

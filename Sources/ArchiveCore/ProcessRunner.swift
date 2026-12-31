@@ -97,6 +97,19 @@ public enum ProcessRunner {
         return unreadable ? .message("ARCHIVE_UNREADABLE") : nil
     }
 
+    /// Whether the engine says that a password is wrong or, when `sent` is false, missing. Only its own messages count: the
+    /// output also holds the archive's path, and a folder such as "Encrypted archives" says nothing about the archive.
+    static func asksForPassword(in output: String, sent: Bool) -> Bool {
+        // Progress is erased with backspaces, so a message can follow one instead of a line break.
+        let own = "\n" + (output.range(of: "\n----------\n").map { output[..<$0.lowerBound] } ?? output[...]).replacingOccurrences(of: "\u{8}", with: "\n")
+        // A message starts a line, or follows "ERROR: " or the name it is about.
+        let messages = ["Wrong password : ", "Data Error in encrypted file. Wrong password?", "CRC Failed in encrypted file. Wrong password?",
+                        "Cannot open encrypted archive. Wrong password?", "Headers Error in encrypted archive. Wrong password?"]
+        let found = messages.contains { message in ["\n", "ERROR: ", " : "].contains { own.contains($0 + message) } }
+        // The prompt is printed even when a password follows; only without one does it mean that one is missing.
+        return found || !sent && own.contains("\nEnter password")
+    }
+
     /// Process hands over every argument with its accents decomposed. Names that must match those in an archive go into a file.
     public static func run(tool: URL, arguments: [String], directory: URL? = nil,
                            password: String = "", control: JobControl,
@@ -148,11 +161,7 @@ public enum ProcessRunner {
                     if !password.isEmpty { text = text.replacingOccurrences(of: password, with: "••••") }
                     guard process.terminationStatus == 0 else {
                         // The raw text: hiding a password such as "wrong" would also hide the engine's verdict.
-                        // The prompt means a missing password only if none was sent; otherwise it is always printed.
-                        let lower = raw.lowercased()
-                        if lower.contains("wrong password") || lower.contains("encrypted archive") || (password.isEmpty && lower.contains("enter password")) {
-                            throw ArchiveError.password
-                        }
+                        if asksForPassword(in: raw, sent: !password.isEmpty) { throw ArchiveError.password }
                         if let verdict = verdict(in: raw) { throw verdict }
                         throw ArchiveError.engine(process.terminationStatus, String(text.suffix(6000)))
                     }

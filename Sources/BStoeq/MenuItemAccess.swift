@@ -132,3 +132,65 @@ import BStoeqCore
         return AXUIElementGetPid(value as! AXUIElement, &owner) == .success && owner == pid
     }
 }
+
+/// Whether an app whose icon BStoeq revealed in the menu bar has its menu or popover open.
+/// That menu belongs to another process, so BStoeq's own run loop never enters menu
+/// tracking and the pointer has left the menu bar for the dropdown.
+enum RevealedMenuProbe {
+    struct Window: Equatable { var pid: pid_t; var layer: Int; var bounds: CGRect; var alpha: Double; var number = 0 }
+
+    /// Windows above the status level on screen when the icons were last revealed. A menu
+    /// opened from a revealed icon came later; an overlay, a dimming layer or a pinned
+    /// panel of the same app that was already there would keep the icons out forever.
+    @MainActor private(set) static var present: Set<Int> = []
+
+    /// Window-server coordinates: screen origins at the top-left of the primary screen.
+    /// The status item itself is a window at status level that spans the menu bar from
+    /// its top edge; a menu or popover of it is at that level or above, hangs below,
+    /// stays clear of the screen's edges and lies under one of the app's icons.
+    static func menuOpen(_ windows: [Window], pids: Set<pid_t>, screens: [CGRect], ignoring present: Set<Int> = []) -> Bool {
+        let shown = windows.filter { window in
+            pids.contains(window.pid) && window.layer >= Int(CGWindowLevelForKey(.statusWindow)) && window.alpha > 0
+                && window.bounds.width > 0 && window.bounds.height > 0
+        }
+        func isItem(_ b: CGRect, on screen: CGRect) -> Bool { screen.intersects(b) && b.minY <= screen.minY + 1 && b.height <= 80 }
+        return shown.contains { window in
+            let b = window.bounds
+            guard !present.contains(window.number) else { return false }
+            return screens.contains { screen in
+                guard screen.intersects(b), b.minY >= screen.minY - 1, b.minY <= screen.minY + 80, !isItem(b, on: screen),
+                      b.width < screen.width, b.maxY < screen.maxY else { return false }
+                // Where the list shows the app's icons on this screen, the menu hangs from one of them.
+                let items = shown.filter { $0.pid == window.pid && isItem($0.bounds, on: screen) }.map(\.bounds)
+                return items.isEmpty || items.contains { $0.minX < b.maxX && $0.maxX > b.minX }
+            }
+        }
+    }
+
+    /// The window list needs no permission, and unlike keyboard focus it does not
+    /// mistake a revealed app's ordinary window in use for one of its menus.
+    @MainActor private static func windows(of pids: Set<pid_t>?) -> [Window] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { info -> Window? in
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pids?.contains(pid) ?? true,
+                  let layer = info[kCGWindowLayer as String] as? Int, let number = info[kCGWindowNumber as String] as? Int,
+                  let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }) else { return nil }
+            return Window(pid: pid, layer: layer, bounds: bounds, alpha: info[kCGWindowAlpha as String] as? Double ?? 1, number: number)
+        }
+    }
+
+    @MainActor static func noteWindows() {
+        let status = Int(CGWindowLevelForKey(.statusWindow))
+        present = Set(windows(of: nil).filter { $0.layer >= status }.map(\.number))
+    }
+
+    @MainActor static func isOpen(bundleIDs: Set<String>) -> Bool {
+        let pids = Set(NSWorkspace.shared.runningApplications.compactMap { app in
+            app.bundleIdentifier.flatMap { bundleIDs.contains($0) ? app.processIdentifier : nil }
+        })
+        guard !pids.isEmpty else { return false }
+        let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
+        let screens = NSScreen.screens.map { CGRect(x: $0.frame.minX, y: primaryTop - $0.frame.maxY, width: $0.frame.width, height: $0.frame.height) }
+        return menuOpen(windows(of: pids), pids: pids, screens: screens, ignoring: present)
+    }
+}

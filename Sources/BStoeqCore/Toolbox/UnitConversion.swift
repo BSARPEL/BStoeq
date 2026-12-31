@@ -64,9 +64,10 @@ public enum UnitConverter {
         .init("pt", .volume, 0.473176473, "pint", "pints"), .init("cup", .volume, 0.2365882365, "cups", "su bardağı", "bardak", "tasse"),
         .init("fl oz", .volume, 0.0295735295625, "floz", "fluid ounce", "flüssigunze"), .init("tbsp", .volume, 0.01478676478125, "yemek kaşığı", "tablespoon", "esslöffel"),
         .init("tsp", .volume, 0.00492892159375, "çay kaşığı", "teaspoon", "teelöffel"),
-        .init("m²", .area, 1, "m2", "metrekare", "square meter", "square metre", "quadratmeter"), .init("km²", .area, 1e6, "km2", "kilometrekare", "square kilometer", "square kilometre", "quadratkilometer"),
+        .init("m²", .area, 1, "m2", "sqm", "sq m", "metrekare", "square meter", "square metre", "quadratmeter"), .init("km²", .area, 1e6, "km2", "sq km", "kilometrekare", "square kilometer", "square kilometre", "quadratkilometer"),
         .init("cm²", .area, 1e-4, "cm2", "santimetrekare", "square centimeter", "square centimetre", "quadratzentimeter"), .init("ha", .area, 1e4, "hektar", "hectare"),
-        .init("dönüm", .area, 1000, "donum", "dekar"), .init("ac", .area, 4046.8564224, "acre", "acres", "akre"), .init("ft²", .area, 0.09290304, "ft2", "sqft", "square foot", "square feet", "quadratfuß"),
+        .init("dönüm", .area, 1000, "donum", "dekar"), .init("ac", .area, 4046.8564224, "acre", "acres", "akre"), .init("ft²", .area, 0.09290304, "ft2", "sqft", "sq ft", "square foot", "square feet", "quadratfuß"),
+        .init("mi²", .area, 2_589_988.110336, "mi2", "sq mi", "mil kare", "milkare", "square mile", "square miles", "quadratmeile"),
         .init("m/s", .speed, 1, "ms⁻¹", "metre/saniye", "meters per second", "metres per second", "meter pro sekunde"),
         .init("km/h", .speed, 1 / 3.6, "kmh", "km/sa", "kph", "kmsa", "kilometre/saat", "kilometers per hour", "kilometres per hour", "kilometer pro stunde", "stundenkilometer"),
         .init("km/s", .speed, 1000), .init("mph", .speed, 0.44704, "mi/h", "mil/saat", "miles per hour", "meilen pro stunde"), .init("kn", .speed, 1852.0 / 3600, "knot", "knots", "knoten", "deniz mili/saat"),
@@ -115,8 +116,8 @@ public enum UnitConverter {
         if lower.count > 4, lower.hasSuffix("s") || lower.hasSuffix("n") { spellings.append(String(lower.dropLast())) }
         var found = units.filter { $0.symbol == name } + units.filter { $0.names.contains(name) }
         found += units.filter { unit in spellings.contains(where: unit.names.contains) } + units.filter { $0.symbol.lowercased() == lower }
-        // "degrees Fahrenheit", "Grad Celsius" and "° C"; without a scale it can be Celsius.
-        if let degree = ["degrees", "degree", "deg", "grad", "°"].first(where: { (lower + " ").hasPrefix($0 + " ") }) {
+        // "degrees Fahrenheit", "Grad Celsius", "derece fahrenheit" and "° C"; without a scale it can be Celsius.
+        if let degree = ["degrees", "degree", "derece", "deg", "grad", "°"].first(where: { (lower + " ").hasPrefix($0 + " ") }) {
             let scale = String(lower.dropFirst(degree.count))
             found += meanings(scale.isEmpty ? "c" : scale).filter { $0.quantity == .temperature }
         }

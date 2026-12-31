@@ -647,7 +647,8 @@ struct Spreadsheet: Sendable {
                 path.append(name)
                 switch name {
                 case "row":
-                    rowIndex = attributes["r"].flatMap { Int($0) }.map { $0 - 1 } ?? rowIndex + 1
+                    // Not below row 0, which is skipped: Int.min - 1 would trap.
+                    rowIndex = attributes["r"].flatMap { Int($0) }.map { max($0, 0) - 1 } ?? rowIndex + 1
                     cells = []; column = -1
                 case "c":
                     column = attributes["r"].flatMap(Worksheet.column(of:)) ?? column + 1

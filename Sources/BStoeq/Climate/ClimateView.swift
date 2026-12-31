@@ -158,7 +158,9 @@ extension ClimateTool {
         case .taking: note("hourglass", .secondary, "macOS fanları bırakıyor. Bu yarım dakikayı bulabilir.")
         case .holding: note("checkmark.circle", .green, "Fanları BStoeq yönetiyor. BStoeq kapanır ya da takılırsa fanlar kendiliğinden macOS’a döner.", important: false)
         case .busy: Self.rival.map { note("exclamationmark.triangle", .orange, "Fanları şu an %@ yönetiyor. Orada fanları sisteme bırak ya da uygulamadan çık; BStoeq birazdan yeniden dener.", $0) }
-            ?? note("exclamationmark.triangle", .orange, "Fanlar başka bir programın bıraktığı ayarda duruyor.")
+            // No fan is taken, only the flag is left: nobody holds them, and the helper clears it after a minute, if the Mac lets it.
+            ?? (current && !snapshot.fans.contains(where: \.forced) ? note("exclamationmark.triangle", .orange, flagStuck ? "macOS fanları şu an ısıya göre ayarlamıyor; geride kalmış bir ayar buna engel ve BStoeq bu ayarı değiştiremedi." : "macOS fanları şu an ısıya göre ayarlamıyor; geride kalmış bir ayar buna engel. BStoeq bunu bir dakika içinde düzeltir.")
+            : note("exclamationmark.triangle", .orange, "Fanlar başka bir programın bıraktığı ayarda duruyor."))
         case .refused: note("exclamationmark.triangle", .orange, "macOS fanları şimdi bırakmadı. BStoeq birazdan yeniden dener.")
         case .releasing: note("hourglass", .secondary, "Fanlar macOS’a geri veriliyor.")
         // That macOS has them is only true once none of them is taken any more. The card itself names another program.

@@ -48,7 +48,8 @@ extension SMAppService: LoginItemService {
     }
     @Published var preferences: Preferences
     @Published var apps: [BarApp] = []
-    @Published var expanded = false
+    /// Every reveal lets the probe note what is on screen already, which no menu opened from it can be.
+    @Published var expanded = false { didSet { if expanded { onReveal?() } } }
     @Published var revealingAll = false
     @Published private(set) var arrangingMenuBar = false
     @Published private(set) var inlineMenuBarArrangement = false
@@ -90,6 +91,9 @@ extension SMAppService: LoginItemService {
     var onMenuPermissionNeeded: ((BarApp) -> Void)?
     var cancelMenuOpening: (() -> Void)?
     var shouldKeepRevealed: (() -> Bool)?
+    /// Whether one of these apps has a menu or popover open. Set by the app delegate.
+    var menuOpenInApps: ((Set<String>) -> Bool)?
+    var onReveal: (() -> Void)?
     var onBeginMenuBarArrangement: (() -> Void)?
     var onFinishMenuBarArrangement: (() -> Void)?
     private var stateBeforeArrangement: (expanded: Bool, revealingAll: Bool)?
@@ -160,6 +164,20 @@ extension SMAppService: LoginItemService {
             mode: preferences.revealMode, selectedAppID: selectedMenuAppID)
     }
     var panelPresented: Bool { !arrangingMenuBar && expanded && !revealingAll && preferences.revealMode != .menuBar && selectedMenuAppID == nil }
+    /// Icons this reveal put on the menu bar: hidden while collapsed, shown now.
+    var revealedIDs: Set<String> {
+        guard !arrangingMenuBar, expanded, !revealingAll else { return [] }
+        return VisibilityPlan.hiddenIDs(assignments: preferences.assignments, expanded: false, revealAll: false,
+            frontmost: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, showWhenActive: preferences.showWhenActive,
+            ownID: Self.bundleID, mode: preferences.revealMode).subtracting(hiddenIDs)
+    }
+    /// A menu of a revealed icon belongs to another process: no panel or click of ours
+    /// sees it, and the pointer has moved below the menu bar into it.
+    private var keepRevealed: Bool {
+        if shouldKeepRevealed?() == true { return true }
+        let ids = revealedIDs
+        return !ids.isEmpty && menuOpenInApps?(ids) == true
+    }
     var panelApps: [BarApp] { apps.filter { $0.running && !$0.protected && visibility($0.id) == .hidden } }
     var conflict: Bool {
         NSWorkspace.shared.runningApplications.contains {
@@ -286,7 +304,7 @@ extension SMAppService: LoginItemService {
             // Decide only after the button is released. Hiding during a long press on
             // our own Hide button would be undone by that button's toggle on release.
             if NSEvent.pressedMouseButtons != 0 { self.scheduleOutsideClickCheck(); return }
-            guard self.shouldKeepRevealed?() != true else { return }
+            guard !self.keepRevealed else { return }
             self.hide()
         }
         outsideClickWork = work
@@ -402,7 +420,7 @@ extension SMAppService: LoginItemService {
         hideTimer = Timer.scheduledTimer(withTimeInterval: preferences.autoHideDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, !self.arrangingMenuBar else { return }
-                if NSScreen.menuBarContains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || self.shouldKeepRevealed?() == true { self.scheduleAutoHide() }
+                if NSScreen.menuBarContains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || self.keepRevealed { self.scheduleAutoHide() }
                 else { self.hide() }
             }
         }

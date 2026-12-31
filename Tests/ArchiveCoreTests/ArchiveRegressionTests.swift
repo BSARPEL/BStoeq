@@ -779,6 +779,51 @@ final class ArchiveRegressionTests: XCTestCase {
         XCTAssertEqual(entries.first?.size, 8)
     }
 
+    /// The window asks to replace "./readme.txt" when README.TXT is added, so the edit has to do it, and to merge "Docs" into "./docs".
+    func testAddingAnotherCaseToATARMadeOfTheCurrentFolderReplacesAndMerges() async throws {
+        let archive = try await dotRootTAR()
+        let inputs = [try file("new/README.TXT", contents: "new text"), try file("new/Docs/d.txt", contents: "new text").deletingLastPathComponent()]
+        try await service.edit(archive, operation: .add(inputs), control: JobControl())
+        let paths = try await service.list(archive, control: JobControl()).entries.map(\.path)
+        XCTAssertEqual(paths.sorted(), [".", "./keep.txt", "Docs", "Docs/d.txt", "Docs/e.txt", "README.TXT"])
+        let out = try await service.extract(archive, to: folder, control: JobControl())
+        for (name, text) in ["README.TXT": "new text", "Docs/d.txt": "new text", "Docs/e.txt": "old", "keep.txt": "old"] {
+            XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(name), encoding: .utf8), text, name)
+        }
+    }
+
+    /// Earlier versions added "Docs" beside "./docs". Adding that folder again has to leave one folder with everything in it.
+    func testAddingAFolderStoredAsDotAndPlainMergesBoth() async throws {
+        for twin in ["Docs", "docs"] {
+            let archive = try await dotRootTAR()
+            _ = try await ProcessRunner.run(tool: service.tool, arguments: ["a", "-spd", "--", archive.path, twin],
+                                            directory: file("twin/\(twin)/b.txt", contents: "old").deletingLastPathComponent().deletingLastPathComponent(), control: JobControl())
+            let inputs = [try file("new/Docs/c.txt", contents: "new"), try file("new/Docs/d.txt", contents: "new").deletingLastPathComponent()]
+            try await service.edit(archive, operation: .add([inputs[1]]), control: JobControl())
+            let paths = try await service.list(archive, control: JobControl()).entries.map(\.path)
+            XCTAssertEqual(paths.sorted(), [".", "./keep.txt", "./readme.txt", "Docs", "Docs/b.txt", "Docs/c.txt", "Docs/d.txt", "Docs/e.txt"], twin)
+            let out = try await service.extract(archive, to: folder, control: JobControl())
+            for (name, text) in ["Docs/b.txt": "old", "Docs/c.txt": "new", "Docs/d.txt": "new", "Docs/e.txt": "old", "keep.txt": "old", "readme.txt": "old"] {
+                XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(name), encoding: .utf8), text, name)
+            }
+            for name in ["twin", "new", "dots"] { try FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        }
+    }
+
+    /// An old Windows name must be readable before a folder of another case can take its place.
+    func testAddingAnotherCaseOverAnOldWindowsNameReplacesIt() async throws {
+        let old = ["\u{C7}ay/a.txt", "\u{C7}ay/keep.txt"]
+        let turkish = ArchiveService(tool: service.tool, turkish: true)
+        let archive = try storedZIP(zip(old, ["old", "keep"]).map { ($0, $1) }, turkish: Set(old))
+        try await turkish.edit(archive, operation: .add([file("new/\u{C7}AY/a.txt", contents: "new").deletingLastPathComponent()]), control: JobControl())
+        let paths = try await turkish.list(archive, control: JobControl()).entries.filter { !$0.isDirectory }.map(\.path).sorted()
+        XCTAssertEqual(paths, ["\u{C7}AY/a.txt", "\u{C7}AY/keep.txt"])
+        let out = try await turkish.extract(archive, to: folder, control: JobControl())
+        for (name, text) in ["\u{C7}AY/a.txt": "new", "\u{C7}AY/keep.txt": "keep"] {
+            XCTAssertEqual(try String(contentsOf: out.appendingPathComponent(name), encoding: .utf8), text, name)
+        }
+    }
+
     func testEditingThroughALinkChangesTheRealArchive() async throws {
         let created = try await service.create(files: [file("a.txt"), file("b.txt")], at: folder.appendingPathComponent("real.zip"), options: ArchiveOptions(), control: JobControl())
         let real = try XCTUnwrap(created.first), original = try Data(contentsOf: real)

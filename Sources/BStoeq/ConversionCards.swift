@@ -115,12 +115,50 @@ struct ConversionCardPolicy {
             + (activity.moreProblems > 0 ? [localizer.text("%d tane daha", activity.moreProblems)] : [])
     }
 
+    /// The ring's one-time intro. A ring job saves where the output settings say, so the intro says where that is.
+    static func ringIntro(glyph: String, location: OutputLocation, localizer: Localizer) -> String {
+        switch location {
+        case .besideSource:
+            localizer.text("Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç özgün dosyanın yanına kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.", glyph)
+        case .subfolder(let name):
+            localizer.text("Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç özgün dosyanın yanındaki “%@” klasörüne kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.", glyph, name)
+        case .folder(let path):
+            localizer.text("Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç %@ klasörüne kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.", glyph, (path as NSString).abbreviatingWithTildeInPath)
+        }
+    }
+
+    /// The last of the ring's steps on the converter page, by the same rule.
+    static func ringResultStep(location: OutputLocation, localizer: Localizer) -> String {
+        switch location {
+        case .besideSource: localizer.text("Sonuç özgün dosyanın yanına kaydedilir; vazgeçmek için ortaya bırak.")
+        case .subfolder(let name): localizer.text("Sonuç özgün dosyanın yanındaki “%@” klasörüne kaydedilir; vazgeçmek için ortaya bırak.", name)
+        case .folder(let path):
+            localizer.text("Sonuç %@ klasörüne kaydedilir; vazgeçmek için ortaya bırak.", (path as NSString).abbreviatingWithTildeInPath)
+        }
+    }
+
     /// While a job runs only "İptal et"; once it is over "Finder’da göster" (when it published something),
     /// "Yeniden dene" (when its record has failed sources that still exist) and "Kapat".
     static func actions(for activity: ConversionActivity, retryable: Bool) -> [Action] {
         guard activity.phase == .finished else { return [.cancel] }
         return (activity.outputs.isEmpty ? [] : [.reveal]) + (retryable ? [.retry] : []) + [.close]
     }
+}
+
+/// Whether a record still has failed sources on disk, asked once per record and per list of failed sources: a
+/// retry from the page takes them out of the record in place, under the same id, and the card must not keep offering it.
+struct RetryableCache {
+    private var answers: [UUID: (failed: [String], retryable: Bool)] = [:]
+
+    mutating func answer(for record: ConversionRecord) -> Bool {
+        if let known = answers[record.id], known.failed == record.failedSources { return known.retryable }
+        let answer = !record.retryable().isEmpty
+        answers[record.id] = (record.failedSources, answer)
+        return answer
+    }
+
+    /// Records that left the history are forgotten.
+    mutating func keep(_ records: Set<UUID>) { answers = answers.filter { records.contains($0.key) } }
 }
 
 /// The stack of cards under the menu bar for conversions from any origin, and the ring's one-time intro.
@@ -141,8 +179,8 @@ struct ConversionCardPolicy {
     private var screenObserver: NSObjectProtocol?
     private var refreshScheduled = false
     private var stopped = false
-    /// Whether a record has failed sources that still exist, by record id: asking touches the disk.
-    private var retryable: [UUID: Bool] = [:]
+    /// Whether a record has failed sources that still exist: asking touches the disk.
+    private var retryable = RetryableCache()
 
     private static let width: CGFloat = 320
 
@@ -184,7 +222,7 @@ struct ConversionCardPolicy {
         let hovering = panel.map { $0.isVisible && $0.frame.contains(NSEvent.mouseLocation) } ?? false
         let stack = policy.update(activities, now: Date(), settingsVisible: settingsVisible(), hovering: hovering)
         let records = Set(manager.history.map(\.id))
-        retryable = retryable.filter { records.contains($0.key) }
+        retryable.keep(records)
         let cards = stack.cards.compactMap { id -> Card? in
             guard let activity = activities.first(where: { $0.id == id }) else { return nil }
             return Card(activity: activity, actions: ConversionCardPolicy.actions(for: activity, retryable: canRetry(activity)))
@@ -192,6 +230,7 @@ struct ConversionCardPolicy {
         if Set(stack.cards) != shown { shown = Set(stack.cards) }
         let prefs = model.preferences
         let next = Content(cards: cards, more: stack.more, introGlyph: manager.introVisible ? prefs.converter.trigger.glyph : nil,
+                           introLocation: prefs.converter.options.location,
                            language: model.localizer.language, appearance: prefs.appearance)
         if cards.isEmpty && next.introGlyph == nil { closePanel() } else { show(next) }
         // Ticks find the 5 s mark, the end of a countdown and the pointer leaving the stack.
@@ -207,10 +246,7 @@ struct ConversionCardPolicy {
 
     private func canRetry(_ activity: ConversionActivity) -> Bool {
         guard activity.phase == .finished, let id = activity.recordID, let record = manager.history.first(where: { $0.id == id }) else { return false }
-        if let known = retryable[id] { return known }
-        let answer = !record.retryable().isEmpty
-        retryable[id] = answer
-        return answer
+        return retryable.answer(for: record)
     }
 
     private func perform(_ command: Command) {
@@ -293,6 +329,8 @@ struct ConversionCardPolicy {
         var more = 0
         /// The trigger's glyph while the ring's intro is due, else nil.
         var introGlyph: String?
+        /// Where a ring result goes, for the intro to say so.
+        var introLocation = OutputLocation.besideSource
         var language: AppLanguage
         var appearance = "system"
     }
@@ -330,7 +368,7 @@ struct ConversionCardPolicy {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "circle.circle").font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.accent).frame(width: 20)
-                    Text(L("Dosya sürüklerken %@ tuşuna basınca bu halka açılır. Bir dilime bırakırsan dosya dönüştürülür; sonuç özgün dosyanın yanına kaydedilir. Vazgeçmek için ortaya bırak ya da Esc’e bas.", glyph))
+                    Text(ConversionCardPolicy.ringIntro(glyph: glyph, location: content.introLocation, localizer: localizer))
                         .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
